@@ -1,0 +1,92 @@
+name: installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  APP_VERSION: '1.0.0'
+  CONFIG: Release
+  RID: win-x64
+  PUBLISH_DIR: publish
+  EXE_NAME: NetworkDiagnosticSuiteProfessional.exe
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Run tests
+        run: dotnet test --configuration $env:CONFIG --no-restore --logger "console;verbosity=minimal"
+
+      - name: Publish
+        run: >
+          dotnet publish src/NetworkDiagnostic.GUI/NetworkDiagnostic.GUI.csproj
+          --configuration $env:CONFIG
+          --runtime $env:RID
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:PublishReadyToRun=true
+          --output $env:PUBLISH_DIR
+
+      # Explicit verification: fail fast with a readable message instead of a
+      # cryptic NSIS "no files found" error at compile time.
+      - name: Verify publish output
+        shell: pwsh
+        run: |
+          Write-Host "== Contents of '$env:PUBLISH_DIR' =="
+          Get-ChildItem "$env:PUBLISH_DIR" | Format-Table Name, Length -AutoSize
+          if (-not (Test-Path (Join-Path "$env:PUBLISH_DIR" "$env:EXE_NAME"))) {
+            throw "Expected '$env:EXE_NAME' in '$env:PUBLISH_DIR' but it was not found."
+          }
+          Write-Host "OK: $env:EXE_NAME found."
+
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) { $makensis = "makensis" }
+          & $makensis -V4 "-DAPPVERSION=$env:APP_VERSION" "installer\setup.nsi"
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
+          $setup = Join-Path "installer" "NetworkDiagnosticSuite-Setup.exe"
+          if (-not (Test-Path $setup)) {
+            # fallback: some NSIS builds place the output in the working directory
+            if (Test-Path "NetworkDiagnosticSuite-Setup.exe") {
+              Move-Item "NetworkDiagnosticSuite-Setup.exe" $setup -Force
+            }
+          }
+          if (-not (Test-Path $setup)) { throw "Installer was not created: $setup" }
+          Get-Item $setup | Select-Object Name, Length | Format-List
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetworkDiagnosticSuite-Setup-${{ env.APP_VERSION }}
+          path: installer/NetworkDiagnosticSuite-Setup.exe
+          if-no-files-found: error
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer/NetworkDiagnosticSuite-Setup.exe
