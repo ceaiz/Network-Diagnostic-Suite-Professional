@@ -1,0 +1,26 @@
+<UserControl x:Class="NetworkDiagnostic.GUI.Controls.AboutPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="760" HorizontalAlignment="Left" Margin="0,0,0,24">
+            <TextBlock Text="About" Style="{StaticResource PageTitle}"/>
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="{Binding ProductName}" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0">
+                        <Run Text="Version "/><Run Text="{Binding Version, Mode=OneWay}"/>
+                    </TextBlock>
+                    <TextBlock Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,0">
+                        <Run Text="Runtime: "/><Run Text="{Binding Runtime, Mode=OneWay}"/>
+                    </TextBlock>
+                    <TextBlock Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap">
+                        <Run Text="OS: "/><Run Text="{Binding OperatingSystem, Mode=OneWay}"/>
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}">
+                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="13.5" LineHeight="21"/>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

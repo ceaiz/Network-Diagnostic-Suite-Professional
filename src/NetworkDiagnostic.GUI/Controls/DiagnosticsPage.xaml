@@ -1,0 +1,117 @@
+<UserControl x:Class="NetworkDiagnostic.GUI.Controls.DiagnosticsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="330"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,14,0">
+            <TextBlock Text="Diagnostics" Style="{StaticResource PageTitle}"/>
+            <GroupBox Header="Target">
+                <StackPanel>
+                    <TextBlock Text="Host name or IP address" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"/>
+                    <TextBox Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,10"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Command="{Binding RunQuickCommand}" Content="Quick test" Margin="0,0,8,0"/>
+                        <Button Command="{Binding RunAsyncCommand}" Content="Run selected tests"/>
+                    </StackPanel>
+                </StackPanel>
+            </GroupBox>
+            <GroupBox Header="Stages (full run)">
+                <StackPanel>
+                    <CheckBox Content="Ping (gateway + target)" IsChecked="{Binding RunPing}" Margin="0,2"/>
+                    <CheckBox Content="DNS benchmark" IsChecked="{Binding RunDnsBenchmark}" Margin="0,2"/>
+                    <CheckBox Content="Traceroute" IsChecked="{Binding RunTraceroute}" Margin="0,2"/>
+                    <CheckBox Content="HTTP/HTTPS probe" IsChecked="{Binding RunHttp}" Margin="0,2"/>
+                    <CheckBox Content="TLS certificate check" IsChecked="{Binding RunTls}" Margin="0,2"/>
+                    <CheckBox Content="TCP port scan" IsChecked="{Binding RunPorts}" Margin="0,2"/>
+                    <CheckBox Content="LAN discovery" IsChecked="{Binding RunLanScan}" Margin="0,2"/>
+                    <CheckBox Content="Bandwidth test (uses data)" IsChecked="{Binding RunBandwidth}" Margin="0,2"
+                              ToolTip="Downloads/uploads 1-100 MB per direction against speed.cloudflare.com"/>
+                    <CheckBox Content="Path MTU estimate" IsChecked="{Binding RunMtu}" Margin="0,2"/>
+                </StackPanel>
+            </GroupBox>
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <TextBlock Text="STATUS" Style="{StaticResource SectionLabel}"/>
+                    <ProgressBar IsIndeterminate="{Binding IsBusy}" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+                    <TextBlock Text="{Binding ProgressText}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding ResultSummary}" Margin="0,6,0,0" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="Quality:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="{Binding QualityScore, TargetNullValue='—'}" FontSize="22" FontWeight="Bold">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding QualityColor}" Value="#37B26C">
+                                            <Setter Property="Foreground" Value="#37B26C"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding QualityColor}" Value="#D9A13B">
+                                            <Setter Property="Foreground" Value="#D9A13B"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding QualityColor}" Value="#D95757">
+                                            <Setter Property="Foreground" Value="#D95757"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text=" / 100" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="170"/>
+            </Grid.RowDefinitions>
+            <Border Grid.Row="0" Style="{StaticResource CardBorder}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="FINDINGS AND RECOMMENDATIONS" Style="{StaticResource SectionLabel}"/>
+                    <ListBox ItemsSource="{Binding Findings}" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2,4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Background="{Binding SeverityColor}" CornerRadius="4" Padding="6,1" Margin="0,0,8,0">
+                                            <TextBlock Text="{Binding Severity}" FontSize="10.5" FontWeight="Bold" Foreground="White"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Evidence}" FontSize="12" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                    <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0">
+                                        <Run Text="Possible cause: " FontWeight="SemiBold"/><Run Text="{Binding PossibleCause, Mode=OneWay}"/>
+                                    </TextBlock>
+                                    <TextBlock FontSize="12" TextWrapping="Wrap">
+                                        <Run Text="Recommendation: " FontWeight="SemiBold"/><Run Text="{Binding Recommendation, Mode=OneWay}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+            <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" Background="Transparent"/>
+            <Border Grid.Row="2" Style="{StaticResource CardBorder}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="RUN LOG AND WARNINGS" Style="{StaticResource SectionLabel}"/>
+                    <ListBox ItemsSource="{Binding Warnings}" FontSize="12" Foreground="{DynamicResource Brush.Warning}" MaxHeight="46">
+                        <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                    <ListBox ItemsSource="{Binding Output}" FontFamily="Consolas" FontSize="11.5"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

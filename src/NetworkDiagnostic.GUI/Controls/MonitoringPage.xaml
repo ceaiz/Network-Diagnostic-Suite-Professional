@@ -1,0 +1,82 @@
+<UserControl x:Class="NetworkDiagnostic.GUI.Controls.MonitoringPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vis="clr-namespace:NetworkDiagnostic.Visualization.Controls;assembly=NetworkDiagnostic.Visualization">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="Live Monitoring" Style="{StaticResource PageTitle}"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                <TextBlock Text="Interval (s):" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox Text="{Binding IntervalSeconds}" Width="52" Height="30" VerticalContentAlignment="Center"/>
+                <Button Command="{Binding StartCommand}" Content="Start" Margin="10,0,4,0"/>
+                <Button Command="{Binding PauseCommand}" Content="Pause" Margin="4,0"/>
+                <Button Command="{Binding ResumeCommand}" Content="Resume" Margin="4,0"/>
+                <Button Command="{Binding StopCommand}" Content="Stop" Margin="4,0"/>
+            </StackPanel>
+        </DockPanel>
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Gateway target (optional):" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox Text="{Binding GatewayTarget}" Width="180" VerticalAlignment="Center"
+                             ToolTip="Leave empty to auto-detect. The Internet target is always 1.1.1.1."/>
+                    <TextBlock Text="   State:" VerticalAlignment="Center" Margin="14,0,4,0"/>
+                    <TextBlock Text="{Binding State}" FontWeight="Bold" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Brush.Accent}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <TextBlock Text="Samples:" VerticalAlignment="Center" Margin="16,0,4,0"/>
+                    <TextBlock Text="{Binding SampleCount}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <TextBlock Text="Availability:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBlock Text="{Binding AvailabilityPercent, StringFormat={}{0:F1}%}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <TextBlock Text="Avg latency:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBlock Text="{Binding AvgLatency, StringFormat={}{0:F1} ms}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <TextBlock Text="Stability:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBlock Text="{Binding StabilityScore, StringFormat={}{0:F0}/100}" FontWeight="Bold" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="340"/>
+            </Grid.ColumnDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <vis:ChartView x:Name="LatencyChart" MinHeight="200" Margin="0,0,0,10"/>
+                    <vis:ChartView x:Name="LossChart" MinHeight="180" Margin="0,0,0,10"/>
+                    <vis:ChartView x:Name="JitterChart" MinHeight="180" Margin="0,0,0,10"/>
+                    <vis:ChartView x:Name="DnsChart" MinHeight="180" Margin="0,0,0,10"/>
+                    <vis:ChartView x:Name="HttpChart" MinHeight="180"/>
+                </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="12,0,0,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="ALERTS AND EVENTS" Style="{StaticResource SectionLabel}"/>
+                    <ListBox ItemsSource="{Binding Events}" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="1,3">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Time}" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{Binding Severity}" Foreground="{Binding SeverityColor}" FontSize="11" FontWeight="SemiBold"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>راهنمای Network Diagnostic Suite Professional — نسخه 1.2.0</title>
+<style>
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-Regular.ttf'); font-weight: normal; }
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-Bold.ttf'); font-weight: bold; }
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-Medium.ttf'); font-weight: 500; }
+
+  @page {
+    size: A4;
+    margin: 18mm 16mm 20mm 16mm;
+    @bottom-center {
+      content: "صفحه " counter(page) " از " counter(pages);
+      font-family: 'Vazirmatn';
+      font-size: 9pt;
+      color: #7a8ba0;
+    }
+  }
+  @page cover { margin: 0; @bottom-center { content: none; } }
+
+  * { box-sizing: border-box; }
+  html, body {
+    font-family: 'Vazirmatn', sans-serif;
+    color: #17293c;
+    font-size: 10.5pt;
+    line-height: 1.9;
+    margin: 0;
+    padding: 0;
+  }
+  p { text-align: justify; word-break: break-word; overflow-wrap: break-word; margin: 0 0 8pt; }
+  code, .path {
+    font-family: 'DejaVu Sans Mono', monospace;
+    font-size: 8.8pt;
+    direction: ltr;
+    unicode-bidi: embed;
+    background: #eef2f7;
+    border-radius: 4px;
+    padding: 1px 5px;
+    color: #1c5d87;
+  }
+
+  /* ---------- Cover ---------- */
+  .cover {
+    page: cover;
+    width: 210mm;
+    height: 296mm;
+    background: linear-gradient(160deg, #0b1017 0%, #12253c 55%, #1c5d87 100%);
+    color: #fff;
+    padding: 30mm 22mm;
+    page-break-after: always;
+  }
+  .cover .brand { font-size: 12pt; letter-spacing: 2px; color: #7fc0f0; font-weight: bold; margin-bottom: 4mm; }
+  .cover h1 { font-size: 30pt; line-height: 1.4; margin: 6mm 0 3mm; font-weight: bold; }
+  .cover h2 { font-size: 15pt; color: #c8dff0; font-weight: 500; margin: 0 0 10mm; }
+  .cover .version-box {
+    display: inline-block;
+    background: rgba(127,192,240,.16);
+    border: 1px solid #7fc0f0;
+    color: #fff;
+    border-radius: 10px;
+    padding: 4mm 9mm;
+    font-size: 13pt;
+    font-weight: bold;
+    margin-bottom: 12mm;
+  }
+  .cover .features { margin-top: 8mm; }
+  .cover .features div { margin-bottom: 3mm; font-size: 11pt; color: #dcebf7; }
+  .cover .features span.check { color: #6fe3a1; font-weight: bold; margin-left: 3mm; }
+  .cover .foot { margin-top: 14mm; font-size: 9.5pt; color: #9db8cc; line-height: 2; }
+
+  /* ---------- Headings ---------- */
+  h2.section {
+    font-size: 15pt;
+    color: #1c5d87;
+    border-bottom: 2.5px solid #1c5d87;
+    padding-bottom: 2mm;
+    margin: 9mm 0 4mm;
+    page-break-after: avoid;
+  }
+  h3 { font-size: 12pt; color: #173a56; margin: 6mm 0 2mm; page-break-after: avoid; }
+
+  /* ---------- Components ---------- */
+  .card {
+    background: #f4f8fb;
+    border: 1px solid #d7e0ea;
+    border-right: 4px solid #1c5d87;
+    border-radius: 8px;
+    padding: 4mm 5mm;
+    margin: 3mm 0;
+    page-break-inside: avoid;
+  }
+  .card.warn { border-right-color: #d9a13b; background: #fdf8ef; }
+  .card.ok   { border-right-color: #22884e; background: #f0f9f3; }
+  .card.danger { border-right-color: #c0392b; background: #fdf1ef; }
+  .card .title { font-weight: bold; margin-bottom: 2mm; font-size: 11pt; }
+
+  table { width: 100%; border-collapse: collapse; margin: 3mm 0 5mm; page-break-inside: avoid; }
+  th { background: #1c5d87; color: #fff; padding: 2.6mm 3mm; font-size: 10pt; text-align: right; }
+  td { border: 1px solid #d7e0ea; padding: 2.4mm 3mm; font-size: 9.8pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #f7fafd; }
+
+  ul, ol { margin: 0 0 8pt; padding-right: 6mm; }
+  li { margin-bottom: 1.6mm; }
+
+  .two-col { display: flex; gap: 4mm; }
+  .two-col > div { flex: 1; }
+
+  .kbd-note { font-size: 9pt; color: #5d7285; }
+  .ltr { direction: ltr; unicode-bidi: embed; }
+  .toc-page { page-break-after: always; }
+  .toc-item { display: flex; align-items: baseline; margin-bottom: 2.6mm; }
+  .toc-item .n { color: #1c5d87; font-weight: bold; width: 9mm; }
+  .toc-item .t { font-size: 11pt; font-weight: 500; }
+  .toc-item .dots { flex: 1; border-bottom: 1px dotted #b9c7d6; margin: 0 2mm 1mm; }
+  .badge { display: inline-block; background: #22884e; color:#fff; border-radius: 5px; padding: 0.5mm 2.5mm; font-size: 8.5pt; font-weight: bold; }
+  .badge.w { background: #b27a17; }
+  .badge.b { background: #1c5d87; }
+</style>
+</head>
+<body>
+
+<!-- ===================== COVER ===================== -->
+<div class="cover">
+  <div class="brand">NETWORK DIAGNOSTIC SUITE</div>
+  <h1>راهنمای کامل کاربر</h1>
+  <h2>جعبه‌ابزار حرفه‌ای تشخیص و پایش شبکه — نسخه ویندوز</h2>
+  <div class="version-box">نسخه 1.2.0 — نسخه نهایی و کامل</div>
+  <div class="features">
+    <div><span class="check">✔</span>رفع توقف آزمون‌ها هنگام جابه‌جایی بین صفحه‌ها</div>
+    <div><span class="check">✔</span>توپولوژی دقیق‌تر با فهم واقعی ساختار شبکه</div>
+    <div><span class="check">✔</span>تم روشن کاملاً تعمیر شد — متن‌ها بلافاصله دیده می‌شوند</div>
+    <div><span class="check">✔</span>موتور پایش مقاوم + پایگاه‌داده سریع‌تر (WAL)</div>
+    <div><span class="check">✔</span>ساخت خودکار فایل راهنما با GitHub Actions و انتشار در Releases</div>
+  </div>
+  <div class="foot">
+    تمام پردازش‌ها فقط روی کامپیوتر خودتان انجام می‌شود؛ هیچ داده‌ای به سرور ارسال نمی‌شود.<br>
+    این سند به‌صورت خودکار با GitHub Actions تولید و در بخش Releases منتشر می‌شود.
+  </div>
+</div>
+
+<!-- ===================== TOC ===================== -->
+<div class="toc-page">
+  <h2 class="section">فهرست مطالب</h2>
+  <div class="toc-item"><div class="n">۱</div><div class="t">معرفی برنامه</div><div class="dots"></div></div>
+  <div class="toc-item"><div class="n">۲</div><div class="t">نصب و راه‌اندازی</div><div class="dots"></div></div>
+  <div class="toc-item"><div class="n">۳</div><div class="t">آشنایی با صفحه‌های برنامه</div><div class="dots"></div></div>
+  <div class="toc-item"><div class="n">۴</div><div class="t">زندگی روزمره با برنامه</div><div class="dots"></div></div>
+  <div class="toc-item"><div class="n">۵</div><div class="t">تغییرات نسخه 1.2.0</div><div class="dots"></div></div>
+  <div class="toc-item"><div class="n">۶</div><div class="t">ساخت خودکار فایل‌ها با GitHub Actions</div><div class="dots"></div></div>
+  <div class="toc-item"><div class="n">۷</div><div class="t">عیب‌یابی</div><div class="dots"></div></div>
+  <div class="toc-item"><div class="n">۸</div><div class="t">امنیت، حریم خصوصی و مجوزها</div><div class="dots"></div></div>
+
+  <h2 class="section">مشخصات فنی در یک نگاه</h2>
+  <table>
+    <tr><th>ویژگی</th><th>مقدار</th></tr>
+    <tr><td>پلتفرم</td><td>ویندوز 10 / 11 (64 بیت) — .NET 10 خودکفا داخل نصب</td></tr>
+    <tr><td>نیاز به نصب .NET جداگانه</td><td>ندارد؛ همه‌چیز داخل Setup است</td></tr>
+    <tr><td>موتور رابط کاربری</td><td>WPF با تم تیره/روشن</td></tr>
+    <tr><td>پایگاه‌داده</td><td>SQLite با حالت WAL و ایندکس‌های سرعتی</td></tr>
+    <tr><td>محل داده‌ها</td><td><span class="path">%APPDATA%\NetworkDiagnosticSuiteProfessional</span></td></tr>
+    <tr><td>مجوز</td><td>MIT — کد کامل در GitHub</td></tr>
+  </table>
+</div>
+
+<!-- ===================== 1: INTRO ===================== -->
+<h2 class="section">۱) معرفی برنامه</h2>
+<p>
+<b>Network Diagnostic Suite Professional</b> یک جعبه‌ابزار کامل برای تشخیص، پایش و گزارش‌گیری سلامت شبکه است.
+برنامه روی معماری Clean Architecture ساخته شده و همه پردازش‌ها به‌صورت محلی انجام می‌شود؛ تنها ارتباط بیرونی،
+پرس‌وجو از مقصدهای عمومی مثل <code>1.1.1.1</code> یا <code>cloudflare.com</code> برای سنجش اتصال اینترنت است.
+</p>
+<div class="two-col">
+  <div class="card ok">
+    <div class="title">چه چیزهایی اندازه‌گیری می‌کند؟</div>
+تأخیر (Ping)، مسیر (Traceroute)، DNS با بنچمارکِ resolverها، باز بودن پورت‌های TCP، سرعت دانلود/آپلود،
+    پاسخ‌گویی HTTP، گواهی TLS، MTU مسیر، دستگاه‌های LAN و کیفیت کلی اتصال با امتیاز ۰ تا ۱۰۰.
+  </div>
+  <div class="card">
+    <div class="title">خروجی‌های گزارش</div>
+    PDF، XLSX، CSV، JSON و TXT با نمودارهای ثابت؛ همه جلسات در تاریخچه ذخیره و قابل خروجی‌گیری یا ورودی‌گیری (Import) هستند.
+  </div>
+</div>
+<p>
+نسخه <b>1.2.0</b> «نسخه نهایی و کامل» این پروژه است: چهار باگ گزارش‌شده برطرف شده، همه بهینه‌سازی‌های کارایی اعمال شده،
+و ساخت خودکار فایل راهنما با GitHub Actions راه‌اندازی شده است. پس از این نسخه، نسخه پرتابل (Portable) تولید نمی‌شود و فقط Setup رسمی منتشر خواهد شد.
+</p>
+
+<!-- ===================== 2: INSTALL ===================== -->
+<h2 class="section">۲) نصب و راه‌اندازی</h2>
+<ol>
+  <li>فایل <code>NetworkDiagnosticSuite-Setup-1.2.0.exe</code> را از بخش Releases مخزن GitHub دانلود کنید.</li>
+  <li>روی فایل دوبار کلیک کنید. اگر ویندوز پیام <b>SmartScreen</b> نشان داد، روی «More info» و سپس <b>«Run anyway»</b> بزنید؛ این پیام به این دلیل است که نصب‌کننده امضای دیجیتال شرکت‌های بزرگ را ندارد.</li>
+  <li>زبان نصب به‌صورت خودکار فارسی است. مسیر پیش‌فرض پیشنهاد می‌شود ولی می‌توانید تغییرش دهید.</li>
+  <li>پس از پایان نصب، میان‌بر برنامه روی دسکتاپ و در منوی استارت ساخته می‌شود.</li>
+</ol>
+<div class="card warn">
+  <div class="title">اگر آنتی‌ویروس هشدار داد</div>
+  برنامه فقط از ابزارهای استاندارد ویندوز (<span class="path">ping</span>، <span class="path">arp</span>، <span class="path">netsh</span>، <span class="path">route</span>) و سوکت‌های TCP/UDP استفاده می‌کند.
+  اگر اسکنر آنلاین فایل را بررسی کرد، ممکن است به‌خاطر «جمع‌آوری اطلاعات شبکه» هشدار عمومی بدهد؛ کد کامل و شفاف است و می‌توانید خودتان بازبینی کنید.
+</div>
+<h3>اجزای نصب‌شده</h3>
+<table>
+  <tr><th>مسیر</th><th>محتوا</th></tr>
+  <tr><td><span class="path">&lt;InstallDir&gt;\NetworkDiagnosticSuiteProfessional.exe</span></td><td>اجرایی اصلی برنامه (تک‌فایل، خودکفا)</td></tr>
+  <tr><td><span class="path">&lt;InstallDir&gt;\LatoFont\</span></td><td>فونت‌های گزارش PDF</td></tr>
+  <tr><td><span class="path">%APPDATA%\NetworkDiagnosticSuiteProfessional\data.db</span></td><td>پایگاه‌داده جلسات و اندازه‌گیری‌ها</td></tr>
+  <tr><td><span class="path">%APPDATA%\NetworkDiagnosticSuiteProfessional\logs\</span></td><td>لاگ JSON برای عیب‌یابی</td></tr>
+  <tr><td><span class="path">%APPDATA%\NetworkDiagnosticSuiteProfessional\settings.json</span></td><td>تنظیمات برنامه از جمله تم انتخابی</td></tr>
+</table>
+
+<!-- ===================== 3: PAGES ===================== -->
+<h2 class="section">۳) آشنایی با صفحه‌های برنامه</h2>
+
+<h3>Dashboard — داشبورد</h3>
+<p>نمای کلی: وضعیت اتصال اینترنت، اطلاعات مودم/gateway، کارت‌های آماری با نشان رنگی (سبز/زرد/قرمز) و نمودارهای خلاصه. با هر بار ورود به صفحه، داده‌ها تازه‌سازی می‌شوند.</p>
+
+<h3>Diagnostics — تشخیص کامل</h3>
+<p>
+مقصدها را وارد کنید و آزمون‌های دلخواه را تیک بزنید: Ping، بنچمارک DNS، Traceroute، HTTP، TLS، اسکن پورت، اسکن LAN، تست پهنای‌باند و Path-MTU.
+خروجی شامل «یافته‌ها و توصیه‌ها» با درجه اطمینان، امتیاز کیفیت ۰–۱۰۰ و لاگ اجرا است. دکمه <b>Quick Run</b> یک پویش سریع با تنظیمات پیش‌فرض اجرا می‌کند.
+</p>
+
+<h3>Live Monitoring — پایش زنده</h3>
+<p>
+پایش پیوسته gateway و اینترنت با فاصله زمانی دلخواه (پیش‌فرض ۵ ثانیه). نمودارهای تأخیر، Loss، Jitter، DNS و HTTP هم‌زمان به‌روز می‌شوند و
+هر عبور از آستانه‌ها یک رویداد با Toast نشان می‌دهد. <b>نکته مهم نسخه 1.2.0:</b> می‌توانید هنگام اجرای پایش آزادانه بین صفحه‌ها جابه‌جا شوید؛ پایش متوقف نمی‌شود و ادامه می‌دهد.
+برای پایان جلسه، دکمه Stop را بزنید تا نتیجه در تاریخچه ثبت شود.
+</p>
+
+<h3>Topology — توپولوژی شبکه</h3>
+<p>
+روی «Refresh discovery» بزنید تا برنامه این‌ها را انجام دهد: خواندن جدول ARP قبل و بعد از پویش، پینگ یک‌باره همه ۲۵۴ آدرس شبکه (با یک تلاش مجدد برای دستگاه‌های ساکت)،
+و رسم نمودار بر اساس ساختار واقعی شبکه:
+</p>
+<ul>
+  <li><b>Internet</b> در بالای نمودار — خط خط‌چین (استنتاج‌شده)</li>
+  <li><b>Default gateway</b> در مرکز — خط ممتد تا اینترنت و کامپیوتر شما</li>
+  <li><b>دستگاه‌ها</b> اطراف gateway — اگر به پینگ جواب داده‌اند خط ممتد «ICMP verified»، اگر فقط در جدول ARP هستند خط خط‌چین «ARP only»</li>
+</ul>
+<div class="card ok">
+  <div class="title">دقیق‌تر از قبل چه شد؟</div>
+  در نسخه‌های قبل، دستگاه‌هایی که پینگ را مسدود می‌کردند (تلویزیون هوشمند، IoT، ویندوزهای فایروال‌دار) اصلاً نمایش داده نمی‌شدند و همه‌چیز به یک آداپتور اشتباه وصل بود.
+  اکنون آداپتور اصلی با «مالک مسیر پیش‌فرض» انتخاب می‌شود، دستگاه‌های ARP-only با برچسب مشخص نمایش داده می‌شوند و نام هر گره کنارش نوشته شده است.
+</div>
+
+<h3>Analytics، Event Timeline و History</h3>
+<p>
+<b>Analytics</b> روندهای زمانی کیفیت را می‌کشد؛ <b>Event Timeline</b> خط زمان رویدادهای ثبت‌شده است (قطع اینترنت، افت تأخیر، خطای DNS و...)؛
+<b>History</b> فهرست همه جلسات با امکان مشاهده جزئیات کامل هر جلسه، حذف، خروجی JSON و ورود مجدد. این سه صفحه با ایندکس‌های جدید پایگاه‌داده به‌مراتب سریع‌تر شده‌اند.
+</p>
+
+<h3>Reports و Settings و About</h3>
+<p>
+در <b>Reports</b> گزارش کامل جلسه را در پنج قالب (PDF / XLSX / CSV / JSON / TXT) تولید کنید. در <b>Settings</b> فاصله پایش، آستانه‌های هشدار، آداپتور و تم را تنظیم می‌کنید.
+صفحه <b>About</b> هم اطلاعات نسخه و اجزای نرم‌افزار را نشان می‌دهد.
+</p>
+
+<!-- ===================== 4: DAILY ===================== -->
+<h2 class="section">۴) زندگی روزمره با برنامه</h2>
+<h3>تغییر تم روشن/تاریک</h3>
+<p>
+دکمه <b>Toggle theme</b> در نوار عنوان بالای برنامه است. در نسخه 1.2.0 باگ «متن‌ها دیده نمی‌شدند مگر کلیک کنم» به‌طور کامل رفع شده:
+با تغییر تم، همه صفحه‌ها، جدول‌ها و حتی نمودارها بلافاصله با پالت جدید رنگ می‌شوند. انتخاب شما در <span class="path">settings.json</span> ذخیره می‌شود و دفعه بعد همان تم باز می‌شود.
+</p>
+<h3>سؤالات پرتکرار</h3>
+<table>
+  <tr><th>پرسش</th><th>پاسخ کوتاه</th></tr>
+  <tr><td>چرا اسکن پورت روی برخی آی‌پی‌ها «Closed» می‌گوید؟</td><td>Closed یعنی میزبان پاسخ RST داد؛ Timeout یعنی احتمالاً فایروال پکت را انداخت. هر دو طبیعی‌اند.</td></tr>
+  <tr><td>پایش زنده باید باز بماند؟</td><td>خیر؛ بعد از Start می‌توانید به صفحه‌های دیگر بروید. وضعیت را از نشان رنگی منوی «Live Monitoring» و Toastها ببینید.</td></tr>
+  <tr><td>داده‌ها کجا ذخیره می‌شوند؟</td><td>SQLite محلی در <span class="path">%APPDATA%</span>؛ با پاک‌کردن نصب، دستی حذف نشود از بین نمی‌رود.</td></tr>
+  <tr><td>تست پهنای‌باند چه حجمی مصرف می‌کند؟</td><td>به اندازه انتخابی شما در Settings (پیش‌فرض ۲۰MB در هر جهت) روی سرور Cloudflare.</td></tr>
+</table>
+
+<!-- ===================== 5: CHANGES ===================== -->
+<h2 class="section">۵) تغییرات نسخه 1.2.0 نسبت به 1.0.0</h2>
+<table>
+  <tr><th>دسته</th><th>تغییر</th><th>نتیجه</th></tr>
+  <tr><td><span class="badge">رفع باگ</span></td><td>موتور پایش دیگر با خطای موقت پایگاه‌داده نمی‌میرد؛ حلقه پایش تلاش مجدد با تأخیر می‌کند</td><td>پایش با تعویض صفحه ادامه می‌یابد</td></tr>
+  <tr><td><span class="badge">رفع باگ</span></td><td>SQLite به حالت WAL + busy_timeout 10 ثانیه + Connection Pooling منتقل شد</td><td>خواندن و نوشتن هم‌زمان بدون قفل</td></tr>
+  <tr><td><span class="badge">رفع باگ</span></td><td>توپولوژی: انتخاب آداپتور اصلی از روی مسیر پیش‌فرض، افزودن اینترنت، دستگاه‌های ARP-only، نام‌گذاری گره‌ها</td><td>نمودار مطابق شبکه واقعی</td></tr>
+  <tr><td><span class="badge">رفع باگ</span></td><td>تم روشن: جایگزینی کامل دیکشنری رنگ + رنگ‌آمیزی مجدد نمودارها</td><td>متن‌ها بلافاصله بعد از تغییر تم دیده می‌شوند</td></tr>
+  <tr><td><span class="badge w">کارایی</span></td><td>HttpClient اشتراکی، کش DNS معکوس، ایندکس‌های v3، مجازی‌سازی لیست‌ها، LTTB برای نمودارها، ReadyToRun</td><td>پاسخ‌گویی سریع‌تر در همه صفحه‌ها</td></tr>
+  <tr><td><span class="badge b">زیرساخت</span></td><td>GitHub Actions برای ساخت خودکار PDF راهنما و فایل نصب و انتشار در Releases</td><td>هر انتشار، فایل تازه می‌سازد</td></tr>
+  <tr><td><span class="badge b">بسته‌بندی</span></td><td>تولید نسخه پرتابل متوقف شد؛ فقط Setup رسمی</td><td>سادگی و مطابقت بیشتر</td></tr>
+</table>
+
+<!-- ===================== 6: GITHUB ACTIONS ===================== -->
+<h2 class="section">۶) ساخت خودکار فایل‌ها با GitHub Actions</h2>
+<p>
+مخزن شامل دو Workflow آماده است تا هر بار که کد تغییر کند یا یک تگ (tag) منتشر کنید، فایل‌های خروجی به‌صورت خودکار ساخته و به بخش <b>Releases</b> اضافه شوند:
+</p>
+<table>
+  <tr><th>Workflow</th><th>کار</th><th>خروجی</th></tr>
+  <tr><td><code>build-guide.yml</code></td><td>ساخت PDF راهنمای فارسی از <span class="path">docs/guide/guide-fa.html</span> با WeasyPrint و فونت وزیرمتن</td><td><code>NetworkDiagnosticSuite-Guide-FA.pdf</code></td></tr>
+  <tr><td><code>build-windows.yml</code></td><td>ساخت اجرایی win-x64 (ReadyToRun + SingleFile) و نصب‌کننده NSIS</td><td><code>NetworkDiagnosticSuite-Setup.exe</code></td></tr>
+</table>
+<h3>مراحل انتشار یک نسخه جدید</h3>
+<ol>
+  <li>کد را به شاخه اصلی push کنید.</li>
+  <li>یک تگ بسازید و بفرستید: <code class="ltr">git tag v1.2.1 &amp;&amp; git push origin v1.2.1</code></li>
+  <li>هر دو Workflow اجرا می‌شوند و فایل‌های آماده را به Release همان تگ می‌چسبانند.</li>
+  <li>لینک دانلود را در اختیار کاربران قرار دهید؛ PDF راهنما در هر push هم به‌صورت Artifact قابل دانلود است.</li>
+</ol>
+<div class="card">
+  <div class="title">نکته</div>
+  فایل راهنمای همین نسخه، خودِ محصول همان فرایند است: <span class="path">docs/guide/guide-fa.html</span> منبع اصلی است و PDF به‌طور خودکار از روی آن ساخته می‌شود؛ برای ویرایش راهنما فقط HTML را تغییر دهید.
+</div>
+
+<!-- ===================== 7: TROUBLESHOOT ===================== -->
+<h2 class="section">۷) عیب‌یابی</h2>
+<h3>برنامه باز نمی‌شود</h3>
+<ul>
+  <li>لاگ آخرین اجرا را ببینید: <span class="path">%APPDATA%\NetworkDiagnosticSuiteProfessional\logs</span></li>
+  <li>اگر پیام «Database initialization failed» دیدید، فایل <span class="path">data.db</span> را تغییر نام دهید تا از نو ساخته شود؛ داده‌های قبلی در فایل تغییر نام‌یافته باقی می‌مانند.</li>
+  <li>مطمئن شوید نسخه ویندوز 10 (1809) یا جدیدتر است؛ ویندوزهای قدیمی‌تر پشتیبانی نمی‌شوند.</li>
+</ul>
+<h3>نتیجه‌ها عجیب به نظر می‌رسند</h3>
+<ul>
+  <li>اگر VPN فعال است، آداپتور VPN ممکن است «شبکه اصلی» تشخیص داده شود؛ در Topology گره Local آی‌پی VPN را نشان می‌دهد — طبیعی است.</li>
+  <li>بسیاری از دستگاه‌ها پینگ را می‌بندند؛ در توپولوژی به‌صورت «ARP only» با خط خط‌چین می‌بینیدشان، نه غیبت‌شان.</li>
+  <li>امتیاز کیفیت روی شبکه‌های ناپایدار ممکن است پایین باشد؛ آستانه‌ها را در Settings متناسب با شبکه خود تنظیم کنید.</li>
+</ul>
+<div class="card danger">
+  <div class="title">مواردی که برنامه انجام نمی‌دهد (طراحی)</div>
+  اسکن خارج از محدوده شبکه محلی، حمله یا دور زدن احراز هویت، تغییر تنظیمات سیستم، اجرای خودکار در شروع ویندوز، و ارسال داده به سرور شخص ثالث.
+  پویش‌ها کلاً محدود به /24 و حداکثر ۲۵۴ میزبان است.
+</div>
+
+<!-- ===================== 8: PRIVACY ===================== -->
+<h2 class="section">۸) امنیت، حریم خصوصی و مجوزها</h2>
+<p>
+<b>حریم خصوصی:</b> هیچ داده‌ای از کامپیوتر شما خارج نمی‌شود. تنها ترافیک بیرونی، پینگ/درخواست HTTP به مقصدهای عمومی برای سنجش اتصال و
+کوئری DNS استاندارد است. پایگاه‌داده، لاگ‌ها و تنظیمات همه محلی‌اند و حذف برنامه آن‌ها را پاک نمی‌کند (برای پاک‌سازی کامل، پوشه
+<span class="path">%APPDATA%\NetworkDiagnosticSuiteProfessional</span> را حذف کنید).
+</p>
+<p>
+<b>مجوزها:</b> کد تحت مجوز MIT منتشر می‌شود. فونت راهنما <b>Vazirmatn</b> (مجوز OFL) و فونت گزارش‌ها <b>Lato</b> (مجوز OFL) هستند.
+کتابخانه‌های اصلی: WPF، ScottPlot، QuestPDF، ClosedXML، Microsoft.Data.Sqlite و CommunityToolkit.Mvvm — همه تحت مجوزهای متن‌باز مجاز.
+</p>
+<p class="kbd-note">
+سند نسخه 1.2.0 — تولید خودکار با GitHub Actions · منبع این راهنما: <span class="path">docs/guide/guide-fa.html</span>
+</p>
+
+</body>
+</html>

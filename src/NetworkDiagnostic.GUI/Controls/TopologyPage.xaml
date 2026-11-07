@@ -1,0 +1,41 @@
+<UserControl x:Class="NetworkDiagnostic.GUI.Controls.TopologyPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vis="clr-namespace:NetworkDiagnostic.Visualization.Controls;assembly=NetworkDiagnostic.Visualization">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="Network Topology" Style="{StaticResource PageTitle}"/>
+            <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" Content="Refresh discovery" VerticalAlignment="Top"/>
+        </DockPanel>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="330"/>
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource CardBorder}">
+                <vis:TopologyView x:Name="Topology"/>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="12,0,0,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="DISCOVERED DEVICES" Style="{StaticResource SectionLabel}"/>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding StatusText}" FontSize="11.5" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0"/>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <ListBox ItemsSource="{Binding NodeSummaries}" FontFamily="Consolas" FontSize="11.5"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                        <TextBox Grid.Row="1" Text="{Binding SelectedNodeDetails, Mode=OneWay}" IsReadOnly="True" MinHeight="96"
+                                 Margin="0,10,0,0" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

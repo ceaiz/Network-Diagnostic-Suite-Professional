@@ -1,0 +1,36 @@
+# .NET build artifacts
+bin/
+obj/
+dist/
+out/
+publish/
+artifacts/
+*.user
+*.suo
+*.cache
+TestResults/
+[Ll]ogs/
+
+# Visual Studio / Rider
+.vs/
+.idea/
+*.ncrunchproject
+*.ncrunchsolution
+
+# Runtime data (never commit local databases or app logs)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Generated PDF output (built by scripts/build_guide_pdf.py or GitHub Actions)
+docs/guide/*.pdf
+
+# Built installer output (NSIS writes it next to the script; CI moves it to the repo root)
+installer/*.exe
+/NetworkDiagnosticSuite-Setup.exe

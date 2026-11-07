@@ -1,0 +1,94 @@
+<UserControl x:Class="NetworkDiagnostic.GUI.Controls.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="Settings" Style="{StaticResource PageTitle}"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Command="{Binding SaveCommand}" Content="Save settings" Margin="4,0"/>
+                <Button Command="{Binding ResetCommand}" Content="Reset to defaults" Margin="4,0"/>
+            </StackPanel>
+        </DockPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel MaxWidth="860" HorizontalAlignment="Left">
+                <GroupBox Header="Appearance">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Theme:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding SelectedTheme}" Width="120"/>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="Diagnostics defaults">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Ping count (1-1000)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding PingCount}"/>
+                            <TextBlock Text="Ping timeout (ms, 100-120000)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding PingTimeoutMs}"/>
+                            <TextBlock Text="Ping interval (ms, 10-10000)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding PingIntervalMs}"/>
+                            <TextBlock Text="Trace max hops (1-64)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding TraceMaxHops}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                            <TextBlock Text="DNS timeout (ms, 100-30000)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding DnsTimeoutMs}"/>
+                            <TextBlock Text="HTTP timeout (ms, 500-120000)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding HttpTimeoutMs}"/>
+                            <TextBlock Text="Monitoring interval (s, 1-3600)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding MonitorIntervalSeconds}"/>
+                            <TextBlock Text="Bandwidth test size (MB/direction, 1-100)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding BandwidthMb}"/>
+                        </StackPanel>
+                    </Grid>
+                </GroupBox>
+                <GroupBox Header="Alert thresholds and resolvers">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Latency warning (ms)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding LatencyWarningMs}"/>
+                            <TextBlock Text="Packet loss warning (%)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding LossWarningPercent}"/>
+                            <TextBlock Text="Jitter warning (ms)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding JitterWarningMs}"/>
+                            <TextBlock Text="Certificate expiry warning (days)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding CertExpiryWarningDays}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                            <TextBlock Text="DNS resolvers (comma separated; 'System' uses the OS resolver)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding DnsResolversText}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="60"/>
+                        </StackPanel>
+                    </Grid>
+                </GroupBox>
+                <GroupBox Header="Data and reports">
+                    <StackPanel>
+                        <TextBlock Text="Report output directory" Style="{StaticResource SectionLabel}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding ReportDirectory}"/>
+                            <Button Grid.Column="1" Command="{Binding PickReportFolderCommand}" Content="Browse…" Margin="8,0,0,0"/>
+                        </Grid>
+                        <CheckBox Content="Enable demo data for empty charts (clearly labeled; never mixed with real measurements)"
+                                  IsChecked="{Binding EnableDemoData}" Margin="0,12,0,0"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <Button Command="{Binding BackupDatabaseCommand}" Content="Backup database" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding PurgeDays}" Width="50" VerticalAlignment="Center"/>
+                            <TextBlock Text="days" VerticalAlignment="Center" Margin="6,0,8,0"/>
+                            <Button Command="{Binding PurgeOldCommand}" Content="Purge sessions older than…"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding SettingsPath}" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,10,0,0"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding SettingsPath}"/>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

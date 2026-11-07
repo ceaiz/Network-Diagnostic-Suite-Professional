@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationIcon>..\..\assets\app.ico</ApplicationIcon>
+    <AssemblyName>NetworkDiagnosticSuiteProfessional</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NetworkDiagnostic.Domain\NetworkDiagnostic.Domain.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Core\NetworkDiagnostic.Core.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Network\NetworkDiagnostic.Network.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Diagnostics\NetworkDiagnostic.Diagnostics.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Analytics\NetworkDiagnostic.Analytics.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Monitoring\NetworkDiagnostic.Monitoring.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Infrastructure\NetworkDiagnostic.Infrastructure.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Reporting\NetworkDiagnostic.Reporting.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Visualization\NetworkDiagnostic.Visualization.csproj" />
+  </ItemGroup>
+</Project>

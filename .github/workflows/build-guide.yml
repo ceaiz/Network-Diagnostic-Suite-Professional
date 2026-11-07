@@ -1,0 +1,54 @@
+name: Build Guide PDF
+
+# Builds the Persian user guide (docs/guide/guide-fa.html -> PDF) and:
+#  - uploads it as a workflow artifact on every push / manual run
+#  - attaches it to the matching GitHub Release when a tag is pushed
+on:
+  push:
+    paths:
+      - "docs/guide/**"
+      - "scripts/build_guide_pdf.py"
+      - ".github/workflows/build-guide.yml"
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  guide:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install WeasyPrint system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-2.0-0 libffi-dev
+
+      - name: Install WeasyPrint
+        run: pip install --no-cache-dir weasyprint
+
+      - name: Build guide PDF
+        run: python scripts/build_guide_pdf.py
+
+      - name: Upload artifact (every run)
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetworkDiagnosticSuite-Guide-FA
+          path: dist/NetworkDiagnosticSuite-Guide-FA.pdf
+          if-no-files-found: error
+
+      - name: Attach to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/NetworkDiagnosticSuite-Guide-FA.pdf
+          fail_on_unmatched_files: true

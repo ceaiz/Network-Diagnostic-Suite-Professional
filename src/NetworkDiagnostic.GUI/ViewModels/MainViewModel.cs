@@ -1,0 +1,125 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using NetworkDiagnostic.GUI.Services;
+
+namespace NetworkDiagnostic.GUI.ViewModels;
+
+public sealed record NavItem(string Title, string Glyph, int Index);
+
+/// <summary>Shell view model: sidebar navigation, status bar text, toast notifications.</summary>
+public partial class MainViewModel : ObservableObject
+{
+    private readonly ThemeService _theme;
+    private readonly UiNotifier _notifier;
+
+    public MainViewModel(ThemeService theme, UiNotifier notifier, DashboardViewModel dashboard, DiagnosticsViewModel diagnostics,
+        MonitoringViewModel monitoring, TopologyViewModel topology, AnalyticsViewModel analytics,
+        TimelineViewModel timeline, HistoryViewModel history, ReportsViewModel reports,
+        SettingsViewModel settings, AboutViewModel about)
+    {
+        _theme = theme;
+        _notifier = notifier;
+        _notifier.StatusRequested += message => App.Current.Dispatcher.InvokeAsync(() => StatusText = message);
+        _notifier.ToastRequested += (message, severity) => App.Current.Dispatcher.Invoke(() => ShowToastInternal(message, severity));
+        NavigationItems =
+        [
+            new NavItem("Dashboard", "\uE80F", 0),
+            new NavItem("Diagnostics", "\uE9F9", 1),
+            new NavItem("Live Monitoring", "\uE7F4", 2),
+            new NavItem("Topology", "\uF265", 3),
+            new NavItem("Analytics", "\uE9D2", 4),
+            new NavItem("Event Timeline", "\uE7C1", 5),
+            new NavItem("History", "\uE81C", 6),
+            new NavItem("Reports", "\uE8A5", 7),
+            new NavItem("Settings", "\uE713", 8),
+            new NavItem("About", "\uE946", 9)
+        ];
+        _dashboard = dashboard; _diagnostics = diagnostics; _monitoring = monitoring;
+        _topology = topology; _analytics = analytics; _timeline = timeline;
+        _history = history; _reports = reports; _settings = settings; _about = about;
+        _currentViewModel = dashboard;
+    }
+
+    public IReadOnlyList<NavItem> NavigationItems { get; }
+
+    [ObservableProperty] private ObservableObject _currentViewModel;
+    [ObservableProperty] private int _selectedNavIndex;
+    [ObservableProperty] private string _statusText = "Ready.";
+    [ObservableProperty] private string _currentThemeName = "Dark";
+
+    private readonly DashboardViewModel _dashboard;
+    private readonly DiagnosticsViewModel _diagnostics;
+    private readonly MonitoringViewModel _monitoring;
+    private readonly TopologyViewModel _topology;
+    private readonly AnalyticsViewModel _analytics;
+    private readonly TimelineViewModel _timeline;
+    private readonly HistoryViewModel _history;
+    private readonly ReportsViewModel _reports;
+    private readonly SettingsViewModel _settings;
+    private readonly AboutViewModel _about;
+
+    public ObservableCollection<ToastMessage> Toasts { get; } = [];
+
+    partial void OnSelectedNavIndexChanged(int value)
+    {
+        CurrentViewModel = value switch
+        {
+            1 => _diagnostics,
+            2 => _monitoring,
+            3 => _topology,
+            4 => _analytics,
+            5 => _timeline,
+            6 => _history,
+            7 => _reports,
+            8 => _settings,
+            9 => _about,
+            _ => _dashboard
+        };
+        if (CurrentViewModel is HistoryViewModel h) _ = h.RefreshAsync();
+        if (CurrentViewModel is TimelineViewModel t) _ = t.RefreshAsync();
+        if (CurrentViewModel is AnalyticsViewModel a) _ = a.RefreshAsync();
+        if (CurrentViewModel is DashboardViewModel d) _ = d.RefreshAsync();
+    }
+
+    [RelayCommand]
+    private void ToggleTheme()
+    {
+        _theme.Toggle();
+        CurrentThemeName = _theme.CurrentTheme;
+        StatusText = $"Switched to {_theme.CurrentTheme} theme.";
+    }
+
+    public void SetStatus(string message) => _notifier.SetStatus(message);
+
+    public void ShowToast(string message, string severity) => _notifier.ShowToast(message, severity);
+
+    private void ShowToastInternal(string message, string severity)
+    {
+        var toast = new ToastMessage(message, severity);
+        Toasts.Insert(0, toast);
+        while (Toasts.Count > 3) Toasts.RemoveAt(Toasts.Count - 1);
+        _ = DismissLater(toast);
+    }
+
+    private static async Task DismissLater(ToastMessage toast)
+    {
+        await Task.Delay(6000);
+        App.Current.Dispatcher.Invoke(() =>
+        {
+            var main = App.GetService<MainViewModel>();
+            if (main.Toasts.Contains(toast)) main.Toasts.Remove(toast);
+        });
+    }
+}
+
+public sealed record ToastMessage(string Message, string Severity)
+{
+    public string Color => Severity switch
+    {
+        "Critical" => "#D95757",
+        "Warning" => "#D9A13B",
+        "Informational" => "#5B9BD5",
+        _ => "#37B26C"
+    };
+}

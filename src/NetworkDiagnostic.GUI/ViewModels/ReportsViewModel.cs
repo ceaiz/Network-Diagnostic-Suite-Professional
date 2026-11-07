@@ -1,0 +1,124 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Domain.Models;
+using NetworkDiagnostic.GUI.Services;
+using NetworkDiagnostic.Reporting;
+
+namespace NetworkDiagnostic.GUI.ViewModels;
+
+public partial class ReportsViewModel : ObservableObject
+{
+    private readonly ReportService _reports;
+    private readonly ISessionStore _sessions;
+    private readonly ISettingsService _settings;
+    private readonly DialogService _dialogs;
+    private readonly IUiNotifier _notifier;
+
+    public ReportsViewModel(ReportService reports, ISessionStore sessions, ISettingsService settings,
+        DialogService dialogs, IUiNotifier notifier)
+    {
+        _reports = reports; _sessions = sessions; _settings = settings; _dialogs = dialogs; _notifier = notifier;
+    }
+
+    [ObservableProperty] private SessionRow? _selectedSession;
+    [ObservableProperty] private string _selectedReportType = "Technical";
+    [ObservableProperty] private bool _isBusy;
+    [ObservableProperty] private string _statusText = "Pick a session and report type, then generate.";
+
+    public ObservableCollection<string> ReportTypes { get; } = ["Executive", "Technical", "Monitoring", "Comparison"];
+    public ObservableCollection<SessionRow> Sessions { get; } = [];
+    public ObservableCollection<GeneratedReport> Generated { get; } = [];
+    public ObservableCollection<SectionOption> Sections { get; } =
+    [
+        new("Summary", true), new("Findings", true), new("Ping", true), new("Dns", true),
+        new("Traceroute", true), new("HttpTls", true), new("Ports", true), new("Lan", true),
+        new("Bandwidth", true), new("Mtu", true), new("Charts", true), new("Inventory", true),
+        new("Monitoring", true)
+    ];
+
+    public async Task LoadSessionsAsync()
+    {
+        try
+        {
+            var list = await _sessions.ListSessionsAsync(new SessionFilter(null, null, null, null, 100));
+            Sessions.Clear();
+            foreach (var s in list)
+                Sessions.Add(new SessionRow(s.Id, s.Name, s.Type, s.StartedAt, s.QualityScore, s.AvgLatencyMs, s.AvgLossPercent, s.EventCount, s.SampleCount));
+        }
+        catch (Exception ex) { StatusText = "Loading sessions failed: " + ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task GenerateAsync()
+    {
+        if (IsBusy) return;
+        if (SelectedReportType != "Comparison" && SelectedSession is null)
+        {
+            _notifier.ShowToast("Select a session first.", "Warning");
+            return;
+        }
+        if (SelectedReportType == "Comparison" && Sessions.Count < 2)
+        {
+            _notifier.ShowToast("The comparison report compares the two most recent sessions; store at least two.", "Warning");
+            return;
+        }
+        IsBusy = true;
+        Generated.Clear();
+        try
+        {
+            var outputDir = ResolveOutputDirectory();
+            var request = new ReportRequest(
+                SelectedReportType,
+                $"{SelectedReportType} network report",
+                BuildSections(),
+                SelectedReportType == "Comparison" ? null : SelectedSession!.Id,
+                [.. Sessions.Take(2).Select(s => s.Id)],
+                outputDir);
+            StatusText = "Generating report in 6 formats…";
+            var generated = await _reports.GenerateAsync(request);
+            foreach (var g in generated) Generated.Add(g);
+            StatusText = $"Report generated in {outputDir}.";
+            _notifier.ShowToast($"{SelectedReportType} report generated (PDF, XLSX, CSV, JSON, TXT, HTML).", "Good");
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Report generation failed: " + ex.Message;
+            _dialogs.Error("Report generation failed:\n" + ex.Message);
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private void OpenOutputFolder()
+    {
+        var dir = ResolveOutputDirectory();
+        System.IO.Directory.CreateDirectory(dir);
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir) { UseShellExecute = true });
+        }
+        catch (Exception ex) { _dialogs.Warning("Could not open the folder: " + ex.Message); }
+    }
+
+    private string ResolveOutputDirectory()
+    {
+        var configured = _settings.Current.ReportDirectory;
+        if (string.IsNullOrWhiteSpace(configured)) configured = "reports";
+        return System.IO.Path.IsPathRooted(configured)
+            ? configured
+            : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NetworkDiagnosticReports");
+    }
+
+    private ReportSection BuildSections()
+    {
+        var sections = ReportSection.None;
+        foreach (var option in Sections)
+            if (option.Enabled && Enum.TryParse<ReportSection>(option.Name, out var parsed))
+                sections |= parsed;
+        return sections == ReportSection.None ? ReportSection.All : sections;
+    }
+}
+
+public sealed record SectionOption(string Name, bool Enabled);

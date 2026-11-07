@@ -1,0 +1,136 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using NetworkDiagnostic.Analytics;
+using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Options;
+using NetworkDiagnostic.Core.Scoring;
+using NetworkDiagnostic.Diagnostics;
+using NetworkDiagnostic.GUI.Services;
+using NetworkDiagnostic.GUI.ViewModels;
+using NetworkDiagnostic.Infrastructure.Database;
+using NetworkDiagnostic.Infrastructure.Logging;
+using NetworkDiagnostic.Infrastructure.Repositories;
+using NetworkDiagnostic.Infrastructure.Settings;
+using NetworkDiagnostic.Monitoring;
+using NetworkDiagnostic.Network;
+using NetworkDiagnostic.Reporting;
+
+namespace NetworkDiagnostic.GUI;
+
+public partial class App : Application
+{
+    private ServiceProvider? _services;
+
+    public static T GetService<T>() where T : class =>
+        ((App)Current)._services!.GetService<T>()
+        ?? throw new InvalidOperationException($"Service {typeof(T).Name} is not registered.");
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+
+        var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetworkDiagnosticSuiteProfessional");
+        var services = new ServiceCollection();
+        services.AddLogging(builder =>
+        {
+            builder.SetMinimumLevel(LogLevel.Information);
+            builder.AddProvider(new JsonFileLoggerProvider(Path.Combine(appData, "logs")));
+        });
+        services.AddSingleton<IDatabase>(sp => new Database(Path.Combine(appData, "data.db"),
+            sp.GetRequiredService<ILogger<Database>>()));
+        services.AddSingleton<ISessionStore, SessionRepository>();
+        services.AddSingleton<IMeasurementPersistence, MeasurementWriter>();
+        services.AddSingleton<MeasurementWriter>();
+        services.AddSingleton<IEventRecorder, EventRepository>();
+        services.AddSingleton<EventRepository>();
+        services.AddSingleton<ISettingsService, JsonSettingsService>();
+
+        services.AddSingleton<IPingService, PingService>();
+        services.AddSingleton<IDnsService, DnsService>();
+        services.AddSingleton<ITracerouteService, TracerouteService>();
+        services.AddSingleton<ITcpPortService, TcpPortService>();
+        services.AddSingleton<IHttpProbeService, HttpProbeService>();
+        services.AddSingleton<IBandwidthTestService, BandwidthTestService>();
+        services.AddSingleton<IPathMtuService, PathMtuService>();
+        services.AddSingleton<INetworkInventoryService, NetworkInventoryService>();
+        services.AddSingleton<ILanDiscoveryService>(sp => new LanDiscoveryService(sp.GetRequiredService<INetworkInventoryService>(),
+            new DnsService(sp.GetRequiredService<INetworkInventoryService>())));
+        services.AddSingleton<IAnalyticsEngine, AnalyticsEngine>();
+        services.AddSingleton<IQualityScorer, QualityScorer>();
+        services.AddSingleton<ITopologyService, TopologyService>();
+        services.AddSingleton<DiagnosticOrchestrator>();
+        services.AddSingleton<MonitoringEngine>();
+        services.AddSingleton<ReportService>();
+
+        services.AddSingleton<ThemeService>();
+        services.AddSingleton<DialogService>();
+        services.AddSingleton<UiNotifier>();
+        services.AddSingleton<IUiNotifier>(sp => sp.GetRequiredService<UiNotifier>());
+        services.AddSingleton<MainViewModel>();
+        services.AddSingleton<DashboardViewModel>();
+        services.AddSingleton<DiagnosticsViewModel>();
+        services.AddSingleton<MonitoringViewModel>();
+        services.AddSingleton<TopologyViewModel>();
+        services.AddSingleton<AnalyticsViewModel>();
+        services.AddSingleton<TimelineViewModel>();
+        services.AddSingleton<HistoryViewModel>();
+        services.AddSingleton<ReportsViewModel>();
+        services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<AboutViewModel>();
+        services.AddSingleton<MainWindow>();
+
+        _services = services.BuildServiceProvider();
+
+        try
+        {
+            await _services.GetRequiredService<IDatabase>().InitializeAsync();
+            _services.GetRequiredService<ReportService>(); // force QuestPDF license registration early
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Database initialization failed:\n{ex.Message}", "Startup error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
+
+        var theme = _services.GetRequiredService<ThemeService>();
+        theme.ApplyFromSettings();
+
+        var window = _services.GetRequiredService<MainWindow>();
+        MainWindow = window;
+        window.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        try
+        {
+            var monitor = _services?.GetService<MonitoringEngine>();
+            if (monitor is not null && monitor.State != MonitoringState.Stopped)
+                monitor.StopAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception) { /* shutdown must never hang on monitoring */ }
+        _services?.Dispose();
+        base.OnExit(e);
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        try { _services?.GetService<ILogger<App>>()?.LogError(e.Exception, "Unhandled UI exception"); } catch { }
+        MessageBox.Show($"An unexpected error occurred and was logged:\n\n{e.Exception.Message}",
+            "Unexpected error", MessageBoxButton.OK, MessageBoxImage.Warning);
+        e.Handled = true;
+    }
+
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        try { _services?.GetService<ILogger<App>>()?.LogError(e.Exception, "Unobserved task exception"); } catch { }
+        e.SetObserved();
+    }
+}
