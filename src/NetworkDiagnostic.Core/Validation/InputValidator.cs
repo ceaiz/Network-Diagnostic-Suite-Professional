@@ -31,7 +31,8 @@ public static class InputValidator
             ValidateRange(s.DnsTimeoutMs, 100, 30000, "DNS timeout"),
             ValidateRange(s.HttpTimeoutMs, 500, 120000, "HTTP timeout"),
             ValidateRange(s.MonitorIntervalSeconds, 1, 3600, "Monitoring interval"),
-            ValidateBandwidthMb(s.BandwidthMb)
+            ValidateBandwidthMb(s.BandwidthMb),
+            ValidateRange(s.DashboardPort, 1024, 65535, "Dashboard port")
         };
         foreach (var c in checks) if (!c.Valid) return c;
         if (s.LatencyCriticalMs < s.LatencyWarningMs) return (false, "Critical latency threshold must be above the warning threshold.");

@@ -2,142 +2,116 @@ using System.Net;
 
 namespace NetworkDiagnostic.Core.Utils;
 
-/// <summary>Result of a subnet calculation for an IPv4 CIDR or address + mask pair.</summary>
+/// <summary>Computed details of an IPv4 subnet.</summary>
 public sealed record SubnetInfo(
-    string Input, bool Valid, string Error,
-    string Network, string Broadcast, string Netmask, string Wildcard,
-    string FirstHost, string LastHost, int PrefixLength,
-    long TotalAddresses, long UsableHosts,
-    string AddressClass, string Scope, string BinaryMask, string NetworkInBinary);
+    string IpAddress, int PrefixLength, string NetworkAddress, string BroadcastAddress,
+    string SubnetMask, string WildcardMask, string FirstUsableHost, string LastUsableHost,
+    long TotalAddresses, long UsableHosts, string AddressClass, string Scope,
+    long BinaryMask, string NetworkPrefixBits);
 
 /// <summary>
-/// Pure IPv4 subnet calculator: CIDR notation or address + dotted mask in, all derived values out.
-/// No network access, fully deterministic — safe for unit tests.
+/// Pure IPv4 subnet math: CIDR parsing, network/broadcast/host range, wildcard mask,
+/// address class, scope classification and subnet splitting. No I/O, fully testable.
 /// </summary>
 public static class SubnetCalculator
 {
-    public static SubnetInfo Calculate(string input)
+    /// <summary>
+    /// Parses input in one of the forms "192.168.1.10/24", "192.168.1.0/255.255.255.0"
+    /// or "192.168.1.10 255.255.255.0" and computes all subnet details.
+    /// </summary>
+    public static bool TryParse(string input, out SubnetInfo? info, out string error)
     {
-        if (string.IsNullOrWhiteSpace(input))
-            return Fail(input, "Enter an address in CIDR form (192.168.1.10/24) or with a mask (192.168.1.10 255.255.255.0).");
+        info = null;
+        error = "";
+        if (string.IsNullOrWhiteSpace(input)) { error = "Enter an address in the form 192.168.1.10/24."; return false; }
 
-        var parts = input.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length > 2)
-            return Fail(input, "Too many parts. Use 'address/prefix' or 'address mask'.");
-
-        string? prefixPart = null;
-        var addressText = parts[0];
-        if (parts.Length == 1 && addressText.Contains('/'))
-        {
-            var slash = addressText.IndexOf('/');
-            prefixPart = addressText[(slash + 1)..];
-            addressText = addressText[..slash];
-        }
-
-        if (!IPAddress.TryParse(addressText, out var address) || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
-            return Fail(input, $"'{addressText}' is not a valid IPv4 address.");
+        var parts = input.Trim().Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 1 && parts[0].Contains(' '))
+            parts = parts[0].Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0 || parts.Length > 2) { error = "Use the form address/prefix, e.g. 192.168.1.10/24."; return false; }
+        if (!IPAddress.TryParse(parts[0], out var ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+        { error = $"'{parts[0]}' is not a valid IPv4 address."; return false; }
 
         uint mask;
-        if (parts.Length == 2)
+        if (parts.Length == 1) mask = 0xFFFFFFFFu;
+        else if (byte.TryParse(parts[1], out var prefix))
         {
-            if (!IPAddress.TryParse(parts[1], out var maskAddr) || maskAddr.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
-                return Fail(input, $"'{parts[1]}' is not a valid dotted subnet mask.");
-            mask = IpToUint(maskAddr);
-            if (!IsValidMask(mask))
-                return Fail(input, "The subnet mask is not contiguous (must be 1-bits followed by 0-bits).");
+            if (prefix > 32) { error = "Prefix length must be between 0 and 32."; return false; }
+            mask = prefix == 0 ? 0u : 0xFFFFFFFFu << (32 - prefix);
         }
-        else if (prefixPart is not null)
+        else if (IPAddress.TryParse(parts[1], out var maskIp) &&
+                 maskIp.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
         {
-            if (!int.TryParse(prefixPart, out var parsedPrefix) || parsedPrefix is < 0 or > 32)
-                return Fail(input, $"Prefix '{prefixPart}' is invalid — it must be 0-32.");
-            mask = parsedPrefix == 0 ? 0u : uint.MaxValue << (32 - parsedPrefix);
+            mask = IpToUint(maskIp);
+            if (!IsContiguousMask(mask)) { error = "The subnet mask must be contiguous (e.g. 255.255.255.0)."; return false; }
         }
-        else
-        {
-            mask = uint.MaxValue; // bare address = /32
-        }
+        else { error = "The suffix must be a prefix length (0-32) or a dotted subnet mask."; return false; }
 
-        var ip = IpToUint(address);
-        var network = ip & mask;
+        var ipValue = IpToUint(ip) & mask; // treat host bits as zeroed for the network address
+        info = Build(ipValue, mask, prefixOf(mask));
+        return true;
+    }
+
+    /// <summary>Splits a network into equal subnets with the given (larger) prefix length.</summary>
+    public static bool TrySplit(string input, int newPrefix, out IReadOnlyList<SubnetInfo> subnets, out string error)
+    {
+        subnets = [];
+        if (!TryParse(input, out var baseInfo, out error) || baseInfo is null) return false;
+        if (newPrefix < baseInfo.PrefixLength || newPrefix > 32)
+        { error = $"New prefix must be between {baseInfo.PrefixLength} and 32."; return false; }
+        if (newPrefix > 26 && (1L << (32 - newPrefix)) * (1L << (newPrefix - baseInfo.PrefixLength)) > 4096)
+        { error = "That split would produce more than 4096 subnets."; return false; }
+
+        var mask = newPrefix == 0 ? 0u : 0xFFFFFFFFu << (32 - newPrefix);
+        var count = 1L << (newPrefix - baseInfo.PrefixLength);
+        var list = new List<SubnetInfo>();
+        var start = IpToUint(IPAddress.Parse(baseInfo.NetworkAddress));
+        var stride = 1u << (32 - newPrefix);
+        for (long i = 0; i < count; i++)
+            list.Add(Build(start + (uint)(i * stride), mask, newPrefix));
+        subnets = list;
+        return true;
+    }
+
+    private static SubnetInfo Build(uint network, uint mask, int prefix)
+    {
         var broadcast = network | ~mask;
-        var prefixLength = CountBits(mask);
-        var total = 1L << (32 - prefixLength);
-        // /31 and /32 are special (RFC 3021 / host routes): every address is usable.
-        var usable = prefixLength >= 31 ? total : Math.Max(0, total - 2);
-        var first = prefixLength >= 31 ? network : network + (total > 2 ? 1u : 0u);
-        var last = prefixLength >= 31 ? broadcast : broadcast - (total > 2 ? 1u : 0u);
+        var total = 1L << (32 - prefix);
+        var usable = prefix >= 31 ? total : total - 2;
+        var first = prefix >= 31 ? network : network + 1;
+        var last = prefix >= 31 ? broadcast : broadcast - 1;
+        var firstOctet = network >> 24;
+
+        var addressClass = firstOctet < 128 ? "A" : firstOctet < 192 ? "B" : firstOctet < 224 ? "C" : firstOctet < 240 ? "D (multicast)" : "E (reserved)";
+        var scope = (network & 0xFF000000u) == 0x0A000000u ? "Private (10.0.0.0/8)"
+            : (network & 0xFFF00000u) == 0xAC100000u ? "Private (172.16.0.0/12)"
+            : (network & 0xFFFF0000u) == 0xC0A80000u ? "Private (192.168.0.0/16)"
+            : (network & 0xFFFF0000u) == 0xA9FE0000u ? "Link-local (169.254.0.0/16)"
+            : (network & 0xFF000000u) == 0x7F000000u ? "Loopback (127.0.0.0/8)"
+            : "Public";
 
         return new SubnetInfo(
-            input.Trim(), Valid: true, Error: "",
-            Network: UintToIp(network), Broadcast: UintToIp(broadcast),
-            Netmask: UintToIp(mask), Wildcard: UintToIp(~mask),
-            FirstHost: UintToIp(first), LastHost: UintToIp(last), PrefixLength: prefixLength,
-            TotalAddresses: total, UsableHosts: usable,
-            AddressClass: ClassOf(ip), Scope: ScopeOf(ip),
-            BinaryMask: ToBinary(mask), NetworkInBinary: ToBinary(network));
+            UintToIp(network), prefix, UintToIp(network), UintToIp(broadcast),
+            UintToIp(mask), UintToIp(~mask), UintToIp(first), UintToIp(last),
+            total, usable, addressClass, scope, mask, Convert.ToString(mask, 2));
     }
 
-    /// <summary>Splits a range into subnet chunks of the requested prefix length.</summary>
-    public static IReadOnlyList<string> SplitRange(string cidr, int newPrefix)
+    private static int prefixOf(uint mask)
     {
-        var base_ = Calculate(cidr);
-        if (!base_.Valid) return [base_.Error];
-        if (newPrefix < base_.PrefixLength || newPrefix > 32)
-            return [$"New prefix must be between {base_.PrefixLength} (current) and 32."];
-        var result = new List<string>();
-        var start = IpToUint(IPAddress.Parse(base_.Network));
-        var size = 1u << (32 - newPrefix);
-        var end = IpToUint(IPAddress.Parse(base_.Broadcast));
-        for (var current = start; current <= end; current += size)
-            result.Add($"{UintToIp(current)}/{newPrefix}");
-        return result;
+        var p = 0;
+        var m = mask;
+        while ((m & 0x80000000u) != 0) { p++; m <<= 1; }
+        return p;
     }
 
-    private static SubnetInfo Fail(string input, string error) =>
-        new(input ?? "", Valid: false, Error: error, Network: "", Broadcast: "", Netmask: "", Wildcard: "",
-            FirstHost: "", LastHost: "", PrefixLength: 0, TotalAddresses: 0, UsableHosts: 0,
-            AddressClass: "-", Scope: "-", BinaryMask: "", NetworkInBinary: "");
+    private static bool IsContiguousMask(uint mask) => (~mask + 1 & ~mask) == 0; // mask+1 is a power of two
 
-    private static uint IpToUint(IPAddress address)
+    public static uint IpToUint(IPAddress ip)
     {
-        var bytes = address.GetAddressBytes();
-        return ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
+        var bytes = ip.GetAddressBytes();
+        return (uint)(bytes[0] << 24 | bytes[1] << 16 | bytes[2] << 8 | bytes[3]);
     }
 
     private static string UintToIp(uint value) =>
         $"{value >> 24 & 0xFF}.{value >> 16 & 0xFF}.{value >> 8 & 0xFF}.{value & 0xFF}";
-
-    private static string ToBinary(uint value) =>
-        Convert.ToString(value, 2).PadLeft(32, '0').Insert(8, ".").Insert(17, ".").Insert(26, ".");
-
-    private static int CountBits(uint value)
-    {
-        var count = 0;
-        while (value != 0) { count += (int)(value & 1); value >>= 1; }
-        return count;
-    }
-
-    private static bool IsValidMask(uint mask)
-    {
-        // A valid mask is a run of 1s followed by a run of 0s: mask | (mask-1) must wrap to all ones.
-        var inverted = ~mask;
-        return inverted == 0 || ((inverted + 1) & inverted) == 0;
-    }
-
-    private static string ClassOf(uint ip) => (int)(ip >> 24) switch
-    {
-        <= 126 => "A", 127 => "A (loopback)", <= 191 => "B", <= 223 => "C",
-        <= 239 => "D (multicast)", _ => "E (reserved)"
-    };
-
-    private static string ScopeOf(uint ip)
-    {
-        var b = ip >> 24 & 0xFF;
-        var c = ip >> 16 & 0xFF;
-        if (b == 10 || (b == 172 && c is >= 16 and <= 31) || (b == 192 && c == 168)) return "Private (RFC 1918)";
-        if (b == 127) return "Loopback";
-        if (b == 169 && c == 254) return "Link-local (APIPA)";
-        if (b >= 224) return "Multicast / reserved";
-        return "Public";
-    }
 }

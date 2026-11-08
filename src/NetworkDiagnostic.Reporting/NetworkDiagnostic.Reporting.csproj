@@ -4,7 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.104.2" />
-    <PackageReference Include="ScottPlot" Version="5.0.47" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetworkDiagnostic.Core\NetworkDiagnostic.Core.csproj" />

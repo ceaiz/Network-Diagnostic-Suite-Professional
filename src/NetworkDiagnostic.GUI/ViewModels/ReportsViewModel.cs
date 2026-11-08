@@ -34,7 +34,7 @@ public partial class ReportsViewModel : ObservableObject
     [
         new("Summary", true), new("Findings", true), new("Ping", true), new("Dns", true),
         new("Traceroute", true), new("HttpTls", true), new("Ports", true), new("Lan", true),
-        new("Bandwidth", true), new("Mtu", true), new("Charts", true), new("Inventory", true),
+        new("Bandwidth", true), new("Mtu", true), new("Inventory", true),
         new("Monitoring", true)
     ];
 
@@ -68,7 +68,9 @@ public partial class ReportsViewModel : ObservableObject
         Generated.Clear();
         try
         {
-            var outputDir = ResolveOutputDirectory();
+            // Every export request gets a dedicated run folder with one Reports subfolder.
+            var run = OutputPaths.NewRunFolder(configuredRoot: _settings.Current.ReportDirectory);
+            var outputDir = OutputPaths.EnsureSection(run, ExportSection.Reports);
             var request = new ReportRequest(
                 SelectedReportType,
                 $"{SelectedReportType} network report",
@@ -76,11 +78,13 @@ public partial class ReportsViewModel : ObservableObject
                 SelectedReportType == "Comparison" ? null : SelectedSession!.Id,
                 [.. Sessions.Take(2).Select(s => s.Id)],
                 outputDir);
-            StatusText = "Generating report in 5 formats…";
+            StatusText = "Generating report (JSON, TXT, XLSX)…";
             var generated = await _reports.GenerateAsync(request);
             foreach (var g in generated) Generated.Add(g);
-            StatusText = $"Report generated in {outputDir}.";
-            _notifier.ShowToast($"{SelectedReportType} report generated (HTML, XLSX, CSV, JSON, TXT).", "Good");
+            OutputPaths.WriteRunManifest(run, $"{SelectedReportType} report (Reports section)", AppVersion.Value);
+            StatusText = $"Report generated in {OutputPaths.RelativeToExportsRoot(run)}\\Reports.";
+            _notifier.ShowToast($"{SelectedReportType} report generated (JSON, TXT, XLSX) in Exports/{OutputPaths.RelativeToExportsRoot(run)}", "Good");
+            _lastRunFolder = run;
         }
         catch (Exception ex)
         {
@@ -93,7 +97,7 @@ public partial class ReportsViewModel : ObservableObject
     [RelayCommand]
     private void OpenOutputFolder()
     {
-        var dir = ResolveOutputDirectory();
+        var dir = _lastRunFolder ?? OutputPaths.LatestRunFolder(_settings.Current.ReportDirectory) ?? OutputPaths.ExportsRoot(_settings.Current.ReportDirectory);
         System.IO.Directory.CreateDirectory(dir);
         try
         {
@@ -102,14 +106,10 @@ public partial class ReportsViewModel : ObservableObject
         catch (Exception ex) { _dialogs.Warning("Could not open the folder: " + ex.Message); }
     }
 
-    private string ResolveOutputDirectory()
-    {
-        var configured = _settings.Current.ReportDirectory;
-        if (string.IsNullOrWhiteSpace(configured)) configured = "reports";
-        return System.IO.Path.IsPathRooted(configured)
-            ? configured
-            : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NetworkDiagnosticReports");
-    }
+    private string? _lastRunFolder;
+
+    /// <summary>Root used for export runs; a relative setting means Documents\NetworkDiagnosticSuite.</summary>
+    
 
     private ReportSection BuildSections()
     {

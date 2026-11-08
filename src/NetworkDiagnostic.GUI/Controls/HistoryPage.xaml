@@ -4,8 +4,6 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="2*"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0">
@@ -55,30 +53,5 @@
                 </DockPanel>
             </Border>
         </Grid>
-        <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="Transparent" Margin="0,4"/>
-        <Border Grid.Row="3" Style="{StaticResource CardBorder}">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                    <TextBlock Text="COMPARE TWO TESTS" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,18,6"/>
-                    <TextBlock Text="A:" VerticalAlignment="Center" Margin="0,0,6,6"/>
-                    <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding SessionA}" Width="240" Margin="0,0,10,6"
-                              ToolTip="Baseline session (e.g. without VPN)"/>
-                    <TextBlock Text="B:" VerticalAlignment="Center" Margin="0,0,6,6"/>
-                    <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding SessionB}" Width="240" Margin="0,0,10,6"
-                              ToolTip="Second session (e.g. with VPN)"/>
-                    <Button Command="{Binding CompareCommand}" Content="Compare A vs B" Margin="0,0,0,6"/>
-                </StackPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding ComparisonSummary}" FontWeight="SemiBold" Margin="0,4,0,8"
-                           TextWrapping="Wrap"/>
-                <DataGrid ItemsSource="{Binding ComparisonRows}">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Metric" Binding="{Binding Metric}" Width="220"/>
-                        <DataGridTextColumn Header="Session A" Binding="{Binding ValueA}" Width="130"/>
-                        <DataGridTextColumn Header="Session B" Binding="{Binding ValueB}" Width="130"/>
-                        <DataGridTextColumn Header="Difference" Binding="{Binding Difference}" Width="180"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </DockPanel>
-        </Border>
     </Grid>
 </UserControl>

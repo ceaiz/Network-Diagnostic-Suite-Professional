@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Core.Abstractions;
@@ -32,10 +33,38 @@ public partial class MonitoringViewModel : ObservableObject
             StopEnabled = state != MonitoringState.Stopped;
             _notifier.SetStatus($"Monitoring {state.ToString().ToLowerInvariant()}.");
         });
+        _intervalText = _settings.Current.MonitorIntervalSeconds.ToString();
     }
 
     [ObservableProperty] private string _gatewayTarget = "";
-    [ObservableProperty] private int _intervalSeconds = 5;
+
+    // The interval is kept as text so every keystroke stays visible (UpdateSourceTrigger=PropertyChanged),
+    // then parsed and validated when the monitoring starts. Invalid input disables Start with a hint.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IntervalHint))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    private string _intervalText;
+
+    public string IntervalHint
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(IntervalText)) return "Interval in seconds (1–3600).";
+            if (!int.TryParse(IntervalText, out var value)) return "Numbers only.";
+            if (value < 1 || value > 3600) return "Value must be between 1 and 3600.";
+            return "";
+        }
+    }
+
+    private bool TryGetIntervalSeconds(out int seconds)
+    {
+        if (int.TryParse(IntervalText, out var value) && value is >= 1 and <= 3600) { seconds = value; return true; }
+        seconds = 0;
+        return false;
+    }
+
+    public bool IntervalValid => TryGetIntervalSeconds(out _);
+
     [ObservableProperty] private string _state = "Stopped";
     [ObservableProperty] private bool _isRunning;
     [ObservableProperty] private bool _startEnabled = true;
@@ -61,18 +90,22 @@ public partial class MonitoringViewModel : ObservableObject
     private async Task StartAsync()
     {
         if (IsRunning) return;
+        if (!TryGetIntervalSeconds(out var interval))
+        {
+            _notifier.ShowToast("Enter a valid interval between 1 and 3600 seconds.", "Warning");
+            return;
+        }
         LatencySeries.Clear(); LossSeries.Clear(); JitterSeries.Clear();
         DnsSeries.Clear(); HttpSeries.Clear(); QualitySeries.Clear();
         Events.Clear(); SampleCount = 0; AvailabilityPercent = 100; AvgLatency = 0; StabilityScore = 0;
-        var s = _settings.Current;
-        IntervalSeconds = Math.Clamp(IntervalSeconds <= 0 ? s.MonitorIntervalSeconds : IntervalSeconds, 1, 3600);
         _sessionId = await _sessions.CreateSessionAsync($"Monitor {DateTime.Now:yyyy-MM-dd HH:mm}", "monitor",
             string.IsNullOrWhiteSpace(GatewayTarget) ? "Gateway: auto" : $"Gateway: {GatewayTarget.Trim()}");
         try
         {
             await _engine.StartAsync(string.IsNullOrWhiteSpace(GatewayTarget) ? null : GatewayTarget.Trim(),
-                IntervalSeconds, s.LatencyWarningMs, s.LossWarningPercent, s.JitterWarningMs, _sessionId);
-            _notifier.ShowToast("Monitoring started.", "Good");
+                interval, _settings.Current.LatencyWarningMs, _settings.Current.LossWarningPercent,
+                _settings.Current.JitterWarningMs, _sessionId);
+            _notifier.ShowToast($"Monitoring started (interval {interval} s).", "Good");
         }
         catch (InvalidOperationException ex)
         {
@@ -82,7 +115,7 @@ public partial class MonitoringViewModel : ObservableObject
 
     [RelayCommand] private void Pause() => _engine.Pause();
     [RelayCommand] private void Resume() => _engine.Resume();
-    [RelayCommand] private async Task StopAsync()
+    [RelayCommand] public async Task StopAsync()
     {
         await _engine.StopAsync();
         if (_sessionId > 0)
@@ -92,6 +125,51 @@ public partial class MonitoringViewModel : ObservableObject
             _notifier.ShowToast($"Monitoring stopped — session saved (id {_sessionId}).", "Informational");
             _sessionId = 0;
         }
+    }
+
+    /// <summary>Exports the current monitoring snapshot as JSON into Exports/Test_…/Monitoring/.</summary>
+    [RelayCommand]
+    private async Task ExportAsync()
+    {
+        try
+        {
+            var run = OutputPaths.NewRunFolder();
+            var file = Path.Combine(OutputPaths.EnsureSection(run, ExportSection.Monitoring),
+                $"monitoring_{DateTime.Now:yyyyMMdd_HHmmss}.json");
+            var snapshot = new
+            {
+                generatedAt = DateTime.Now,
+                state = State,
+                sampleCount = SampleCount,
+                availabilityPercent = Math.Round(AvailabilityPercent, 2),
+                avgLatencyMs = Math.Round(AvgLatency, 2),
+                stabilityScore = Math.Round(StabilityScore, 1),
+                gateway = string.IsNullOrWhiteSpace(GatewayTarget) ? "auto" : GatewayTarget.Trim(),
+                series = new Dictionary<string, object>
+                {
+                    ["latencyMs"] = SeriesToArray(LatencySeries),
+                    ["lossPercent"] = SeriesToArray(LossSeries),
+                    ["jitterMs"] = SeriesToArray(JitterSeries),
+                    ["dnsMs"] = SeriesToArray(DnsSeries),
+                    ["httpMs"] = SeriesToArray(HttpSeries)
+                },
+                events = Events.Select(e => new { e.Time, e.Severity, e.Category, e.Message })
+            };
+            await System.IO.File.WriteAllTextAsync(file, System.Text.Json.JsonSerializer.Serialize(snapshot,
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            _notifier.ShowToast($"Monitoring snapshot exported:\n{OutputPaths.RelativeToExportsRoot(run)}", "Good");
+            OutputPaths.Reveal(run);
+        }
+        catch (Exception ex)
+        {
+            _notifier.ShowToast("Export failed: " + ex.Message, "Critical");
+        }
+    }
+
+    private static object SeriesToArray(TimeSeriesBuffer buffer)
+    {
+        var snap = buffer.SnapshotArray();
+        return snap.Select(p => new { time = p.Time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"), value = Math.Round(p.Value, 3) });
     }
 
     private void OnSample(object? sender, MonitorSampleModel sample)
@@ -125,3 +203,4 @@ public partial class MonitoringViewModel : ObservableObject
         });
     }
 }
+

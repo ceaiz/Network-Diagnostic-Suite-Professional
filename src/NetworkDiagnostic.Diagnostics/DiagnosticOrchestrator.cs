@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.Network;
@@ -12,24 +13,21 @@ public sealed record DiagnosticRunOptions(
     int TraceMaxHops, int DnsTimeoutMs, int HttpTimeoutMs, int BandwidthMb,
     IReadOnlyList<string> DnsResolvers, ScoringWeights Weights,
     bool RunPing, bool RunDnsBenchmark, bool RunTraceroute, bool RunHttp, bool RunTls,
-    bool RunPorts, bool RunLanScan, bool RunBandwidth, bool RunMtu, bool RunInventory,
-    bool Parallel = true)
+    bool RunPorts, bool RunLanScan, bool RunBandwidth, bool RunMtu, bool RunInventory)
 {
     public static DiagnosticRunOptions Quick(AppSettings s, string? target = null) => new(
         $"Quick check {DateTimeOffset.Now:yyyy-MM-dd HH:mm}", target ?? "1.1.1.1",
         Math.Min(s.PingCount, 8), s.PingTimeoutMs, s.PingIntervalMs, s.TraceMaxHops, s.DnsTimeoutMs, s.HttpTimeoutMs,
         s.BandwidthMb, s.DnsResolvers, s.ToWeights(),
         RunPing: true, RunDnsBenchmark: false, RunTraceroute: false, RunHttp: true, RunTls: false,
-        RunPorts: false, RunLanScan: false, RunBandwidth: false, RunMtu: false, RunInventory: true,
-        Parallel: s.ParallelDiagnostics);
+        RunPorts: false, RunLanScan: false, RunBandwidth: false, RunMtu: false, RunInventory: true);
 
     public static DiagnosticRunOptions Full(AppSettings s, string? target = null) => new(
         $"Full diagnostic {DateTimeOffset.Now:yyyy-MM-dd HH:mm}", target ?? "1.1.1.1",
         s.PingCount, s.PingTimeoutMs, s.PingIntervalMs, s.TraceMaxHops, s.DnsTimeoutMs, s.HttpTimeoutMs,
         s.BandwidthMb, s.DnsResolvers, s.ToWeights(),
         RunPing: true, RunDnsBenchmark: true, RunTraceroute: true, RunHttp: true, RunTls: true,
-        RunPorts: true, RunLanScan: true, RunBandwidth: true, RunMtu: true, RunInventory: true,
-        Parallel: s.ParallelDiagnostics);
+        RunPorts: true, RunLanScan: true, RunBandwidth: true, RunMtu: true, RunInventory: true);
 }
 
 public sealed record DiagnosticRunOutcome(
@@ -41,12 +39,15 @@ public sealed record DiagnosticRunOutcome(
     int QualityScore, IReadOnlyList<QualityComponentScore> ScoreComponents,
     IReadOnlyList<Finding> Findings, IReadOnlyList<string> Warnings);
 
+public enum DiagnosticStageState { Running, Completed, Failed }
+
+/// <summary>Live progress event raised by the orchestrator for every stage transition.</summary>
+public sealed record DiagnosticStageUpdate(string Stage, DiagnosticStageState State, string Detail, double DurationMs);
+
 /// <summary>
 /// Orchestrates a diagnostic run: inventory, probes, persistence, analytics.
 /// Each stage is isolated: a failed stage records a warning and the run continues.
-/// Independent probe stages execute in parallel (configurable) to shorten full runs;
-/// the bandwidth test always runs alone at the end so other stages are not skewed by
-/// a saturated link.
+/// Raises <see cref="StageProgress"/> so the UI can show per-test live status.
 /// </summary>
 public sealed class DiagnosticOrchestrator
 {
@@ -76,6 +77,12 @@ public sealed class DiagnosticOrchestrator
         _events = events; _sessions = sessions; _writer = writer; _logger = logger;
     }
 
+    /// <summary>Raised on the calling context for every stage start/finish/failure.</summary>
+    public event EventHandler<DiagnosticStageUpdate>? StageProgress;
+
+    private void Report(string stage, DiagnosticStageState state, string detail, double durationMs = 0) =>
+        StageProgress?.Invoke(this, new DiagnosticStageUpdate(stage, state, detail, durationMs));
+
     public async Task<DiagnosticRunOutcome> RunAsync(DiagnosticRunOptions options, CancellationToken ct = default)
     {
         var warnings = new List<string>();
@@ -85,17 +92,28 @@ public sealed class DiagnosticOrchestrator
         NetworkInventory? inventory = null;
         if (options.RunInventory)
         {
+            var watch = Stopwatch.StartNew();
+            Report("Network inventory", DiagnosticStageState.Running, "Collecting adapters, routes, ARP and Wi-Fi info…");
             try
             {
                 inventory = await _inventory.CollectAsync(includeWifi: true, resolvePublicIp: true, ct);
                 await _writer.SaveInventoryAsync(sessionId, inventory);
+                Report("Network inventory", DiagnosticStageState.Completed,
+                    $"{inventory.Adapters.Count} adapter(s), gateway {(inventory.DefaultGateway ?? "n/a")}, public IP {(inventory.PublicIp ?? "unresolved")}", watch.Elapsed.TotalMilliseconds);
             }
-            catch (Exception ex) { lock (warnings) { warnings.Add($"Network inventory: {ex.Message}"); } _logger.LogWarning(ex, "Inventory failed"); }
+            catch (Exception ex)
+            {
+                warnings.Add($"Network inventory: {ex.Message}");
+                _logger.LogWarning(ex, "Inventory failed");
+                Report("Network inventory", DiagnosticStageState.Failed, ex.Message, watch.Elapsed.TotalMilliseconds);
+            }
         }
 
         var pings = new List<PingResult>();
         if (options.RunPing)
         {
+            var watch = Stopwatch.StartNew();
+            Report("Ping", DiagnosticStageState.Running, $"Pinging {options.Target} ({options.PingCount} packets)…");
             var gateway = inventory?.DefaultGateway;
             if (gateway is not null && gateway != options.Target)
             {
@@ -105,95 +123,138 @@ public sealed class DiagnosticOrchestrator
             }
             var targetPing = await SafeAsync($"Ping ({options.Target})",
                 () => _ping.PingAsync(options.Target, options.PingCount, options.PingTimeoutMs, options.PingIntervalMs, ct), warnings);
-            if (targetPing is not null) { pings.Add(targetPing); await _writer.SavePingAsync(sessionId, targetPing); }
+            if (targetPing is not null)
+            {
+                pings.Add(targetPing);
+                await _writer.SavePingAsync(sessionId, targetPing);
+                var st = targetPing.Statistics;
+                Report("Ping", DiagnosticStageState.Completed,
+                    $"Target avg {st.AverageMs?.ToString("F1") ?? "-"} ms, loss {st.PacketLossPercent:F0}% · gateway avg {pings[0].Statistics.AverageMs?.ToString("F1") ?? "-"} ms", watch.Elapsed.TotalMilliseconds);
+            }
+            else Report("Ping", DiagnosticStageState.Failed, "Ping stage returned no result", watch.Elapsed.TotalMilliseconds);
         }
 
-        // Independent probe stages — run in parallel when enabled, sequentially otherwise.
-        // Every stage touches only its own local state; shared collections are updated
-        // through the (thread-safe) Merge methods below.
         var dnsResults = new List<DnsAnswer>();
-        TracerouteResult? traceroute = null;
-        var httpResults = new List<HttpProbeResultModel>();
-        var portResults = new List<PortCheckResult>();
-        var lanHosts = new List<LanHost>();
-        PathMtuResultModel? mtu = null;
-
-        async Task RunDnsBenchmarkAsync()
+        if (options.RunDnsBenchmark)
         {
+            var watch = Stopwatch.StartNew();
+            Report("DNS benchmark", DiagnosticStageState.Running, $"Querying {options.DnsResolvers.Count} resolvers in parallel…");
             var benchmark = await SafeAsync("DNS benchmark",
                 () => _dns.BenchmarkAsync("cloudflare.com", options.DnsResolvers, options.DnsTimeoutMs, ct), warnings);
             if (benchmark is not null)
             {
                 dnsResults.AddRange(benchmark);
                 foreach (var d in benchmark) await _writer.SaveDnsAsync(sessionId, d);
+                var best = benchmark.Where(b => b.Success).OrderBy(b => b.ElapsedMs).FirstOrDefault();
+                Report("DNS benchmark", DiagnosticStageState.Completed,
+                    best is null ? "No resolver answered." : $"Fastest: {best.Resolver} ({best.ElapsedMs:F0} ms)", watch.Elapsed.TotalMilliseconds);
             }
         }
-        async Task RunTracerouteAsync()
+
+        TracerouteResult? traceroute = null;
+        if (options.RunTraceroute)
         {
+            var watch = Stopwatch.StartNew();
+            Report("Traceroute", DiagnosticStageState.Running, $"Tracing up to {options.TraceMaxHops} hops…");
             traceroute = await SafeAsync("Traceroute", () => _trace.TraceAsync(options.Target, options.TraceMaxHops, options.PingTimeoutMs, ct), warnings);
-            if (traceroute is not null) await _writer.SaveTraceAsync(sessionId, traceroute);
+            if (traceroute is not null)
+            {
+                await _writer.SaveTraceAsync(sessionId, traceroute);
+                var hops = traceroute.Hops.Count(h => !h.TimedOut);
+                Report("Traceroute", DiagnosticStageState.Completed, $"{hops} of {traceroute.Hops.Count} hops responded", watch.Elapsed.TotalMilliseconds);
+            }
         }
-        async Task RunHttpAsync()
+
+        var httpResults = new List<HttpProbeResultModel>();
+        if (options.RunHttp)
         {
+            var watch = Stopwatch.StartNew();
+            Report("HTTP probe", DiagnosticStageState.Running, $"Probing {options.Target}…");
             var probe = await SafeAsync($"HTTP probe ({options.Target})",
                 () => _http.ProbeAsync(options.Target, options.HttpTimeoutMs, ct), warnings);
-            if (probe is not null) httpResults.Add(probe);
+            if (probe is not null)
+            {
+                httpResults.Add(probe);
+                await _writer.SaveHttpAsync(sessionId, probe);
+                Report("HTTP probe", DiagnosticStageState.Completed,
+                    probe.Success ? $"HTTP {(probe.StatusCode?.ToString() ?? "?")} in {probe.TotalMs:F0} ms" : $"Failed: {probe.Error}", watch.Elapsed.TotalMilliseconds);
+            }
         }
-        async Task RunTlsAsync()
+        if (options.RunTls && httpResults.Count > 0)
         {
-            var cert = await SafeAsync("TLS certificate", () => CheckTlsForProbe(options.Target, options.HttpTimeoutMs, ct), warnings);
-            if (cert is not null && cert.Error is not null) lock (warnings) { warnings.Add($"TLS certificate: {cert.Error}"); }
+            var watch = Stopwatch.StartNew();
+            Report("TLS certificate", DiagnosticStageState.Running, "Validating the TLS certificate chain…");
+            var cert = await SafeAsync("TLS certificate",
+                () => CheckTlsForProbe(options.Target, options.HttpTimeoutMs, ct), warnings);
+            if (cert is not null)
+            {
+                if (cert.Error is not null) warnings.Add($"TLS certificate: {cert.Error}");
+                var expiry = cert.DaysRemaining.HasValue ? $", expires in {cert.DaysRemaining} day(s)" : "";
+                Report("TLS certificate", DiagnosticStageState.Completed,
+                    cert.Error is null ? $"{cert.TlsVersion ?? "TLS"}{expiry}" : cert.Error, watch.Elapsed.TotalMilliseconds);
+            }
         }
-        async Task RunPortsAsync()
+
+        var portResults = new List<PortCheckResult>();
+        if (options.RunPorts)
         {
+            var watch = Stopwatch.StartNew();
+            Report("TCP port scan", DiagnosticStageState.Running, "Checking common ports (16 concurrent probes)…");
             var ports = await SafeAsync("TCP port scan",
                 () => _ports.ScanAsync(options.Target, null, Math.Max(options.PingTimeoutMs, 1000), 16, ct), warnings);
-            if (ports is not null) { portResults.AddRange(ports); await _writer.SavePortsAsync(sessionId, ports); }
+            if (ports is not null)
+            {
+                portResults.AddRange(ports);
+                await _writer.SavePortsAsync(sessionId, ports);
+                Report("TCP port scan", DiagnosticStageState.Completed,
+                    $"{ports.Count(p => p.State == PortState.Open)} open of {ports.Count} checked", watch.Elapsed.TotalMilliseconds);
+            }
         }
-        async Task RunLanScanAsync()
+
+        var lanHosts = new List<LanHost>();
+        if (options.RunLanScan)
         {
+            var watch = Stopwatch.StartNew();
+            Report("LAN discovery", DiagnosticStageState.Running, "Pinging the local /24 subnet…");
             var hosts = await SafeAsync("LAN discovery",
                 () => _lan.DiscoverAsync(Math.Min(options.PingTimeoutMs, 800), 32, ct), warnings);
-            if (hosts is not null) { lanHosts.AddRange(hosts); await _writer.SaveLanHostsAsync(sessionId, hosts); }
-        }
-        async Task RunMtuAsync()
-        {
-            mtu = await SafeAsync("Path MTU", () => _mtu.DiscoverAsync(options.Target, Math.Max(options.PingTimeoutMs, 1000), ct), warnings);
-            if (mtu is not null) await _writer.SaveMtuAsync(sessionId, mtu);
-        }
-
-        var stages = new List<(string Name, Func<Task> Run)>();
-        if (options.RunDnsBenchmark) stages.Add(("dns", RunDnsBenchmarkAsync));
-        if (options.RunTraceroute) stages.Add(("trace", RunTracerouteAsync));
-        if (options.RunHttp) stages.Add(("http", RunHttpAsync));
-        if (options.RunTls && options.RunHttp) stages.Add(("tls", RunTlsAsync));
-        if (options.RunPorts) stages.Add(("ports", RunPortsAsync));
-        if (options.RunLanScan) stages.Add(("lan", RunLanScanAsync));
-        if (options.RunMtu) stages.Add(("mtu", RunMtuAsync));
-
-        if (stages.Count > 0)
-        {
-            if (options.Parallel)
+            if (hosts is not null)
             {
-                _logger.LogInformation("Running {Count} diagnostic stages in parallel", stages.Count);
-                await Task.WhenAll(stages.Select(s => s.Run()));
-            }
-            else
-            {
-                foreach (var stage in stages) await stage.Run();
+                lanHosts.AddRange(hosts);
+                await _writer.SaveLanHostsAsync(sessionId, hosts);
+                Report("LAN discovery", DiagnosticStageState.Completed,
+                    $"{hosts.Count(h => h.Responded)} device(s) responded", watch.Elapsed.TotalMilliseconds);
             }
         }
 
-        if (httpResults.Count > 0) foreach (var probe in httpResults) await _writer.SaveHttpAsync(sessionId, probe);
-
-        // Bandwidth deliberately runs alone: a saturated link would distort every other probe.
         BandwidthResultModel? bandwidth = null;
         if (options.RunBandwidth)
         {
+            var watch = Stopwatch.StartNew();
+            Report("Bandwidth test", DiagnosticStageState.Running, $"Measuring download/upload ({options.BandwidthMb} MB)…");
             bandwidth = await SafeAsync("Bandwidth test", () => _bandwidth.RunAsync(options.BandwidthMb, ct), warnings);
-            if (bandwidth is not null) await _writer.SaveBandwidthAsync(sessionId, bandwidth);
+            if (bandwidth is not null)
+            {
+                await _writer.SaveBandwidthAsync(sessionId, bandwidth);
+                Report("Bandwidth test", DiagnosticStageState.Completed,
+                    $"↓ {bandwidth.DownloadMbps?.ToString("F1") ?? "-"} Mbps · ↑ {bandwidth.UploadMbps?.ToString("F1") ?? "-"} Mbps", watch.Elapsed.TotalMilliseconds);
+            }
         }
 
+        PathMtuResultModel? mtu = null;
+        if (options.RunMtu)
+        {
+            var watch = Stopwatch.StartNew();
+            Report("Path MTU", DiagnosticStageState.Running, "Binary-searching the path MTU…");
+            mtu = await SafeAsync("Path MTU", () => _mtu.DiscoverAsync(options.Target, Math.Max(options.PingTimeoutMs, 1000), ct), warnings);
+            if (mtu is not null)
+            {
+                await _writer.SaveMtuAsync(sessionId, mtu);
+                Report("Path MTU", DiagnosticStageState.Completed, mtu.Success ? $"Estimated MTU {mtu.EstimatedMtu}" : mtu.Detail, watch.Elapsed.TotalMilliseconds);
+            }
+        }
+
+        Report("Analysis", DiagnosticStageState.Running, "Scoring quality and generating findings…");
         var input = new SessionAnalysisInput(pings, dnsResults,
             traceroute is null ? [] : [traceroute], httpResults, [],
             bandwidth, inventory, []);
@@ -205,6 +266,7 @@ public sealed class DiagnosticOrchestrator
             await _events.RecordAsync(new NetworkEvent(DateTimeOffset.UtcNow, EventCategory.Diagnostic,
                 finding.Severity, options.Target, finding.Title, finding.Evidence, sessionId));
         _logger.LogInformation("Diagnostic session {SessionId} finished, score {Score}, findings {Count}", sessionId, score, findings.Count);
+        Report("Analysis", DiagnosticStageState.Completed, $"Quality {score}/100 · {findings.Count} finding(s)");
 
         return new DiagnosticRunOutcome(sessionId, options.SessionName, inventory, pings, dnsResults,
             traceroute, httpResults, portResults, lanHosts, bandwidth, mtu, score, components, findings, warnings);
@@ -233,7 +295,7 @@ public sealed class DiagnosticOrchestrator
         }
         catch (Exception ex)
         {
-            lock (warnings) { warnings.Add($"{label}: {ex.Message}"); }
+            warnings.Add($"{label}: {ex.Message}");
             _logger.LogWarning(ex, "Stage '{Label}' failed", label);
             return default;
         }

@@ -1,7 +1,11 @@
 <UserControl x:Class="NetworkDiagnostic.GUI.Controls.TopologyPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vis="clr-namespace:NetworkDiagnostic.Visualization.Controls;assembly=NetworkDiagnostic.Visualization">
+             xmlns:vis="clr-namespace:NetworkDiagnostic.Visualization.Controls;assembly=NetworkDiagnostic.Visualization"
+             xmlns:local="clr-namespace:NetworkDiagnostic.GUI.Services">
+    <UserControl.Resources>
+        <local:BoolToLiveTextConverter x:Key="BoolToLiveText"/>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -10,9 +14,11 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
             <TextBlock Text="Network Topology" Style="{StaticResource PageTitle}"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                <CheckBox Content="Live ping devices" IsChecked="{Binding LivePingEnabled}" VerticalAlignment="Center" Margin="0,0,12,0"
-                          ToolTip="Continuously ping every discovered device and update its latency on the map"/>
-                <Button Command="{Binding RefreshCommand}" Content="Refresh discovery"/>
+                <Button Command="{Binding RefreshCommand}" Content="Refresh discovery" Margin="0,0,8,0"/>
+                <Button Command="{Binding ToggleLiveCommand}" Margin="0,0,8,0"
+                        Content="{Binding IsLive, Converter={StaticResource BoolToLiveText}}"
+                        ToolTip="Ping every node every 5 seconds and color it green (online) or gray (offline)."/>
+                <Button Command="{Binding ExportCommand}" Content="Export"/>
             </StackPanel>
         </DockPanel>
         <Grid Grid.Row="1">

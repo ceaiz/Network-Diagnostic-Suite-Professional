@@ -1,9 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Abstractions;
-using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.GUI.Services;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
@@ -23,13 +21,9 @@ public partial class HistoryViewModel : ObservableObject
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string _statusText = "";
     [ObservableProperty] private SessionRow? _selectedSession;
-    [ObservableProperty] private SessionRow? _sessionA;
-    [ObservableProperty] private SessionRow? _sessionB;
-    [ObservableProperty] private string _comparisonSummary = "";
 
     public ObservableCollection<SessionRow> Sessions { get; } = [];
     public ObservableCollection<string> SelectedDetails { get; } = [];
-    public ObservableCollection<ComparisonRow> ComparisonRows { get; } = [];
 
     [RelayCommand]
     public async Task RefreshAsync()
@@ -49,48 +43,6 @@ public partial class HistoryViewModel : ObservableObject
         catch (Exception ex) { StatusText = "Loading history failed: " + ex.Message; }
         finally { IsBusy = false; }
     }
-
-    /// <summary>Side-by-side comparison of two selected sessions (e.g. before/after a VPN).</summary>
-    [RelayCommand]
-    private async Task CompareAsync()
-    {
-        if (SessionA is null || SessionB is null)
-        {
-            _notifier.ShowToast("Choose two sessions to compare (A and B).", "Warning");
-            return;
-        }
-        if (SessionA.Id == SessionB.Id)
-        {
-            _notifier.ShowToast("Pick two different sessions.", "Warning");
-            return;
-        }
-        ComparisonRows.Clear();
-        ComparisonSummary = "Loading sessions…";
-        try
-        {
-            var detailA = await _sessions.GetSessionDetailAsync(SessionA.Id);
-            var detailB = await _sessions.GetSessionDetailAsync(SessionB.Id);
-            if (detailA is null || detailB is null)
-            {
-                ComparisonSummary = "One of the sessions could not be loaded.";
-                return;
-            }
-            foreach (var row in Analytics.SessionComparer.Compare(detailA, detailB)) ComparisonRows.Add(row);
-            var scoreA = detailA.Session.QualityScore;
-            var scoreB = detailB.Session.QualityScore;
-            ComparisonSummary = scoreA.HasValue && scoreB.HasValue
-                ? $"Quality: {scoreA} → {scoreB} ({(scoreB - scoreA >= 0 ? "+" : "")}{scoreB - scoreA} points)"
-                : "Quality scores not available for both sessions.";
-            _notifier.ShowToast("Comparison ready.", "Good");
-        }
-        catch (Exception ex)
-        {
-            ComparisonSummary = "Comparison failed: " + ex.Message;
-        }
-    }
-
-    internal static IEnumerable<ComparisonRow> BuildComparison(SessionDetail a, SessionDetail b) =>
-        Analytics.SessionComparer.Compare(a, b);
 
     partial void OnSelectedSessionChanged(SessionRow? value) => _ = LoadDetailsAsync(value);
 
@@ -177,4 +129,3 @@ public sealed record SessionRow(long Id, string Name, string Type, DateTimeOffse
     public string LatencyText => AvgLatencyMs.HasValue ? $"{AvgLatencyMs:F1} ms" : "N/A";
     public string LossText => AvgLossPercent.HasValue ? $"{AvgLossPercent:F1}%" : "N/A";
 }
-

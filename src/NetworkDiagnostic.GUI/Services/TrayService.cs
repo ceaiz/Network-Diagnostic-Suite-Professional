@@ -1,93 +1,123 @@
-using System.Windows;
-using NetworkDiagnostic.Core.Abstractions;
-using NetworkDiagnostic.Domain.Models;
-using NetworkDiagnostic.Monitoring;
+using System.Drawing;
+using System.Windows.Forms;
+using NetworkDiagnostic.GUI.ViewModels;
 
 namespace NetworkDiagnostic.GUI.Services;
 
 /// <summary>
-/// System tray integration (WinForms NotifyIcon hosted inside the WPF app).
-/// Keeps the app alive in the notification area when the window is closed,
-/// raises balloon notifications for monitoring alerts, and provides the
-/// Open / Exit context menu. The tray icon uses the executable's embedded icon.
+/// System-tray integration (notify icon + context menu). The icon is disposed on real
+/// exit so no ghost icon survives in the tray; the Windows taskbar button disappears
+/// naturally with the window handle, and every background owner (monitoring engine,
+/// web dashboard, timer) is stopped by <see cref="App.OnExit"/> before shutdown.
 /// </summary>
 public sealed class TrayService : IDisposable
 {
-    private System.Windows.Forms.NotifyIcon? _icon;
-    private readonly MonitoringEngine _monitor;
-    private readonly ISettingsService _settings;
+    private readonly NotifyIcon _icon;
+    private readonly IUiNotifier _notifier;
+    private readonly MonitoringViewModel _monitoring;
+    private readonly WebDashboardService _dashboard;
+    private ToolStripMenuItem? _startStopItem;
+    private ToolStripMenuItem? _dashboardItem;
     private bool _disposed;
 
-    public event Action? OpenRequested;
+    public event Action? ShowRequested;
     public event Action? ExitRequested;
 
-    public TrayService(MonitoringEngine monitor, ISettingsService settings)
+    public TrayService(IUiNotifier notifier, MonitoringViewModel monitoring, WebDashboardService dashboard)
     {
-        _monitor = monitor;
-        _settings = settings;
-        _monitor.AlertRaised += OnAlert;
-    }
+        _notifier = notifier;
+        _monitoring = monitoring;
+        _dashboard = dashboard;
 
-    public bool IsCreated => _icon is not null;
-
-    public void Create()
-    {
-        if (_icon is not null) return;
-        _icon = new System.Windows.Forms.NotifyIcon
+        var menu = new ContextMenuStrip();
+        _startStopItem = new ToolStripMenuItem("Start monitoring", null, (_, _) =>
         {
+            _ = Task.Run(async () =>
+            {
+                if (_monitoring.IsRunning) await _monitoring.StopAsync();
+                else await _monitoring.StartCommand.ExecuteAsync(null);
+            });
+        });
+        _dashboardItem = new ToolStripMenuItem("Open web dashboard", null, (_, _) => OpenDashboard());
+        var showItem = new ToolStripMenuItem("Open Network Diagnostic Suite", null, (_, _) => ShowRequested?.Invoke());
+        var exitItem = new ToolStripMenuItem("Exit", null, (_, _) => ExitRequested?.Invoke());
+        menu.Items.AddRange([showItem, _startStopItem, _dashboardItem, new ToolStripSeparator(), exitItem]);
+
+        _icon = new NotifyIcon
+        {
+            Icon = TryLoadIcon(),
             Text = "Network Diagnostic Suite Professional",
-            Visible = true
+            Visible = true,
+            ContextMenuStrip = menu
         };
-        try
-        {
-            if (Environment.ProcessPath is { } exe && System.Drawing.Icon.ExtractAssociatedIcon(exe) is { } ico)
-                _icon.Icon = ico;
-        }
-        catch { /* default blank icon is acceptable */ }
+        _icon.DoubleClick += (_, _) => ShowRequested?.Invoke();
 
-        var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add("Open", null, (_, _) => OpenRequested?.Invoke());
-        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        menu.Items.Add("Exit", null, (_, _) => ExitRequested?.Invoke());
-        _icon.ContextMenuStrip = menu;
-        _icon.DoubleClick += (_, _) => OpenRequested?.Invoke();
+        _monitoring.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(MonitoringViewModel.IsRunning) or nameof(MonitoringViewModel.State))
+                App.Current.Dispatcher.Invoke(UpdateMenuLabels);
+        };
+        _dashboard.StateChanged += (_, _) => App.Current.Dispatcher.Invoke(UpdateMenuLabels);
+        UpdateMenuLabels();
     }
 
-    public void ShowBalloon(string title, string message, bool isError)
+    public bool IsVisible => _icon.Visible && !_disposed;
+
+    private void UpdateMenuLabels()
     {
-        if (_icon is null) return;
-        try
-        {
-            _icon.BalloonTipTitle = title;
-            _icon.BalloonTipText = message;
-            _icon.BalloonTipIcon = isError
-                ? System.Windows.Forms.ToolTipIcon.Error
-                : System.Windows.Forms.ToolTipIcon.Warning;
-            _icon.ShowBalloonTip(4000);
-        }
-        catch { /* balloons can fail when notifications are disabled OS-side */ }
+        if (_startStopItem is not null)
+            _startStopItem.Text = _monitoring.IsRunning ? "Stop monitoring" : "Start monitoring";
+        if (_dashboardItem is not null)
+            _dashboardItem.Text = _dashboard.IsRunning ? "Open web dashboard (running)" : "Web dashboard (stopped)";
     }
 
-    /// <summary>Alerts become tray balloons only while the main window is hidden or minimized.</summary>
-    private void OnAlert(object? sender, NetworkEvent e)
+    private void OpenDashboard()
     {
-        if (e.Severity < EventSeverity.Warning) return;
-        var window = Application.Current?.MainWindow;
-        var windowVisible = window is { IsVisible: true, WindowState: not WindowState.Minimized };
-        if (windowVisible || !_settings.Current.BackgroundMonitoring) return;
-        ShowBalloon($"Network {e.CategoryName.ToLowerInvariant()} alert", e.Message, e.Severity == EventSeverity.Critical);
+        if (!_dashboard.IsRunning)
+        {
+            _ = _dashboard.StartAsync();
+            _notifier.ShowToast("Web dashboard is starting…", "Informational");
+        }
+        WebDashboardService.OpenInBrowser(_dashboard.Url);
+    }
+
+    private static Icon? TryLoadIcon()
+    {
+        try
+        {
+            var exe = System.Reflection.Assembly.GetEntryAssembly()?.Location;
+            if (!string.IsNullOrEmpty(exe))
+                return Icon.ExtractAssociatedIcon(exe);
+            return SystemIcons.Application;
+        }
+        catch (Exception)
+        {
+            return SystemIcons.Application;
+        }
+    }
+
+    public void ShowBalloon(string title, string message)
+    {
+        if (_disposed) return;
+        _icon.BalloonTipTitle = title;
+        _icon.BalloonTipText = message;
+        _icon.ShowBalloonTip(4000);
+    }
+
+    public void Hide()
+    {
+        if (_disposed) return;
+        _icon.Visible = false;
     }
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        _monitor.AlertRaised -= OnAlert;
-        if (_icon is not null)
-        {
-            _icon.Visible = false;
-            _icon.Dispose();
-            _icon = null;
-        }
+        _icon.Visible = false;
+        _icon.ContextMenuStrip?.Dispose();
+        _icon.Dispose(); // removes the tray icon immediately — no ghost icon after exit
+        _startStopItem = null;
+        _dashboardItem = null;
     }
 }

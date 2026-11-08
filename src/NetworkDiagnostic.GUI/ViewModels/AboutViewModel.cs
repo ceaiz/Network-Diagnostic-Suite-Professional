@@ -1,4 +1,4 @@
-using System.IO;
+using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.GUI.Services;
@@ -14,63 +14,57 @@ public partial class AboutViewModel : ObservableObject
     {
         _updates = updates;
         _notifier = notifier;
-        _version = UpdateService.CurrentVersion;
     }
 
     [ObservableProperty] private string _productName = "Network Diagnostic Suite Professional";
-    [ObservableProperty] private string _version;
+    [ObservableProperty] private string _version = UpdateService.CurrentVersion;
     [ObservableProperty] private string _runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription;
     [ObservableProperty] private string _operatingSystem = System.Runtime.InteropServices.RuntimeInformation.OSDescription;
+    [ObservableProperty] private string _developer = "Amir Reza Jafari";
+    [ObservableProperty] private string _githubUrl = UpdateService.RepoUrl;
     [ObservableProperty] private string _updateStatus = "";
-    [ObservableProperty] private bool _updateBusy;
-
-    public string LogDirectory { get; } = OutputPaths.ResolveLogDirectory();
-    public string UpdateRepository => _updates.Repository;
 
     public string Description =>
         "A professional Windows desktop application for network diagnostics, monitoring, analytics and reporting.\n\n" +
         "• Real measurements only — no fabricated data in production mode\n" +
-        "• Interactive charts with zoom, pan and export\n" +
-        "• SQLite-backed history with two-test comparison, export, import and backup\n" +
-        "• Reports in HTML, XLSX, CSV, JSON and TXT\n" +
-        "• Advanced DNS lookup, subnet calculator, Wi-Fi analyzer, IP geolocation\n" +
-        "• System tray, background monitoring with quality-drop notifications\n" +
-        "• Local web dashboard (browser view of live status)\n" +
+        "• Unified interactive charts (Line / Area / Bar) with zoom and tooltips\n" +
+        "• 17 real network tools in one hub (ping, traceroute, DNS, WHOIS, SSL, speed test, WiFi analyzer…)\n" +
+        "• Interactive topology with live per-node status and export\n" +
+        "• Structured exports: every run gets its own Exports/Test_…/ folder (JSON · TXT · XLSX)\n" +
+        "• Local web dashboard with live Server-Sent-Events updates — no page reloads\n" +
+        "• System-tray integration with background monitoring and update checks\n" +
+        "• SQLite-backed history with export, import and backup\n" +
         "• Dark and light themes with runtime switching\n\n" +
         "Scanning features are deliberately bounded to the local /24 subnet and safe concurrency limits. " +
         "Certificate validation is never bypassed. A failed ICMP probe is not proof that a host is offline.";
 
     [RelayCommand]
-    private async Task CheckForUpdateAsync()
+    private void OpenGitHub()
     {
-        if (UpdateBusy) return;
-        UpdateBusy = true;
-        UpdateStatus = "Checking GitHub Releases…";
         try
         {
-            var result = await _updates.CheckAsync();
-            UpdateStatus = result.StatusText;
-            if (result.Checked && result.HasUpdate && !string.IsNullOrWhiteSpace(result.ReleaseUrl))
-            {
-                _notifier.ShowToast($"Update available: {result.LatestVersion}", "Informational");
-                UpdateService.OpenReleasePage(result.ReleaseUrl);
-            }
-            else if (result.Checked)
-            {
-                _notifier.ShowToast("You are on the latest version.", "Good");
-            }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(GithubUrl) { UseShellExecute = true });
         }
-        finally { UpdateBusy = false; }
+        catch (Exception ex)
+        {
+            _notifier.ShowToast("Could not open the browser: " + ex.Message, "Warning");
+        }
     }
 
     [RelayCommand]
-    private void OpenLogFolder()
+    private async Task CheckForUpdateAsync()
     {
-        try
+        UpdateStatus = "Checking GitHub Releases…";
+        var result = await _updates.CheckAsync();
+        UpdateStatus = result.Message;
+        _notifier.ShowToast(result.Message, result.HasUpdate ? "Informational" : "Good");
+        if (result.HasUpdate)
         {
-            Directory.CreateDirectory(LogDirectory);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(LogDirectory) { UseShellExecute = true });
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(result.ReleaseUrl) { UseShellExecute = true });
+            }
+            catch (Exception) { }
         }
-        catch (Exception ex) { _notifier.ShowToast("Could not open the log folder: " + ex.Message, "Warning"); }
     }
 }

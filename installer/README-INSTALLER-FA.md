@@ -44,8 +44,8 @@ File: "...publish\NetworkDiagnosticSuiteProfessional.exe" -> no files found
 اگر یک تگ بزنی، installer به‌صورت خودکار ساخته و به Release وصل می‌شود:
 
 ```bash
-git tag v1.3.1
-git push origin v1.3.1
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
 ## تغییر شماره نسخه
@@ -54,7 +54,7 @@ git push origin v1.3.1
 
 ```yaml
 env:
-  APP_VERSION: '1.3.1'
+  APP_VERSION: '1.0.0'
 ```
 
 ## اگر باز خطا داد

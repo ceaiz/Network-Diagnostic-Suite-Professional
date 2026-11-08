@@ -11,7 +11,8 @@
             <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" Content="Apply filters" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    <Button DockPanel.Dock="Right" Command="{Binding ExportCsvCommand}" Content="Export CSV" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                    <Button DockPanel.Dock="Right" Command="{Binding ExportCommand}" Content="Export JSON" Margin="4,0,0,0" VerticalAlignment="Center"
+                            ToolTip="Saves the filtered events into a new Exports/Test_…/Logs folder"/>
                     <StackPanel Orientation="Horizontal">
                         <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="240" VerticalAlignment="Center"
                                  ToolTip="Search message, target and evidence"/>

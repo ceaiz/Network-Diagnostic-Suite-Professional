@@ -1,280 +1,347 @@
-using System.Collections.Concurrent;
+using System.IO;
+using System.Net;
 using System.Text;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
+using System.Text.Json;
 using NetworkDiagnostic.Core.Abstractions;
-using NetworkDiagnostic.Domain.Models;
-using NetworkDiagnostic.Monitoring;
+using NetworkDiagnostic.Network;
+using NetworkDiagnostic.Core.Time;
+using NetworkDiagnostic.GUI.ViewModels;
 
 namespace NetworkDiagnostic.GUI.Services;
 
 /// <summary>
-/// Local web dashboard: a small Kestrel server bound to localhost only. It exposes a
-/// self-contained HTML page (no external assets, works offline) and JSON endpoints with
-/// the live monitoring snapshot, recent events and recent sessions, so the network status
-/// can be watched from any browser on the same machine while the app runs in the tray.
+/// Local web dashboard: a tiny read-only HTTP server on 127.0.0.1 that serves the
+/// embedded single-page app, JSON APIs and a Server-Sent Events stream. The browser
+/// page never reloads — new data is pushed over SSE.
 /// </summary>
-public sealed class WebDashboardService : IAsyncDisposable
+public sealed class WebDashboardService
 {
-    private readonly MonitoringEngine _monitor;
-    private readonly ISessionStore _sessions;
-    private readonly IEventRecorder _events;
+    private readonly MonitoringViewModel _monitoring;
+    private readonly TopologyViewModel _topology;
+    private readonly NetworkInventoryService _inventory;
     private readonly ISettingsService _settings;
-    private readonly ILogger<WebDashboardService> _logger;
-    private readonly ConcurrentQueue<NetworkEvent> _recentEvents = new();
-    private readonly object _sync = new();
-    private WebApplication? _app;
-    private MonitorSampleModel? _lastSample;
-    private DateTimeOffset? _startedAt;
-    private readonly List<MonitorSampleModel> _samples = [];
+    private readonly IUiNotifier _notifier;
+    private HttpListener? _listener;
+    private CancellationTokenSource? _cancellation;
+    private readonly List<(HttpListenerResponse Response, StreamWriter Writer)> _clients = [];
+    private readonly object _clientsSync = new();
+    private readonly List<EventDto> _events = [];
+    private readonly object _eventsSync = new();
 
-    public WebDashboardService(MonitoringEngine monitor, ISessionStore sessions, IEventRecorder events,
-        ISettingsService settings, ILogger<WebDashboardService>? logger = null)
-    {
-        _monitor = monitor;
-        _sessions = sessions;
-        _events = events;
-        _settings = settings;
-        _logger = logger ?? NullLogger<WebDashboardService>.Instance;
-        _monitor.SampleCollected += OnSample;
-        _monitor.AlertRaised += OnAlert;
-        _monitor.StateChanged += OnStateChanged;
-        _events.EventRecorded += OnEventRecorded;
-    }
-
-    public bool IsRunning => _app is not null;
-    public int Port { get; private set; }
+    public bool IsRunning => _listener is not null && _listener.IsListening;
     public string Url => $"http://localhost:{Port}/";
+    public int Port => _settings.Current.DashboardPort is >= 1024 and <= 65535 ? _settings.Current.DashboardPort : 8787;
+
+    public event EventHandler<bool>? StateChanged;
+
+    public WebDashboardService(MonitoringViewModel monitoring, TopologyViewModel topology,
+        NetworkInventoryService inventory, ISettingsService settings, IUiNotifier notifier)
+    {
+        _monitoring = monitoring;
+        _topology = topology;
+        _inventory = inventory;
+        _settings = settings;
+        _notifier = notifier;
+
+        _monitoring.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(MonitoringViewModel.SampleCount) or nameof(MonitoringViewModel.State))
+                _ = BroadcastAsync();
+        };
+    }
 
     public async Task StartAsync()
     {
-        if (_app is not null) return;
-        Port = Math.Clamp(_settings.Current.WebDashboardPort, 1024, 65535);
-        var builder = WebApplication.CreateBuilder();
-        builder.Logging.ClearProviders();
-        builder.WebHost.UseKestrel(options => options.ListenLocalhost(Port));
-        _app = builder.Build();
-
-        _app.MapGet("/", () => Results.Text(PageHtml(), "text/html; charset=utf-8"));
-        _app.MapGet("/api/status", () => Results.Json(StatusPayload()));
-        _app.MapGet("/api/samples", () => Results.Json(SamplesPayload()));
-        _app.MapGet("/api/events", () => Results.Json(EventsPayload()));
-        _app.MapGet("/api/sessions", async () => Results.Json(await SessionsPayloadAsync()));
-
-        lock (_sync) { _samples.Clear(); _lastSample = null; _startedAt = DateTimeOffset.Now; }
-        _ = _app.RunAsync();
-        _logger.LogInformation("Web dashboard listening on {Url}", Url);
+        if (IsRunning) return;
+        _cancellation = new CancellationTokenSource();
+        _listener = new HttpListener();
+        _listener.Prefixes.Add($"http://localhost:{Port}/");
+        _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
+        try
+        {
+            _listener.Start();
+        }
+        catch (Exception ex)
+        {
+            _listener = null;
+            _notifier.ShowToast($"Web dashboard could not start on port {Port}: {ex.Message}", "Warning");
+            return;
+        }
+        StateChanged?.Invoke(this, true);
+        _notifier.SetStatus($"Web dashboard running at {Url}");
+        _ = Task.Run(() => AcceptLoopAsync(_cancellation!.Token));
+        _ = Task.Run(() => BroadcastLoopAsync(_cancellation!.Token));
+        await Task.CompletedTask;
     }
 
     public async Task StopAsync()
     {
-        if (_app is null) return;
-        var app = _app;
-        _app = null;
-        try { await app.StopAsync(TimeSpan.FromSeconds(3)); } catch { }
-        try { await app.DisposeAsync(); } catch { }
-        _logger.LogInformation("Web dashboard stopped");
-    }
-
-    private void OnSample(object? sender, MonitorSampleModel sample)
-    {
-        lock (_sync)
-        {
-            _lastSample = sample;
-            _samples.Add(sample);
-            if (_samples.Count > 300) _samples.RemoveAt(0);
-        }
-    }
-
-    private void OnAlert(object? sender, NetworkEvent e) => PushEvent(e);
-
-    private void OnEventRecorded(object? sender, NetworkEvent e) => PushEvent(e);
-
-    private void OnStateChanged(object? sender, MonitoringState state) =>
-        PushEvent(new NetworkEvent(DateTimeOffset.Now, EventCategory.Monitoring, EventSeverity.Informational,
-            "dashboard", $"Monitoring {state}.", "Engine state change", null));
-
-    private void PushEvent(NetworkEvent e)
-    {
-        _recentEvents.Enqueue(e);
-        while (_recentEvents.Count > 50) _recentEvents.TryDequeue(out _);
-    }
-
-    private object StatusPayload()
-    {
-        lock (_sync)
-        {
-            return new
-            {
-                app = "Network Diagnostic Suite Professional",
-                version = UpdateService.CurrentVersion,
-                serverTime = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-                monitorState = _monitor.State.ToString(),
-                startedAt = _startedAt?.ToString("yyyy-MM-dd HH:mm:ss"),
-                sample = _lastSample is null ? null : new
-                {
-                    time = _lastSample.Timestamp.ToLocalTime().ToString("HH:mm:ss"),
-                    gatewayMs = _lastSample.GatewayMs,
-                    internetMs = _lastSample.InternetMs,
-                    lossPercent = _lastSample.LossPercent,
-                    jitterMs = _lastSample.JitterMs,
-                    dnsMs = _lastSample.DnsMs,
-                    httpMs = _lastSample.HttpMs,
-                    internetUp = _lastSample.InternetUp,
-                    gatewayUp = _lastSample.GatewayUp,
-                    dnsOk = _lastSample.DnsOk,
-                    httpOk = _lastSample.HttpOk
-                },
-                samplesRecorded = _samples.Count
-            };
-        }
-    }
-
-    private object SamplesPayload()
-    {
-        lock (_sync)
-        {
-            return new
-            {
-                latency = _samples.Select(s => s.InternetMs).ToArray(),
-                loss = _samples.Select(s => s.LossPercent).ToArray(),
-                jitter = _samples.Select(s => s.JitterMs).ToArray(),
-                labels = _samples.Select(s => s.Timestamp.ToLocalTime().ToString("HH:mm:ss")).ToArray()
-            };
-        }
-    }
-
-    private object EventsPayload() => new
-    {
-        events = _recentEvents.Reverse().Select(e => new
-        {
-            time = e.Timestamp.ToLocalTime().ToString("HH:mm:ss"),
-            severity = e.SeverityName,
-            category = e.CategoryName,
-            message = e.Message
-        })
-    };
-
-    private async Task<object> SessionsPayloadAsync()
-    {
+        if (!IsRunning) return;
         try
         {
-            var list = await _sessions.ListSessionsAsync(new SessionFilter(null, null, null, null, 15));
-            return new
+            lock (_clientsSync)
             {
-                sessions = list.Select(s => new
+                foreach (var (_, writer) in _clients)
                 {
-                    id = s.Id, name = s.Name, type = s.Type,
-                    started = s.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-                    quality = s.QualityScore, avgLatencyMs = s.AvgLatencyMs, avgLossPercent = s.AvgLossPercent
-                })
-            };
+                    try { writer.Dispose(); } catch (Exception) { }
+                }
+                _clients.Clear();
+            }
+            _cancellation?.Cancel();
+            _listener!.Stop();
+            _listener.Close();
+        }
+        catch (Exception) { /* stopping must never throw into shutdown */ }
+        finally
+        {
+            _listener = null;
+            StateChanged?.Invoke(this, false);
+            _notifier.SetStatus("Web dashboard stopped.");
+        }
+        await Task.CompletedTask;
+    }
+
+    private async Task AcceptLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested && _listener is not null && _listener.IsListening)
+        {
+            HttpListenerContext context;
+            try { context = await _listener.GetContextAsync().WaitAsync(ct); }
+            catch (Exception) when (ct.IsCancellationRequested || _listener is null || !_listener.IsListening) { break; }
+            catch (Exception) { continue; }
+            _ = Task.Run(() => HandleAsync(context, ct), ct);
+        }
+    }
+
+    private async Task HandleAsync(HttpListenerContext context, CancellationToken ct)
+    {
+        var path = context.Request.Url?.AbsolutePath ?? "/";
+        try
+        {
+            switch (path)
+            {
+                case "/":
+                    await WriteTextAsync(context, DashboardAssets.Html, "text/html; charset=utf-8", ct);
+                    break;
+                case "/api/snapshot":
+                    await WriteJsonAsync(context, BuildSnapshot(), ct);
+                    break;
+                case "/api/topology":
+                    await WriteJsonAsync(context, BuildTopology(), ct);
+                    break;
+                case "/events":
+                    await HandleEventsAsync(context, ct);
+                    break;
+                default:
+                    context.Response.StatusCode = 404;
+                    await WriteTextAsync(context, "Not found", "text/plain; charset=utf-8", ct);
+                    break;
+            }
+        }
+        catch (Exception) when (ct.IsCancellationRequested)
+        {
+            // shutdown in progress — drop the connection
         }
         catch (Exception ex)
         {
-            return new { error = ex.Message, sessions = Array.Empty<object>() };
+            try { context.Response.StatusCode = 500; } catch (Exception) { }
+            try { await WriteTextAsync(context, "Dashboard error: " + ex.Message, "text/plain; charset=utf-8", ct); }
+            catch (Exception) { }
+        }
+        finally
+        {
+            try { context.Response.Close(); } catch (Exception) { }
         }
     }
 
-    internal static string PageHtml() => """
-        <!DOCTYPE html>
-        <html lang="en">
-        <head>
-        <meta charset="utf-8">
-        <meta http-equiv="refresh" content="0">
-        <title>Network Diagnostic Suite — Dashboard</title>
-        <style>
-          :root { color-scheme: dark; }
-          * { box-sizing: border-box; margin: 0; padding: 0; }
-          body { font-family: 'Segoe UI', system-ui, sans-serif; background: #10161f; color: #e7eef7; padding: 24px; }
-          h1 { font-size: 20px; margin-bottom: 4px; }
-          .sub { color: #93a5bc; font-size: 12.5px; margin-bottom: 20px; }
-          .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px; }
-          .card { background: #172130; border: 1px solid #263449; border-radius: 10px; padding: 14px; }
-          .card .label { color: #93a5bc; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
-          .card .value { font-size: 24px; font-weight: 700; margin-top: 6px; }
-          .good { color: #37b26c; } .warn { color: #d9a13b; } .bad { color: #d95757; } .info { color: #5b9bd5; }
-          table { width: 100%; border-collapse: collapse; font-size: 13px; }
-          th { text-align: left; color: #93a5bc; font-weight: 600; padding: 8px 10px; background: #1b2c41; }
-          td { padding: 7px 10px; border-top: 1px solid #223046; }
-          .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-          @media (max-width: 900px) { .panels { grid-template-columns: 1fr; } }
-          svg { width: 100%; height: 90px; background: #131c29; border-radius: 8px; }
-          .muted { color: #93a5bc; font-size: 12px; }
-        </style>
-        </head>
-        <body>
-          <h1>Network Diagnostic Suite Professional — Live Dashboard</h1>
-          <div class="sub">Local view of the running desktop application. Auto-refreshes every 3 seconds.</div>
-          <div class="grid">
-            <div class="card"><div class="label">Monitoring</div><div class="value info" id="state">—</div></div>
-            <div class="card"><div class="label">Latency</div><div class="value" id="lat">—</div></div>
-            <div class="card"><div class="label">Loss</div><div class="value" id="loss">—</div></div>
-            <div class="card"><div class="label">Jitter</div><div class="value" id="jit">—</div></div>
-            <div class="card"><div class="label">Internet</div><div class="value" id="up">—</div></div>
-            <div class="card"><div class="label">Samples</div><div class="value" id="count">—</div></div>
-          </div>
-          <div class="card" style="margin-bottom:12px">
-            <div class="label" style="margin-bottom:8px">Latency — last 300 samples</div>
-            <svg id="chart" preserveAspectRatio="none" viewBox="0 0 600 90"></svg>
-          </div>
-          <div class="panels">
-            <div class="card">
-              <div class="label" style="margin-bottom:8px">Recent events</div>
-              <table><thead><tr><th>Time</th><th>Severity</th><th>Message</th></tr></thead><tbody id="events"></tbody></table>
-            </div>
-            <div class="card">
-              <div class="label" style="margin-bottom:8px">Recent sessions</div>
-              <table><thead><tr><th>Session</th><th>Quality</th><th>Latency</th></tr></thead><tbody id="sessions"></tbody></table>
-            </div>
-          </div>
-        <script>
-          async function refresh() {
-            try {
-              const s = await (await fetch('/api/status')).json();
-              const el = id => document.getElementById(id);
-              el('state').textContent = s.monitorState;
-              el('count').textContent = s.samplesRecorded;
-              if (s.sample) {
-                el('lat').textContent = s.sample.internetMs == null ? '—' : s.sample.internetMs.toFixed(1) + ' ms';
-                el('loss').textContent = s.sample.lossPercent == null ? '—' : s.sample.lossPercent.toFixed(1) + ' %';
-                el('jit').textContent = s.sample.jitterMs == null ? '—' : s.sample.jitterMs.toFixed(1) + ' ms';
-                el('up').textContent = s.sample.internetUp ? 'Up' : 'Down';
-                el('up').className = 'value ' + (s.sample.internetUp ? 'good' : 'bad');
-              }
-              const d = await (await fetch('/api/samples')).json();
-              const pts = (d.latency || []).filter(v => v != null);
-              if (pts.length > 1) {
-                const max = Math.max(...pts), min = Math.min(...pts), span = (max - min) || 1;
-                const step = 600 / (pts.length - 1);
-                const path = pts.map((v, i) => (i ? 'L' : 'M') + (i * step).toFixed(1) + ',' + (85 - ((v - min) / span) * 78).toFixed(1)).join(' ');
-                document.getElementById('chart').innerHTML =
-                  '<polyline points="' + path.replace(/[ML]/g, m => m) + '" fill="none" stroke="#3e93dd" stroke-width="1.6"/>';
-              }
-              const ev = await (await fetch('/api/events')).json();
-              document.getElementById('events').innerHTML = (ev.events || []).slice(0, 10).map(e =>
-                '<tr><td class="muted">' + e.time + '</td><td class="' + (e.severity === 'Critical' ? 'bad' : e.severity === 'Warning' ? 'warn' : 'info') + '">' + e.severity + '</td><td>' + e.message + '</td></tr>').join('');
-              const ses = await (await fetch('/api/sessions')).json();
-              document.getElementById('sessions').innerHTML = (ses.sessions || []).map(x =>
-                '<tr><td>' + x.name + '</td><td>' + (x.quality ?? '—') + '</td><td>' + (x.avgLatencyMs == null ? '—' : x.avgLatencyMs.toFixed(1) + ' ms') + '</td></tr>').join('');
-            } catch (e) { /* server restarting */ }
-          }
-          refresh(); setInterval(refresh, 3000);
-        </script>
-        </body>
-        </html>
-        """;
-
-    public async ValueTask DisposeAsync()
+    private async Task HandleEventsAsync(HttpListenerContext context, CancellationToken ct)
     {
-        _monitor.SampleCollected -= OnSample;
-        _monitor.AlertRaised -= OnAlert;
-        _monitor.StateChanged -= OnStateChanged;
-        _events.EventRecorded -= OnEventRecorded;
-        await StopAsync();
+        var response = context.Response;
+        response.ContentType = "text/event-stream";
+        response.Headers["Cache-Control"] = "no-cache";
+        response.KeepAlive = true;
+        var writer = new StreamWriter(response.OutputStream) { AutoFlush = true };
+        var pair = (response, writer);
+        lock (_clientsSync) _clients.Add(pair);
+        try
+        {
+            // Initial frame, then the broadcast loop pushes updates.
+            await writer.WriteAsync($"data: {JsonSerializer.Serialize(BuildSnapshot(), JsonOpts)}\n\n");
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+        catch (Exception)
+        {
+            // client disconnected or server stopping
+        }
+        finally
+        {
+            lock (_clientsSync) _clients.Remove(pair);
+        }
+    }
+
+    private async Task BroadcastLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try { await Task.Delay(2000, ct); }
+            catch (TaskCanceledException) { break; }
+            await BroadcastAsync();
+        }
+    }
+
+    private async Task BroadcastAsync()
+    {
+        if (!IsRunning) return;
+        string frame;
+        try { frame = $"data: {JsonSerializer.Serialize(BuildSnapshot(), JsonOpts)}\n\n"; }
+        catch (Exception) { return; }
+        List<(HttpListenerResponse, StreamWriter)> dead = [];
+        lock (_clientsSync)
+        {
+            foreach (var (_, writer) in _clients)
+            {
+                try { writer.WriteAsync(frame).GetAwaiter().GetResult(); }
+                catch (Exception) { dead.Add((null, writer)); }
+            }
+            if (dead.Count > 0)
+                foreach (var item in dead) _clients.Remove(item);
+        }
+        await Task.CompletedTask;
+    }
+
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never
+    };
+
+    private object BuildSnapshot()
+    {
+        RefreshPublicIpIfStale();
+        var (state, sampleCount, availability, avgLatency, stability) = MonitoringInfo();
+        return new
+        {
+            monitoring = new
+            {
+                state, sampleCount,
+                availabilityPercent = Math.Round(availability, 1),
+                avgLatencyMs = Math.Round(avgLatency, 1),
+                stabilityScore = Math.Round(stability, 0)
+            },
+            about = new
+            {
+                version = AppVersion.Value,
+                runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
+                publicIp = _publicIp
+            },
+            events = RecentEvents(),
+            series = new Dictionary<string, IReadOnlyList<double[]>>
+            {
+                ["lat"] = Series(_monitoring.LatencySeries),
+                ["loss"] = Series(_monitoring.LossSeries),
+                ["jit"] = Series(_monitoring.JitterSeries),
+                ["dns"] = Series(_monitoring.DnsSeries),
+                ["http"] = Series(_monitoring.HttpSeries)
+            }
+        };
+    }
+
+    private string? _publicIp;
+    private DateTimeOffset _publicIpChecked = DateTimeOffset.MinValue;
+
+    private object BuildTopology()
+    {
+        var graph = _topology.Graph;
+        if (graph is null) return new { nodes = Array.Empty<object>(), edges = Array.Empty<object>() };
+        return new
+        {
+            nodes = graph.Nodes.Select(n => new
+            {
+                n.Id, n.Label, ip = n.IpAddress, kind = n.Kind,
+                status = n.Reachable ? "online" : "offline", latencyMs = n.LatencyMs, n.X, n.Y
+            }),
+            edges = graph.Edges.Select(e => new { from = e.FromId, to = e.ToId, verified = e.Verified, relation = e.Relation })
+        };
+    }
+
+    private (string State, int SampleCount, double Availability, double AvgLatency, double Stability) MonitoringInfo()
+    {
+        try
+        {
+            return App.Current.Dispatcher.Invoke(() =>
+                (StateName(_monitoring.State), _monitoring.SampleCount, _monitoring.AvailabilityPercent,
+                 _monitoring.AvgLatency, _monitoring.StabilityScore));
+        }
+        catch (Exception)
+        {
+            return ("Unavailable", 0, 0, 0, 0);
+        }
+    }
+
+    private void RefreshPublicIpIfStale()
+    {
+        if (DateTimeOffset.UtcNow - _publicIpChecked < TimeSpan.FromMinutes(10)) return;
+        _publicIpChecked = DateTimeOffset.UtcNow;
+        _ = Task.Run(async () =>
+        {
+            var publicIpResult = await _inventory.GetPublicIpAsync();
+            if (publicIpResult.PublicIp is not null) _publicIp = publicIpResult.PublicIp;
+        });
+    }
+
+    private static string StateName(string state) =>
+        string.IsNullOrWhiteSpace(state) ? "Stopped" : state;
+
+    private object[] RecentEvents()
+    {
+        lock (_eventsSync) return [.. _events.Take(30).Select(e => (object)e)];
+    }
+
+    private static double[][] Series(TimeSeriesBuffer buffer)
+    {
+        var snap = buffer.SnapshotArray();
+        var result = new double[snap.Length][];
+        for (var i = 0; i < snap.Length; i++)
+            result[i] = [snap[i].Time.ToUnixTimeSeconds(), Math.Round(snap[i].Value, 2)];
+        return result;
+    }
+
+    /// <summary>Records an event for the dashboard feed; called by the app shell.</summary>
+    public void RecordEvent(string severity, string category, string message)
+    {
+        lock (_eventsSync)
+        {
+            _events.Insert(0, new EventDto(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), severity, category, message));
+            while (_events.Count > 100) _events.RemoveAt(_events.Count - 1);
+        }
+    }
+
+    private sealed record EventDto(long Time, string Severity, string Category, string Message);
+
+    private static async Task WriteTextAsync(HttpListenerContext context, string text, string contentType, CancellationToken ct)
+    {
+        context.Response.ContentType = contentType;
+        var bytes = Encoding.UTF8.GetBytes(text);
+        await context.Response.OutputStream.WriteAsync(bytes, ct);
+    }
+
+    private static async Task WriteJsonAsync(HttpListenerContext context, object payload, CancellationToken ct)
+    {
+        context.Response.ContentType = "application/json; charset=utf-8";
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOpts);
+        await context.Response.OutputStream.WriteAsync(bytes, ct);
+    }
+
+    /// <summary>Opens the given URL in the default browser.</summary>
+    public static void OpenInBrowser(string url)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception)
+        {
+            // Browsers can be unavailable in restricted environments; ignore.
+        }
     }
 }

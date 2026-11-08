@@ -17,18 +17,15 @@
                     <TextBox Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,10"/>
                     <StackPanel Orientation="Horizontal">
                         <Button Command="{Binding RunQuickCommand}" Content="Quick test" Margin="0,0,8,0"/>
-                        <Button Command="{Binding RunAsyncCommand}" Content="Run selected tests"/>
+                        <Button Command="{Binding RunAsyncCommand}" Content="Run selected tests" Margin="0,0,8,0"
+                                ToolTip="Runs exactly the tests checked below — nothing more."/>
+                        <Button Command="{Binding CancelCommand}" Content="Cancel" IsEnabled="{Binding IsBusy}"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <TextBlock Text="Export last run:" VerticalAlignment="Center" Margin="0,0,8,0"
-                                   Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"/>
-                        <Button Command="{Binding ExportCommand}" CommandParameter="json" Content="JSON" Margin="0,0,6,0"/>
-                        <Button Command="{Binding ExportCommand}" CommandParameter="csv" Content="CSV" Margin="0,0,6,0"/>
-                        <Button Command="{Binding ExportCommand}" CommandParameter="html" Content="HTML" Margin="0,0,6,0"/>
-                    </StackPanel>
+                    <TextBlock Text="Selected tests count:" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5" Margin="0,10,0,0"/>
+                    <TextBlock Text="{Binding SelectedTestCount}" FontWeight="Bold" Margin="0,2,0,0"/>
                 </StackPanel>
             </GroupBox>
-            <GroupBox Header="Stages (full run)">
+            <GroupBox Header="Selected tests">
                 <StackPanel>
                     <CheckBox Content="Ping (gateway + target)" IsChecked="{Binding RunPing}" Margin="0,2"/>
                     <CheckBox Content="DNS benchmark" IsChecked="{Binding RunDnsBenchmark}" Margin="0,2"/>
@@ -41,6 +38,27 @@
                               ToolTip="Downloads/uploads 1-100 MB per direction against speed.cloudflare.com"/>
                     <CheckBox Content="Path MTU estimate" IsChecked="{Binding RunMtu}" Margin="0,2"/>
                 </StackPanel>
+            </GroupBox>
+            <GroupBox Header="Live test status">
+                <ListBox ItemsSource="{Binding StageStatus}" BorderThickness="0" Background="Transparent"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto" MinHeight="190" MaxHeight="300">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="1,3">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Background="{Binding StatusColor}" CornerRadius="4" Padding="6,1" Margin="0,0,8,0" MinWidth="62">
+                                        <TextBlock Text="{Binding StatusLabel}" FontSize="10" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Duration, StringFormat=' ({0})'}" FontSize="11" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.TextSecondary}"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Detail}" FontSize="11.5" Margin="72,1,0,0"
+                                           Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
             </GroupBox>
             <Border Style="{StaticResource CardBorder}">
                 <StackPanel>
@@ -69,6 +87,9 @@
                             </TextBlock.Style>
                         </TextBlock>
                         <TextBlock Text=" / 100" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Command="{Binding ExportCommand}" Content="Export run (JSON)" Height="28" Padding="10,3"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

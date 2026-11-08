@@ -13,7 +13,6 @@ public sealed class ReportDocument
     public DateTimeOffset GeneratedAt { get; init; } = DateTimeOffset.Now;
     public List<(string Field, string Value)> HeaderFields { get; } = [];
     public List<ReportSectionData> Sections { get; } = [];
-    public List<byte[]> ChartImages { get; } = [];
 }
 
 public sealed record ReportTable(string Title, IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<string>> Rows);

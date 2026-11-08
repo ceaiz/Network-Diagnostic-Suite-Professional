@@ -1,24 +1,117 @@
+using System.Diagnostics;
 using System.IO;
-using NetworkDiagnostic.Core.Abstractions;
 
 namespace NetworkDiagnostic.GUI.Services;
 
-/// <summary>Central resolution of user-facing output folders (reports, logs).</summary>
+/// <summary>Output category — one subfolder per export run.</summary>
+public enum ExportSection
+{
+    Monitoring,
+    Debug,
+    Topology,
+    Network,
+    Logs,
+    Reports
+}
+
+/// <summary>
+/// Structured export storage. Every export request creates a dedicated run folder
+/// named after the date and time, with one subfolder per section:
+/// <code>
+/// Documents/NetworkDiagnosticSuite/Exports/
+///   Test_2026-11-08_14-30-00/
+///     Monitoring/  Debug/  Topology/  Network/  Logs/  Reports/
+/// </code>
+/// Timestamped names prevent any collision with previous runs.
+/// </summary>
 public static class OutputPaths
 {
-    public static string ResolveReportDirectory(ISettingsService settings)
+    public const string RunPrefix = "Test_";
+
+    /// <summary>Root folder that contains all export runs.</summary>
+    public static string ExportsRoot(string? configuredRoot = null)
     {
-        var configured = settings.Current.ReportDirectory;
-        if (string.IsNullOrWhiteSpace(configured) || configured == "reports")
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NetworkDiagnosticReports");
-        return Path.IsPathRooted(configured)
-            ? configured
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), configured);
+        if (!string.IsNullOrWhiteSpace(configuredRoot) && Path.IsPathRooted(configuredRoot))
+            return Path.Combine(configuredRoot, "Exports");
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "NetworkDiagnosticSuite", "Exports");
     }
 
-    public static string ResolveLogDirectory()
+    /// <summary>
+    /// Creates a fresh run folder <c>Test_yyyy-MM-dd_HH-mm-ss</c> (with a numeric suffix when
+    /// two runs start within the same second) and returns its full path.
+    /// </summary>
+    public static string NewRunFolder(DateTimeOffset? stamp = null, string? configuredRoot = null)
     {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        return Path.Combine(appData, "NetworkDiagnosticSuiteProfessional", "logs");
+        var time = (stamp ?? DateTimeOffset.Now).LocalDateTime;
+        var root = ExportsRoot(configuredRoot);
+        var name = RunPrefix + time.ToString("yyyy-MM-dd_HH-mm-ss");
+        var path = Path.Combine(root, name);
+        var suffix = 1;
+        while (Directory.Exists(path))
+        {
+            suffix++;
+            path = Path.Combine(root, $"{name}_{suffix}");
+        }
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    /// <summary>Creates (if needed) and returns the subfolder of a section inside a run folder.</summary>
+    public static string EnsureSection(string runFolder, ExportSection section)
+    {
+        var path = Path.Combine(runFolder, section.ToString());
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    /// <summary>Most recent run folder, or null when nothing has been exported yet.</summary>
+    public static string? LatestRunFolder(string? configuredRoot = null)
+    {
+        var root = ExportsRoot(configuredRoot);
+        if (!Directory.Exists(root)) return null;
+        return Directory.GetDirectories(root, RunPrefix + "*")
+            .OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault();
+    }
+
+    /// <summary>Path relative to the exports root — for compact user messages.</summary>
+    public static string RelativeToExportsRoot(string runFolder)
+    {
+        try
+        {
+            var root = ExportsRoot();
+            var full = Path.GetFullPath(runFolder);
+            return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full[(root.Length + 1)..] : full;
+        }
+        catch (Exception)
+        {
+            return runFolder;
+        }
+    }
+
+    /// <summary>Opens the folder in Windows Explorer.</summary>
+    public static void Reveal(string folder)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+        }
+        catch (Exception)
+        {
+            // Explorer may be unavailable in restricted environments; ignore.
+        }
+    }
+
+    /// <summary>Writes a small manifest describing an export run into the Logs subfolder.</summary>
+    public static void WriteRunManifest(string runFolder, string description, string appVersion)
+    {
+        var file = Path.Combine(EnsureSection(runFolder, ExportSection.Logs), "run_manifest.txt");
+        File.WriteAllText(file,
+            $"Network Diagnostic Suite Professional {appVersion}\n" +
+            $"Run folder : {Path.GetFileName(runFolder)}\n" +
+            $"Created    : {DateTime.Now:yyyy-MM-dd HH:mm:ss}\n" +
+            $"Content    : {description}\n");
     }
 }

@@ -2,7 +2,6 @@ using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Scoring;
 using NetworkDiagnostic.Domain.Models;
-using NetworkDiagnostic.Reporting.Charts;
 using NetworkDiagnostic.Reporting.Writers;
 
 namespace NetworkDiagnostic.Reporting;
@@ -87,12 +86,6 @@ public sealed class ReportService
             doc.Sections.Add(new ReportSectionData("Monitoring", null, [ReportContent.MonitoringTable(detail.MonitorSamples)]));
         if (detail.Events.Count > 0)
             doc.Sections.Add(new ReportSectionData("Events", null, [ReportContent.EventsTable(detail.Events)]));
-        if (sections.HasFlag(ReportSection.Charts))
-        {
-            AddPingCharts(doc, detail);
-            AddMonitoringCharts(doc, detail);
-            AddHttpChart(doc, detail);
-        }
         return doc;
     }
 
@@ -116,11 +109,6 @@ public sealed class ReportService
         else
             doc.Sections.Add(new ReportSectionData("Key issues", "No measurements crossed the warning thresholds; see the technical report for details.", []));
         doc.Sections.Add(new ReportSectionData("All findings", null, [ReportContent.FindingsTable(findings)]));
-        if (sections_enabled(request.Sections, ReportSection.Charts))
-        {
-            AddPingCharts(doc, detail);
-            AddMonitoringCharts(doc, detail);
-        }
         return doc;
     }
 
@@ -149,7 +137,6 @@ public sealed class ReportService
             $"{outageDetails(samples)}", []));
         doc.Sections.Add(new ReportSectionData("Alerts and recovery events", null, [ReportContent.EventsTable(detail.Events)]));
         doc.Sections.Add(new ReportSectionData("Sample history", null, [ReportContent.MonitoringTable(samples)]));
-        AddMonitoringCharts(doc, detail);
         return doc;
     }
 
@@ -219,59 +206,6 @@ public sealed class ReportService
             : $"{outages} outage window(s) detected. Exact times are listed in the events section.";
     }
 
-    private static void AddPingCharts(ReportDocument doc, SessionDetail detail)
-    {
-        var ping = detail.PingResults.OrderByDescending(p => p.Statistics.Sent).FirstOrDefault();
-        if (ping is null || ping.Packets.Count < 2) return;
-        var seq = ping.Packets.Where(p => p.RoundTripMs.HasValue).Select(p => p.RoundTripMs!.Value).ToList();
-        if (seq.Count >= 2)
-            doc.ChartImages.Add(StaticChartRenderer.RenderSeriesPng($"Latency per packet — {ping.Target}", "RTT (ms)",
-                [("Latency", seq)]));
-        var loss = ping.Packets.Select(p => p.Success ? 0d : 100d).ToList();
-        if (loss.Count >= 2)
-            doc.ChartImages.Add(StaticChartRenderer.RenderSeriesPng($"Packet loss per packet — {ping.Target}", "Loss (%)",
-                [("Loss", loss)]));
-    }
-
-    private static void AddMonitoringCharts(ReportDocument doc, SessionDetail detail)
-    {
-        var samples = detail.MonitorSamples.OrderBy(s => s.Timestamp).ToList();
-        if (samples.Count < 2) return;
-        var latency = samples.Where(s => s.InternetMs.HasValue).Select(s => s.InternetMs!.Value).ToList();
-        if (latency.Count >= 2)
-            doc.ChartImages.Add(StaticChartRenderer.RenderSeriesPng("Latency over monitoring time", "Latency (ms)",
-                [("Internet", latency)]));
-        var loss = samples.Where(s => s.LossPercent.HasValue).Select(s => s.LossPercent!.Value).ToList();
-        if (loss.Count >= 2)
-            doc.ChartImages.Add(StaticChartRenderer.RenderSeriesPng("Packet loss over monitoring time", "Loss (%)",
-                [("Loss", loss)]));
-        var quality = samples.Select(s =>
-        {
-            var synthetic = new PingStatistics("monitor", 1, s.InternetUp ? 1 : 0, s.LossPercent ?? (s.InternetUp ? 0 : 100),
-                s.InternetMs, s.InternetMs, s.InternetMs, s.InternetMs, s.JitterMs, null, EndpointFamily.Unknown);
-            return new PingResult("monitor", [], synthetic, s.Timestamp);
-        }).ToList();
-        if (quality.Count >= 2)
-        {
-            var scores = quality.Select(p =>
-                (double)new QualityScorer().Score(new SessionAnalysisInput([p], [], [], [], [], null, null, []), new ScoringWeights()).Score).ToList();
-            doc.ChartImages.Add(StaticChartRenderer.RenderSeriesPng("Quality score over monitoring time", "Score (0-100)",
-                [("Score", scores)]));
-        }
-    }
-
-    private static void AddHttpChart(ReportDocument doc, SessionDetail detail)
-    {
-        if (detail.HttpResults.Count < 2) return;
-        doc.ChartImages.Add(StaticChartRenderer.RenderBarsPng("HTTP total response comparison", "Total (ms)",
-            detail.HttpResults.Select(h => (ShortHost(h.Url), h.TotalMs)).ToList()));
-    }
-
-    private static string ShortHost(string url)
-    {
-        try { return new Uri(url).Host; } catch (UriFormatException) { return url; }
-    }
-
     public IReadOnlyList<GeneratedReport> Render(ReportDocument document, string outputDirectory)
     {
         Directory.CreateDirectory(outputDirectory);
@@ -279,8 +213,7 @@ public sealed class ReportService
         var baseName = Sanitize($"{stamp}_report_{document.GeneratedAt:yyyyMMdd_HHmmss}");
         IReportWriter[] writers =
         [
-            new CsvReportWriter(), new JsonReportWriter(), new TxtReportWriter(),
-            new HtmlReportWriter(), new XlsxReportWriter()
+            new JsonReportWriter(), new TxtReportWriter(), new XlsxReportWriter()
         ];
         var generated = new List<GeneratedReport>();
         foreach (var writer in writers)
@@ -290,35 +223,6 @@ public sealed class ReportService
             generated.Add(new GeneratedReport(writer.Extension, path));
         }
         return generated;
-    }
-
-    /// <summary>Renders the document in a single requested format (used by quick-export in the Diagnostics page).</summary>
-    public GeneratedReport RenderSingle(ReportDocument document, string outputDirectory, string format)
-    {
-        Directory.CreateDirectory(outputDirectory);
-        var stamp = document.ReportType.ToLowerInvariant();
-        var baseName = Sanitize($"{stamp}_report_{document.GeneratedAt:yyyyMMdd_HHmmss}");
-        IReportWriter writer = format.ToLowerInvariant() switch
-        {
-            "json" => new JsonReportWriter(),
-            "csv" => new CsvReportWriter(),
-            "html" => new HtmlReportWriter(),
-            "txt" => new TxtReportWriter(),
-            "xlsx" => new XlsxReportWriter(),
-            _ => throw new ArgumentException($"Unsupported export format '{format}'.")
-        };
-        var path = Path.Combine(outputDirectory, $"{baseName}.{writer.Extension}");
-        writer.WriteAsync(document, path).GetAwaiter().GetResult();
-        return new GeneratedReport(writer.Extension, path);
-    }
-
-    /// <summary>Convenience: build a technical report for a finished diagnostic run and export it in one format.</summary>
-    public async Task<GeneratedReport> ExportSessionAsync(long sessionId, string format, string outputDirectory, CancellationToken ct = default)
-    {
-        var request = new ReportRequest("Technical", $"Technical network report — session {sessionId}",
-            ReportSection.All, sessionId, [], outputDirectory);
-        var document = await BuildTechnicalAsync(request, ct);
-        return RenderSingle(document, outputDirectory, format);
     }
 
     private static string Sanitize(string name)

@@ -16,16 +16,23 @@
                     <TextBlock Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap">
                         <Run Text="OS: "/><Run Text="{Binding OperatingSystem, Mode=OneWay}"/>
                     </TextBlock>
-                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                        <Button Command="{Binding CheckForUpdateCommand}" Content="Check for updates" Margin="0,0,8,0"/>
-                        <Button Command="{Binding OpenLogFolderCommand}" Content="Open log folder"/>
-                    </StackPanel>
-                    <TextBlock Text="{Binding UpdateStatus}" Margin="0,8,0,0" TextWrapping="Wrap"
-                               Foreground="{DynamicResource Brush.TextSecondary}"/>
-                    <TextBlock Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5" Margin="0,6,0,0"
-                               TextWrapping="Wrap">
-                        <Run Text="Update source: "/><Run Text="{Binding UpdateRepository, Mode=OneWay}"/><Run Text=" (change it in Settings)"/>
+                    <TextBlock Margin="0,12,0,0" FontSize="14">
+                        <Run Text="Developed by: " Foreground="{DynamicResource Brush.TextSecondary}"/>
+                        <Run Text="{Binding Developer, Mode=OneWay}" FontWeight="Bold"/>
                     </TextBlock>
+                    <TextBlock Margin="0,4,0,0" FontSize="13">
+                        <Run Text="Official GitHub: " Foreground="{DynamicResource Brush.TextSecondary}"/>
+                        <Hyperlink NavigateUri="{Binding GithubUrl, Mode=OneWay}" RequestNavigate="GitHubLink_RequestNavigate"
+                                   Foreground="{DynamicResource Brush.Accent}">
+                            <Run Text="{Binding GithubUrl, Mode=OneWay}"/>
+                        </Hyperlink>
+                    </TextBlock>
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button Command="{Binding CheckForUpdateCommand}" Content="Check for updates" Height="30" Padding="12,3" Margin="0,0,10,0"/>
+                        <Button Command="{Binding OpenGitHubCommand}" Content="Open GitHub page" Height="30" Padding="12,3"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding UpdateStatus}" FontSize="12" Margin="0,8,0,0"
+                               Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource CardBorder}">

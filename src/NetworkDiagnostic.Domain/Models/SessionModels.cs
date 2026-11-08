@@ -41,11 +41,10 @@ public enum ReportSection
     Lan = 128,
     Bandwidth = 256,
     Mtu = 512,
-    Charts = 1024,
     Inventory = 2048,
     Monitoring = 4096,
     Comparison = 8192,
-    All = Summary | Findings | Ping | Dns | Traceroute | HttpTls | Ports | Lan | Bandwidth | Mtu | Charts | Inventory | Monitoring
+    All = Summary | Findings | Ping | Dns | Traceroute | HttpTls | Ports | Lan | Bandwidth | Mtu | Inventory | Monitoring
 }
 
 public sealed record ReportRequest(

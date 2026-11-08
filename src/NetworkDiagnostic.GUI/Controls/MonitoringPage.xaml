@@ -12,11 +12,14 @@
             <TextBlock Text="Live Monitoring" Style="{StaticResource PageTitle}"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                 <TextBlock Text="Interval (s):" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox Text="{Binding IntervalSeconds}" Width="52" Height="30" VerticalContentAlignment="Center"/>
+                <TextBox Text="{Binding IntervalText, UpdateSourceTrigger=PropertyChanged}" Width="56" Height="30"
+                         VerticalContentAlignment="Center" MaxLength="4"
+                         ToolTip="Seconds between samples (1-3600). The value stays as you type; it is validated when you press Start."/>
                 <Button Command="{Binding StartCommand}" Content="Start" Margin="10,0,4,0"/>
                 <Button Command="{Binding PauseCommand}" Content="Pause" Margin="4,0"/>
                 <Button Command="{Binding ResumeCommand}" Content="Resume" Margin="4,0"/>
                 <Button Command="{Binding StopCommand}" Content="Stop" Margin="4,0"/>
+                <Button Command="{Binding ExportCommand}" Content="Export JSON" Margin="12,0,0,0" ToolTip="Saves the current series to a new Exports/Test_…/Monitoring folder"/>
             </StackPanel>
         </DockPanel>
         <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
@@ -27,11 +30,13 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="Gateway target (optional):" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBox Text="{Binding GatewayTarget}" Width="180" VerticalAlignment="Center"
+                    <TextBox Text="{Binding GatewayTarget, UpdateSourceTrigger=PropertyChanged}" Width="180" VerticalAlignment="Center"
                              ToolTip="Leave empty to auto-detect. The Internet target is always 1.1.1.1."/>
                     <TextBlock Text="   State:" VerticalAlignment="Center" Margin="14,0,4,0"/>
                     <TextBlock Text="{Binding State}" FontWeight="Bold" VerticalAlignment="Center"
                                Foreground="{DynamicResource Brush.Accent}"/>
+                    <TextBlock Text="{Binding IntervalHint}" FontSize="11" VerticalAlignment="Center" Margin="10,0,0,0"
+                               Foreground="{DynamicResource Brush.TextSecondary}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <TextBlock Text="Samples:" VerticalAlignment="Center" Margin="16,0,4,0"/>
@@ -52,6 +57,7 @@
             </Grid.ColumnDefinitions>
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
+                    <TextBlock Text="Chart type applies to all series charts:" FontSize="11.5" Opacity="0.7" Margin="0,0,0,4"/>
                     <vis:ChartView x:Name="LatencyChart" MinHeight="200" Margin="0,0,0,10"/>
                     <vis:ChartView x:Name="LossChart" MinHeight="180" Margin="0,0,0,10"/>
                     <vis:ChartView x:Name="JitterChart" MinHeight="180" Margin="0,0,0,10"/>

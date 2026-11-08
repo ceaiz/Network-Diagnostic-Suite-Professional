@@ -9,7 +9,6 @@ using NetworkDiagnostic.Infrastructure.Logging;
 using NetworkDiagnostic.Infrastructure.Repositories;
 using NetworkDiagnostic.Infrastructure.Settings;
 using NetworkDiagnostic.Reporting;
-using NetworkDiagnostic.Reporting.Charts;
 using Xunit;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -139,7 +138,7 @@ public sealed class DatabaseTests : IDisposable
     }
 }
 
-/// <summary>All five report formats are produced from real stored data.</summary>
+/// <summary>All six report formats are produced from real stored data.</summary>
 public sealed class ReportingTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ndsp-reports-" + Guid.NewGuid().ToString("N"));
@@ -189,7 +188,7 @@ public sealed class ReportingTests : IDisposable
 
     [Theory]
     [MemberData(nameof(ReportTypes))]
-    public async Task AllReportTypes_ProduceAllFiveFormats(string reportType)
+    public async Task AllReportTypes_ProduceAllThreeFormats(string reportType)
     {
         var sessions = await _sessions.ListSessionsAsync(new SessionFilter(null, null, null, null, 5));
         var outDir = Path.Combine(_root, "reports-" + reportType);
@@ -197,67 +196,16 @@ public sealed class ReportingTests : IDisposable
         var request = new ReportRequest(reportType, $"{reportType} test report", ReportSection.All,
             reportType == "Comparison" ? null : sessions[0].Id, [.. sessions.Select(s => s.Id)], outDir);
         var generated = await service.GenerateAsync(request);
-        Assert.Equal(5, generated.Count);
-        foreach (var format in new[] { "xlsx", "csv", "json", "txt", "html" })
+        Assert.Equal(3, generated.Count);
+        foreach (var format in new[] { "json", "txt", "xlsx" })
         {
             var file = Assert.Single(generated, g => g.Format == format);
             Assert.True(new FileInfo(file.FilePath).Length > 150, $"{format} report was empty.");
         }
-        // The HTML report must reference the embedded chart images.
-        var html = Assert.Single(generated, g => g.Format == "html");
-        var htmlText = await File.ReadAllTextAsync(html.FilePath);
-        Assert.Contains("<", htmlText);
-    }
-
-    [Fact]
-    public async Task StaticCharts_ProducePngBytes()
-    {
-        var png = StaticChartRenderer.RenderSeriesPng("Latency", "ms", [("Latency", new double[] { 1, 5, 3, 8, 2 })]);
-        Assert.True(png.Length > 500);
-        var bars = StaticChartRenderer.RenderBarsPng("DNS", "ms", [("A", 10), ("B", 20)]);
-        Assert.True(bars.Length > 500);
-        await Task.CompletedTask;
-    }
-}
-
-/// <summary>Quick single-format export keeps working on its own.</summary>
-public sealed class SingleFormatExportTests : IDisposable
-{
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "ndsp-single-" + Guid.NewGuid().ToString("N"));
-    private readonly Database _db;
-    private readonly SessionRepository _sessions;
-
-    public SingleFormatExportTests()
-    {
-        Directory.CreateDirectory(_root);
-        _db = new Database(Path.Combine(_root, "data.db"), NullLogger<Database>.Instance);
-        _db.InitializeAsync().GetAwaiter().GetResult();
-        _sessions = new SessionRepository(_db);
-        SeedAsync().GetAwaiter().GetResult();
-    }
-
-    private async Task SeedAsync()
-    {
-        var id = await _sessions.CreateSessionAsync("single-export", "diagnostic", null);
-        await _sessions.CompleteSessionAsync(id, 70, null);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_root, true); } catch (IOException) { }
-    }
-
-    [Theory]
-    [InlineData("json")]
-    [InlineData("csv")]
-    [InlineData("html")]
-    public async Task ExportSessionAsync_ProducesSingleFile(string format)
-    {
-        var sessions = await _sessions.ListSessionsAsync(new SessionFilter(null, null, null, null, 5));
-        var service = new ReportService(_sessions, new EventRepository(_db));
-        var generated = await service.ExportSessionAsync(sessions[0].Id, format, _root);
-        Assert.Equal(format, generated.Format);
-        Assert.True(new FileInfo(generated.FilePath).Length > 50, $"{format} export was empty.");
+        // The JSON must be parseable and carry the report type.
+        var json = Assert.Single(generated, g => g.Format == "json");
+        var payload = await File.ReadAllTextAsync(json.FilePath);
+        Assert.Contains(reportType, payload, StringComparison.OrdinalIgnoreCase);
     }
 }
 

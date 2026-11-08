@@ -1,53 +1,67 @@
-using System.Collections.Concurrent;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Domain.Models;
 
 namespace NetworkDiagnostic.Network;
 
 /// <summary>
-/// Caching decorator around <see cref="IDnsService"/>. Successful answers are cached per
-/// (name, record type, resolver) for a short TTL so repeated lookups (DNS tool page,
-/// monitoring loop, repeated diagnostic runs) do not hammer the resolvers and return faster.
-/// Failed answers are never cached. The cache is bounded; when full, it is cleared.
+/// Thread-safe TTL cache in front of <see cref="IDnsService"/>. Successful answers are
+/// reused while younger than the TTL (default 5 minutes) to make repeated lookups instant.
+/// Failed answers are never cached.
 /// </summary>
-public sealed class CachedDnsService : IDnsService
+public sealed class DnsCache
 {
-    private readonly IDnsService _inner;
-    private readonly ConcurrentDictionary<string, CacheEntry> _cache = new();
-    private readonly TimeSpan _ttl;
-    private readonly int _capacity;
+    private readonly object _sync = new();
+    private readonly Dictionary<(string Name, string Type, string? Resolver), CacheEntry> _entries = new();
+    private readonly TimeSpan _defaultTtl;
+    private long _hits;
+    private long _misses;
 
-    public CachedDnsService(IDnsService inner, TimeSpan? ttl = null, int capacity = 512)
+    private sealed record CacheEntry(DnsAnswer Answer, DateTimeOffset ExpiresAt);
+
+    public DnsCache(TimeSpan? defaultTtl = null) => _defaultTtl = defaultTtl ?? TimeSpan.FromMinutes(5);
+
+    public long Hits { get { lock (_sync) return _hits; } }
+    public long Misses { get { lock (_sync) return _misses; } }
+    public int EntryCount { get { lock (_sync) return _entries.Count; } }
+
+    public void Clear()
     {
-        _inner = inner;
-        _ttl = ttl ?? TimeSpan.FromMinutes(5);
-        _capacity = Math.Max(16, capacity);
+        lock (_sync) { _entries.Clear(); _hits = 0; _misses = 0; }
     }
 
-    public int CachedEntryCount { get { lock (_cache) return _cache.Count; } }
-
-    public void Clear() => _cache.Clear();
-
-    public async Task<DnsAnswer> QueryAsync(string name, string recordType, string? resolver, int timeoutMs, CancellationToken ct = default)
+    /// <summary>Returns the cached answer when fresh, otherwise queries through <paramref name="dns"/>.</summary>
+    public async Task<DnsAnswer> QueryAsync(IDnsService dns, string name, string recordType,
+        string? resolver, int timeoutMs, CancellationToken ct = default)
     {
-        var key = $"{name.Trim().TrimEnd('.').ToLowerInvariant()}|{recordType.ToUpperInvariant()}|{resolver?.ToLowerInvariant() ?? "system"}";
-        if (_cache.TryGetValue(key, out var entry) && DateTimeOffset.UtcNow - entry.StoredAt < _ttl)
-            return entry.Answer with { ElapsedMs = 0.1 }; // served from cache
-
-        var answer = await _inner.QueryAsync(name, recordType, resolver, timeoutMs, ct);
-        if (answer.Success)
+        var key = (name.Trim().TrimEnd('.').ToLowerInvariant(), recordType.ToUpperInvariant(), resolver);
+        var now = DateTimeOffset.UtcNow;
+        lock (_sync)
         {
-            if (_cache.Count >= _capacity) _cache.Clear();
-            _cache[key] = new CacheEntry(answer, DateTimeOffset.UtcNow);
+            if (_entries.TryGetValue(key, out var entry) && entry.ExpiresAt > now)
+            {
+                _hits++;
+                return entry.Answer with { ElapsedMs = 0.1 }; // served from cache: no network time
+            }
+        }
+        var answer = await dns.QueryAsync(name, recordType, resolver, timeoutMs, ct);
+        lock (_sync)
+        {
+            _misses++;
+            if (answer.Success) _entries[key] = new CacheEntry(answer, now + _defaultTtl);
         }
         return answer;
     }
 
-    public Task<IReadOnlyList<DnsAnswer>> BenchmarkAsync(string name, IReadOnlyList<string> resolvers, int timeoutMs, CancellationToken ct = default) =>
-        _inner.BenchmarkAsync(name, resolvers, timeoutMs, ct);
-
-    public Task<string?> ReverseLookupAsync(System.Net.IPAddress address, CancellationToken ct = default) =>
-        _inner.ReverseLookupAsync(address, ct);
-
-    private sealed record CacheEntry(DnsAnswer Answer, DateTimeOffset StoredAt);
+    /// <summary>Number of entries currently expired but not yet evicted (exposed for tests).</summary>
+    public int ExpiredEntries
+    {
+        get
+        {
+            lock (_sync)
+            {
+                var now = DateTimeOffset.UtcNow;
+                return _entries.Values.Count(e => e.ExpiresAt <= now);
+            }
+        }
+    }
 }

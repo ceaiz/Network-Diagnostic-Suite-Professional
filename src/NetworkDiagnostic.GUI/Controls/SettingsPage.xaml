@@ -65,46 +65,35 @@
                         </StackPanel>
                     </Grid>
                 </GroupBox>
-                <GroupBox Header="Tray, background and notifications">
+                <GroupBox Header="Application behaviour">
                     <StackPanel>
-                        <CheckBox Content="Show icon in the system tray (notification area)" IsChecked="{Binding ShowTrayIcon}" Margin="0,2"/>
-                        <CheckBox Content="Closing the window hides it to the tray (app keeps running)" IsChecked="{Binding CloseToTray}" Margin="0,2"/>
-                        <CheckBox Content="Keep monitoring running in the background while the window is hidden"
-                                  IsChecked="{Binding BackgroundMonitoring}" Margin="0,2"/>
-                        <CheckBox Content="Show a tray notification when network quality drops sharply"
-                                  IsChecked="{Binding NotifyOnQualityDrop}" Margin="0,2"/>
+                        <CheckBox Content="Close button minimizes to the system tray (background monitoring keeps running; exit from the tray menu → Exit)"
+                                  IsChecked="{Binding CloseToTray}" Margin="0,2"/>
+                        <CheckBox Content="Check GitHub Releases for a newer version at startup"
+                                  IsChecked="{Binding CheckUpdatesOnStart}" Margin="0,6,0,2"/>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Web dashboard">
+                <GroupBox Header="Web dashboard (local, read-only)">
                     <StackPanel>
-                        <CheckBox Content="Run the local web dashboard (view live status in a browser)"
-                                  IsChecked="{Binding WebDashboardEnabled}" Margin="0,2"/>
-                        <StackPanel Orientation="Horizontal" Margin="14,6,0,0">
-                            <TextBlock Text="Port:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox Text="{Binding WebDashboardPort}" Width="80"/>
-                            <TextBlock Text="  Applied after Save — open http://localhost:PORT/ in any browser on this PC."
-                                       VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"/>
-                        </StackPanel>
-                    </StackPanel>
-                </GroupBox>
-                <GroupBox Header="Performance and updates">
-                    <StackPanel>
-                        <CheckBox Content="Cache successful DNS answers for 5 minutes (faster repeated lookups)"
-                                  IsChecked="{Binding DnsCacheEnabled}" Margin="0,2"/>
-                        <CheckBox Content="Run independent diagnostic stages in parallel (faster full runs)"
-                                  IsChecked="{Binding ParallelDiagnostics}" Margin="0,2"/>
+                        <CheckBox Content="Start the web dashboard automatically with the app"
+                                  IsChecked="{Binding DashboardEnabled}" Margin="0,2"/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <TextBlock Text="GitHub repository for update checks (owner/name):" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox Text="{Binding UpdateRepository}" Width="280"
-                                     ToolTip="Used to poll GitHub Releases for newer versions. Example: youruser/NetworkDiagnosticSuiteProfessional"/>
+                            <TextBlock Text="Port:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding DashboardPort}" Width="80" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding DashboardStatus}" VerticalAlignment="Center" Margin="14,0,0,0"
+                                       Foreground="{DynamicResource Brush.TextSecondary}"/>
                         </StackPanel>
-                        <TextBlock Text="{Binding AppVersion, StringFormat=Installed version: {0}}"
-                                   Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5" Margin="0,8,0,0"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Command="{Binding ToggleDashboardCommand}" Content="Start / stop dashboard" Margin="0,0,8,0"/>
+                            <Button Command="{Binding OpenDashboardCommand}" Content="Open in browser"/>
+                        </StackPanel>
+                        <TextBlock Text="The dashboard binds to 127.0.0.1 only and pushes live data over Server-Sent Events — the browser page never reloads."
+                                   FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </GroupBox>
                 <GroupBox Header="Data and reports">
                     <StackPanel>
-                        <TextBlock Text="Report output directory" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="Report output directory (leave relative to use Documents\NetworkDiagnosticSuite)" Style="{StaticResource SectionLabel}"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -113,6 +102,10 @@
                             <TextBox Text="{Binding ReportDirectory}"/>
                             <Button Grid.Column="1" Command="{Binding PickReportFolderCommand}" Content="Browse…" Margin="8,0,0,0"/>
                         </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Command="{Binding OpenExportsFolderCommand}" Content="Open exports folder"
+                                    ToolTip="Opens Documents\NetworkDiagnosticSuite\Exports where every run gets its own Test_… folder"/>
+                        </StackPanel>
                         <CheckBox Content="Enable demo data for empty charts (clearly labeled; never mixed with real measurements)"
                                   IsChecked="{Binding EnableDemoData}" Margin="0,12,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="0,14,0,0">

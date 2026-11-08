@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Core.Abstractions;
@@ -7,7 +8,6 @@ using NetworkDiagnostic.Core.Utils;
 using NetworkDiagnostic.Core.Validation;
 using NetworkDiagnostic.Diagnostics;
 using NetworkDiagnostic.GUI.Services;
-using NetworkDiagnostic.Reporting;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
 
@@ -16,13 +16,16 @@ public partial class DiagnosticsViewModel : ObservableObject
     private readonly DiagnosticOrchestrator _orchestrator;
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
-    private readonly ReportService _reports;
+    private CancellationTokenSource? _cancellation;
 
-    public DiagnosticsViewModel(DiagnosticOrchestrator orchestrator, ISettingsService settings, IUiNotifier notifier,
-        ReportService reports)
+    public DiagnosticsViewModel(DiagnosticOrchestrator orchestrator, ISettingsService settings, IUiNotifier notifier)
     {
-        _orchestrator = orchestrator; _settings = settings; _notifier = notifier; _reports = reports;
+        _orchestrator = orchestrator; _settings = settings; _notifier = notifier;
+        _orchestrator.StageProgress += (_, update) => App.Current.Dispatcher.Invoke(() => OnStageUpdate(update));
         Target = "1.1.1.1";
+        StageStatus.Add(new StageRow("Network inventory", TestStatus.Pending, "", null));
+        foreach (var name in new[] { "Ping", "DNS benchmark", "Traceroute", "HTTP probe", "TLS certificate", "TCP port scan", "LAN discovery", "Bandwidth test", "Path MTU", "Analysis" })
+            StageStatus.Add(new StageRow(name, TestStatus.Pending, "", null));
     }
 
     [ObservableProperty] private string _target;
@@ -40,13 +43,29 @@ public partial class DiagnosticsViewModel : ObservableObject
     [ObservableProperty] private string _resultSummary = "";
     [ObservableProperty] private int? _qualityScore;
     [ObservableProperty] private string _qualityColor = "#93A5BC";
-    [ObservableProperty] private bool _canExport;
 
     public ObservableCollection<FindingRow> Findings { get; } = [];
     public ObservableCollection<string> Warnings { get; } = [];
     public ObservableCollection<string> Output { get; } = [];
+    public ObservableCollection<StageRow> StageStatus { get; } = [];
 
-    private long _lastSessionId;
+    /// <summary>Exact selection the user made — "Run selected tests" must respect it, never silently run everything.</summary>
+    public int SelectedTestCount => (RunPing ? 1 : 0) + (RunDnsBenchmark ? 1 : 0) + (RunTraceroute ? 1 : 0)
+        + (RunHttp ? 1 : 0) + (RunTls ? 1 : 0) + (RunPorts ? 1 : 0) + (RunLanScan ? 1 : 0)
+        + (RunBandwidth ? 1 : 0) + (RunMtu ? 1 : 0);
+
+    private void OnStageUpdate(DiagnosticStageUpdate update)
+    {
+        var row = StageStatus.FirstOrDefault(r => string.Equals(r.Name, update.Stage, StringComparison.OrdinalIgnoreCase));
+        if (row is null)
+        {
+            row = new StageRow(update.Stage, TestStatus.Pending, "", null);
+            StageStatus.Add(row);
+        }
+        row.Apply(update);
+        Output.Add($"[{DateTime.Now:HH:mm:ss}] {update.Stage}: {update.State} — {update.Detail}");
+        ProgressText = $"{update.Stage}: {update.Detail}";
+    }
 
     [RelayCommand]
     private void RunQuick() => _ = RunAsync(quick: true);
@@ -61,23 +80,38 @@ public partial class DiagnosticsViewModel : ObservableObject
             _notifier.ShowToast(hostCheck.Error, "Warning");
             return;
         }
+        if (!quick && SelectedTestCount == 0)
+        {
+            _notifier.ShowToast("Select at least one test to run.", "Warning");
+            return;
+        }
         IsBusy = true;
+        _cancellation = new CancellationTokenSource();
         Findings.Clear(); Warnings.Clear(); Output.Clear(); QualityScore = null;
         ResultSummary = "";
+        ResetStageRows(quick);
         var s = _settings.Current;
+
+        // Quick mode = built-in fast preset. Custom mode runs exactly the selected tests.
         var options = new DiagnosticRunOptions(
-            $"{(quick ? "Quick" : "Custom")} run {DateTime.Now:yyyy-MM-dd HH:mm}", Target.Trim(),
+            $"{(quick ? "Quick" : "Selected")} run {DateTime.Now:yyyy-MM-dd HH:mm}", Target.Trim(),
             s.PingCount, s.PingTimeoutMs, s.PingIntervalMs, s.TraceMaxHops, s.DnsTimeoutMs, s.HttpTimeoutMs,
             s.BandwidthMb, s.DnsResolvers, s.ToWeights(),
-            RunPing: RunPing || quick, RunDnsBenchmark: (RunDnsBenchmark && !quick), RunTraceroute: RunTraceroute && !quick,
-            RunHttp: RunHttp || quick, RunTls: RunTls && !quick, RunPorts: RunPorts && !quick,
-            RunLanScan: RunLanScan && !quick, RunBandwidth: RunBandwidth && !quick, RunMtu: RunMtu && !quick,
-            RunInventory: true, Parallel: s.ParallelDiagnostics);
+            RunPing: quick || RunPing,
+            RunDnsBenchmark: quick ? false : RunDnsBenchmark,
+            RunTraceroute: quick ? false : RunTraceroute,
+            RunHttp: quick || RunHttp,
+            RunTls: quick ? false : RunTls,
+            RunPorts: quick ? false : RunPorts,
+            RunLanScan: quick ? false : RunLanScan,
+            RunBandwidth: quick ? false : RunBandwidth,
+            RunMtu: quick ? false : RunMtu,
+            RunInventory: true);
         try
         {
             ProgressText = "Running diagnostics…";
-            Output.Add($"[{DateTime.Now:HH:mm:ss}] Session started — target {options.Target}");
-            var outcome = await _orchestrator.RunAsync(options);
+            Output.Add($"[{DateTime.Now:HH:mm:ss}] Session started — target {options.Target}, mode {(quick ? "quick" : $"selected ({SelectedTestCount} test(s))")}");
+            var outcome = await _orchestrator.RunAsync(options, _cancellation.Token);
             foreach (var warning in outcome.Warnings) Warnings.Add(warning);
             foreach (var finding in outcome.Findings)
                 Findings.Add(new FindingRow(finding.Severity.ToString(), finding.Title, finding.Evidence,
@@ -89,14 +123,15 @@ public partial class DiagnosticsViewModel : ObservableObject
                 Output.Add($"    Bandwidth: ↓ {Format.Mbps(bw.DownloadMbps)} · ↑ {Format.Mbps(bw.UploadMbps)}");
             ResultSummary = $"Score {outcome.QualityScore}/100 · {outcome.Findings.Count} finding(s) · {Warnings.Count} warning(s)";
             ProgressText = "Done.";
-            _lastSessionId = outcome.SessionId;
-            CanExport = true;
+            _lastOutcome = outcome;
             _notifier.SetStatus($"Diagnostics finished (session {outcome.SessionId}).");
             _notifier.ShowToast($"Diagnostics complete — quality {outcome.QualityScore}/100", outcome.QualityScore >= 75 ? "Good" : "Warning");
         }
         catch (OperationCanceledException)
         {
             ProgressText = "Cancelled.";
+            Output.Add($"[{DateTime.Now:HH:mm:ss}] Run cancelled by the user.");
+            _notifier.ShowToast("Diagnostic run cancelled.", "Informational");
         }
         catch (Exception ex)
         {
@@ -104,30 +139,156 @@ public partial class DiagnosticsViewModel : ObservableObject
             Warnings.Add("Run failed: " + ex.Message);
             _notifier.ShowToast("Diagnostic run failed: " + ex.Message, "Critical");
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            IsBusy = false;
+            _cancellation.Dispose();
+            _cancellation = null;
+        }
     }
 
-    /// <summary>Quick single-format export of the most recent finished run (JSON, CSV or HTML).</summary>
     [RelayCommand]
-    private async Task ExportAsync(string? format)
+    private void Cancel()
     {
-        format ??= "json";
-        if (_lastSessionId <= 0)
+        if (IsBusy) _cancellation?.Cancel();
+    }
+
+    private void ResetStageRows(bool quick)
+    {
+        var run = quick
+            ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Network inventory", "Ping", "HTTP probe", "Analysis" }
+            : BuildSelectedStages();
+        foreach (var row in StageStatus)
         {
-            _notifier.ShowToast("Run a diagnostic first, then export its result.", "Warning");
+            var state = run.Contains(row.Name) ? TestStatus.Pending : TestStatus.Skipped;
+            row.Reset(state);
+        }
+    }
+
+    private HashSet<string> BuildSelectedStages()
+    {
+        var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Network inventory",
+            RunPing ? "Ping" : null,
+            RunDnsBenchmark ? "DNS benchmark" : null,
+            RunTraceroute ? "Traceroute" : null,
+            RunHttp ? "HTTP probe" : null,
+            RunTls ? "TLS certificate" : null,
+            RunPorts ? "TCP port scan" : null,
+            RunLanScan ? "LAN discovery" : null,
+            RunBandwidth ? "Bandwidth test" : null,
+            RunMtu ? "Path MTU" : null,
+            "Analysis"
+        };
+        selected.Remove(null!);
+        return selected;
+    }
+
+    private DiagnosticRunOutcome? _lastOutcome;
+
+    /// <summary>Saves the last diagnostic outcome as JSON into Exports/Test_…/Debug/.</summary>
+    [RelayCommand]
+    private async Task ExportAsync()
+    {
+        if (_lastOutcome is null)
+        {
+            _notifier.ShowToast("Run a diagnostic first, then export.", "Warning");
             return;
         }
         try
         {
-            var outputDir = OutputPaths.ResolveReportDirectory(_settings);
-            var generated = await _reports.ExportSessionAsync(_lastSessionId, format, outputDir);
-            _notifier.ShowToast($"{format.ToUpperInvariant()} exported: {generated.FilePath}", "Good");
-            _notifier.SetStatus($"{format.ToUpperInvariant()} export saved to {outputDir}.");
+            var run = OutputPaths.NewRunFolder();
+            var file = Path.Combine(OutputPaths.EnsureSection(run, ExportSection.Debug),
+                $"diagnostics_{DateTime.Now:yyyyMMdd_HHmmss}.json");
+            var o = _lastOutcome;
+            var payload = new
+            {
+                o.SessionId, o.SessionName,
+                generatedAt = DateTime.Now,
+                qualityScore = o.QualityScore,
+                warnings = o.Warnings,
+                findings = o.Findings.Select(f => new { f.Severity, f.Title, f.Evidence, f.PossibleCause, f.ConfidencePercent, f.Recommendation }),
+                pings = o.Pings.Select(p => new { p.Target, p.Statistics.Sent, p.Statistics.Received, lossPercent = Math.Round(p.Statistics.PacketLossPercent, 2), avgMs = p.Statistics.AverageMs }),
+                dns = o.DnsResults.Select(d => new { d.Name, d.RecordType, d.Resolver, d.Success, elapsedMs = Math.Round(d.ElapsedMs, 1), answers = d.Answers }),
+                traceroute = o.Traceroute?.Hops.Select(h => new { h.Hop, h.Address, h.Hostname, h.RttMs, h.TimedOut }),
+                http = o.HttpResults.Select(h => new { h.Url, h.Success, h.StatusCode, totalMs = Math.Round(h.TotalMs, 1), headers = h.Headers }),
+                ports = o.Ports.Select(p => new { p.Host, p.Port, State = p.State.ToString(), p.Service }),
+                lan = o.LanHosts.Select(h => new { h.Address, h.Hostname, h.MacAddress, h.Responded, latencyMs = h.LatencyMs }),
+                bandwidth = o.Bandwidth is null ? null : new { downMbps = o.Bandwidth.DownloadMbps, upMbps = o.Bandwidth.UploadMbps },
+                mtu = o.Mtu is null ? null : new { o.Mtu.EstimatedMtu, o.Mtu.Detail }
+            };
+            await System.IO.File.WriteAllTextAsync(file, System.Text.Json.JsonSerializer.Serialize(payload,
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            OutputPaths.WriteRunManifest(run, "Diagnostic run (Debug section)", AppVersion.Value);
+            _notifier.ShowToast($"Diagnostics exported:\n{OutputPaths.RelativeToExportsRoot(run)}", "Good");
+            OutputPaths.Reveal(run);
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast($"Export failed: {ex.Message}", "Critical");
+            _notifier.ShowToast("Export failed: " + ex.Message, "Critical");
         }
+    }
+}
+
+public enum TestStatus { Pending, Running, Completed, Failed, Skipped }
+
+/// <summary>Live per-test row for the Debug page: status chip, detail and duration update in real time.</summary>
+public sealed partial class StageRow : ObservableObject
+{
+    public StageRow(string name, TestStatus status, string detail, double? durationMs)
+    {
+        Name = name;
+        Status = status;
+        Detail = detail;
+        Duration = durationMs is null ? "" : $"{durationMs.Value / 1000.0:F1} s";
+    }
+
+    public string Name { get; }
+
+    [ObservableProperty] private TestStatus _status;
+    [ObservableProperty] private string _detail;
+    [ObservableProperty] private string _duration;
+
+    public string StatusLabel => Status switch
+    {
+        TestStatus.Pending => "QUEUED",
+        TestStatus.Running => "RUNNING",
+        TestStatus.Completed => "DONE",
+        TestStatus.Failed => "FAILED",
+        _ => "SKIPPED"
+    };
+
+    public string StatusColor => Status switch
+    {
+        TestStatus.Running => "#5B9BD5",
+        TestStatus.Completed => "#37B26C",
+        TestStatus.Failed => "#D95757",
+        TestStatus.Skipped => "#6B7688",
+        _ => "#93A5BC"
+    };
+
+    public void Apply(DiagnosticStageUpdate update)
+    {
+        Status = update.State switch
+        {
+            DiagnosticStageState.Running => TestStatus.Running,
+            DiagnosticStageState.Completed => TestStatus.Completed,
+            _ => TestStatus.Failed
+        };
+        Detail = update.Detail;
+        Duration = update.DurationMs > 0 ? $"{update.DurationMs / 1000.0:F1} s" : Duration;
+        OnPropertyChanged(nameof(StatusLabel));
+        OnPropertyChanged(nameof(StatusColor));
+    }
+
+    public void Reset(TestStatus status)
+    {
+        Status = status;
+        Detail = "";
+        Duration = "";
+        OnPropertyChanged(nameof(StatusLabel));
+        OnPropertyChanged(nameof(StatusColor));
     }
 }
 
@@ -141,4 +302,10 @@ public sealed record FindingRow(string Severity, string Title, string Evidence, 
         "Healthy" => "#37B26C",
         _ => "#93A5BC"
     };
+}
+
+public static class AppVersion
+{
+    public static string Value =>
+        System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "1.4.0";
 }

@@ -35,10 +35,7 @@ public sealed class TopologyService : ITopologyService
         for (var i = 0; i < count; i++)
         {
             var host = devices[i];
-            // NOTE: the divisor must be double — integer division here collapsed every
-            // device onto the same angle (only the last one moved), which looked like a
-            // precision bug with overlapping nodes.
-            var angle = count == 1 ? Math.PI / 2 : Math.PI * (0.15 + 0.7 * i / (double)Math.Max(1, count - 1));
+            var angle = count == 1 ? Math.PI / 2 : Math.PI * (0.15 + 0.7 * i / (count - 1));
             var x = 0.5 + 0.42 * Math.Cos(angle);
             var y = 0.78 + 0.22 * Math.Sin(angle);
             nodes.Add(new TopologyNode($"lan_{host.Address}", host.Hostname ?? host.Address, host.Address,

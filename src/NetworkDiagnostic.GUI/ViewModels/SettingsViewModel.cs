@@ -39,20 +39,13 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _certExpiryWarningDays;
     [ObservableProperty] private bool _enableDemoData;
     [ObservableProperty] private string _reportDirectory = "";
+    [ObservableProperty] private bool _closeToTray = true;
+    [ObservableProperty] private bool _dashboardEnabled = true;
+    [ObservableProperty] private int _dashboardPort = 8787;
+    [ObservableProperty] private bool _checkUpdatesOnStart = true;
+    [ObservableProperty] private string _dashboardStatus = "";
     [ObservableProperty] private int _purgeDays = 30;
     [ObservableProperty] private string _settingsPath = "";
-
-    // v1.3.0 options
-    [ObservableProperty] private bool _showTrayIcon;
-    [ObservableProperty] private bool _closeToTray;
-    [ObservableProperty] private bool _backgroundMonitoring;
-    [ObservableProperty] private bool _notifyOnQualityDrop;
-    [ObservableProperty] private bool _webDashboardEnabled;
-    [ObservableProperty] private int _webDashboardPort;
-    [ObservableProperty] private string _updateRepository = "";
-    [ObservableProperty] private bool _dnsCacheEnabled;
-    [ObservableProperty] private bool _parallelDiagnostics;
-    [ObservableProperty] private string _appVersion = UpdateService.CurrentVersion;
 
     public ObservableCollection<string> ThemeOptions { get; } = ["Dark", "Light"];
 
@@ -65,39 +58,25 @@ public partial class SettingsViewModel : ObservableObject
         DnsResolversText = string.Join(", ", s.DnsResolvers);
         LatencyWarningMs = s.LatencyWarningMs; LossWarningPercent = s.LossWarningPercent; JitterWarningMs = s.JitterWarningMs;
         CertExpiryWarningDays = s.CertExpiryWarningDays; EnableDemoData = s.EnableDemoData;
-        ReportDirectory = s.ReportDirectory; SettingsPath = _settings.SettingsFilePath;
-        ShowTrayIcon = s.ShowTrayIcon; CloseToTray = s.CloseToTray; BackgroundMonitoring = s.BackgroundMonitoring;
-        NotifyOnQualityDrop = s.NotifyOnQualityDrop;
-        WebDashboardEnabled = s.WebDashboardEnabled; WebDashboardPort = s.WebDashboardPort;
-        UpdateRepository = s.UpdateRepository; DnsCacheEnabled = s.DnsCacheEnabled;
-        ParallelDiagnostics = s.ParallelDiagnostics;
+        ReportDirectory = s.ReportDirectory;
+        CloseToTray = s.CloseToTray; DashboardEnabled = s.DashboardEnabled; DashboardPort = s.DashboardPort;
+        CheckUpdatesOnStart = s.CheckUpdatesOnStart;
+        SettingsPath = _settings.SettingsFilePath;
+        RefreshDashboardStatus();
     }
 
-    private AppSettings BuildSettings()
+    private AppSettings BuildSettings() => new()
     {
-        // Base on the CURRENT settings so properties not shown on this page (scoring weights)
-        // are preserved instead of silently reset to defaults on every save.
-        var current = _settings.Current;
-        return new AppSettings
-        {
-            Theme = SelectedTheme, PingCount = PingCount, PingTimeoutMs = PingTimeoutMs, PingIntervalMs = PingIntervalMs,
-            TraceMaxHops = TraceMaxHops, DnsTimeoutMs = DnsTimeoutMs, HttpTimeoutMs = HttpTimeoutMs,
-            MonitorIntervalSeconds = MonitorIntervalSeconds, BandwidthMb = BandwidthMb,
-            DnsResolvers = [.. DnsResolversText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
-            LatencyWarningMs = LatencyWarningMs, LossWarningPercent = LossWarningPercent,
-            JitterWarningMs = JitterWarningMs, CertExpiryWarningDays = CertExpiryWarningDays,
-            EnableDemoData = EnableDemoData, ReportDirectory = ReportDirectory,
-            WeightLatency = current.WeightLatency, WeightPacketLoss = current.WeightPacketLoss,
-            WeightJitter = current.WeightJitter, WeightStability = current.WeightStability,
-            WeightDns = current.WeightDns, WeightConnectivity = current.WeightConnectivity,
-            MaxChartPoints = current.MaxChartPoints,
-            ShowTrayIcon = ShowTrayIcon, CloseToTray = CloseToTray, BackgroundMonitoring = BackgroundMonitoring,
-            NotifyOnQualityDrop = NotifyOnQualityDrop,
-            WebDashboardEnabled = WebDashboardEnabled, WebDashboardPort = WebDashboardPort,
-            UpdateRepository = UpdateRepository.Trim(), DnsCacheEnabled = DnsCacheEnabled,
-            ParallelDiagnostics = ParallelDiagnostics
-        };
-    }
+        Theme = SelectedTheme, PingCount = PingCount, PingTimeoutMs = PingTimeoutMs, PingIntervalMs = PingIntervalMs,
+        TraceMaxHops = TraceMaxHops, DnsTimeoutMs = DnsTimeoutMs, HttpTimeoutMs = HttpTimeoutMs,
+        MonitorIntervalSeconds = MonitorIntervalSeconds, BandwidthMb = BandwidthMb,
+        DnsResolvers = [.. DnsResolversText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
+        LatencyWarningMs = LatencyWarningMs, LossWarningPercent = LossWarningPercent,
+        JitterWarningMs = JitterWarningMs, CertExpiryWarningDays = CertExpiryWarningDays,
+        EnableDemoData = EnableDemoData, ReportDirectory = ReportDirectory,
+        CloseToTray = CloseToTray, DashboardEnabled = DashboardEnabled,
+        DashboardPort = DashboardPort, CheckUpdatesOnStart = CheckUpdatesOnStart
+    };
 
     [RelayCommand]
     private void Save()
@@ -105,7 +84,10 @@ public partial class SettingsViewModel : ObservableObject
         var result = _settings.Save(BuildSettings());
         if (!result.Valid) { _dialogs.Warning(result.Error, "Invalid settings"); return; }
         _theme.ApplyFromSettings();
-        SettingsApplied?.Invoke(this, _settings.Current);
+        var dashboard = App.GetService<WebDashboardService>();
+        _ = dashboard.StopAsync();
+        if (DashboardEnabled) _ = dashboard.StartAsync();
+        RefreshDashboardStatus();
         _notifier.ShowToast("Settings saved.", "Good");
         _notifier.SetStatus("Settings saved.");
     }
@@ -152,6 +134,38 @@ public partial class SettingsViewModel : ObservableObject
         if (folder is not null) ReportDirectory = folder;
     }
 
-    /// <summary>Applied after save: tray visibility and dashboard start/stop are runtime services.</summary>
-    public event EventHandler<AppSettings>? SettingsApplied;
+    private void RefreshDashboardStatus()
+    {
+        var dashboard = App.GetService<WebDashboardService>();
+        DashboardStatus = dashboard.IsRunning ? $"Running at {dashboard.Url}" : "Stopped.";
+    }
+
+    [RelayCommand]
+    private async Task ToggleDashboardAsync()
+    {
+        var dashboard = App.GetService<WebDashboardService>();
+        if (dashboard.IsRunning) await dashboard.StopAsync();
+        else await dashboard.StartAsync();
+        RefreshDashboardStatus();
+    }
+
+    [RelayCommand]
+    private void OpenDashboard()
+    {
+        var dashboard = App.GetService<WebDashboardService>();
+        if (!dashboard.IsRunning) _ = dashboard.StartAsync();
+        WebDashboardService.OpenInBrowser(dashboard.Url);
+    }
+
+    [RelayCommand]
+    private void OpenExportsFolder()
+    {
+        var root = OutputPaths.ExportsRoot(ReportDirectory);
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(root) { UseShellExecute = true });
+        }
+        catch (Exception ex) { _dialogs.Warning("Could not open the folder: " + ex.Message); }
+    }
 }

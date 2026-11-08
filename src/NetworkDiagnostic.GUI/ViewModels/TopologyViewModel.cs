@@ -1,4 +1,7 @@
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Text.Json;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Analytics;
@@ -14,28 +17,31 @@ public partial class TopologyViewModel : ObservableObject
     private readonly ILanDiscoveryService _lan;
     private readonly ITopologyService _topology;
     private readonly IPingService _ping;
+    private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
+    private readonly DispatcherTimer _liveTimer;
     private TopologyGraph? _graph;
-    private CancellationTokenSource? _livePingCts;
+    private bool _probing;
 
     public TopologyViewModel(INetworkInventoryService inventory, ILanDiscoveryService lan,
-        ITopologyService topology, IPingService ping, IUiNotifier notifier)
+        ITopologyService topology, IPingService ping, ISettingsService settings, IUiNotifier notifier)
     {
-        _inventory = inventory; _lan = lan; _topology = topology; _ping = ping; _notifier = notifier;
+        _inventory = inventory; _lan = lan; _topology = topology; _ping = ping; _settings = settings; _notifier = notifier;
+        _liveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _liveTimer.Tick += async (_, _) => await ProbeNodesAsync();
     }
 
     [ObservableProperty] private bool _isBusy;
+    [ObservableProperty] private bool _isLive;
     [ObservableProperty] private string _statusText = "Click Refresh to discover local devices (maximum 254 IPv4 candidates).";
     [ObservableProperty] private string _selectedNodeDetails = "";
-    [ObservableProperty] private bool _livePingEnabled;
 
     public ObservableCollection<string> NodeSummaries { get; } = [];
 
-    partial void OnLivePingEnabledChanged(bool value)
-    {
-        if (value) StartLivePing();
-        else StopLivePing();
-    }
+    /// <summary>The most recently built graph (read by the web dashboard).</summary>
+    public TopologyGraph? Graph => _graph;
+
+    public event EventHandler<TopologyGraph>? GraphReady;
 
     [RelayCommand]
     private async Task RefreshAsync(CancellationToken ct)
@@ -47,14 +53,14 @@ public partial class TopologyViewModel : ObservableObject
             StatusText = "Collecting inventory and scanning the local subnet…";
             var inventory = await _inventory.CollectAsync(includeWifi: true, resolvePublicIp: false, ct);
             var hosts = await _lan.DiscoverAsync(600, 32, ct);
-            var graph = await _topology.BuildAsync(inventory, hosts, ct);
-            _graph = graph;
+            _graph = await _topology.BuildAsync(inventory, hosts, ct);
             NodeSummaries.Clear();
-            foreach (var node in graph.Nodes)
-                NodeSummaries.Add($"{node.Kind,-10} {node.IpAddress,-16} {(node.Reachable ? "reachable" : "unknown")} {node.Label}");
-            GraphReady?.Invoke(this, graph);
-            StatusText = $"Topology built: {graph.Nodes.Count} node(s), {graph.Edges.Count} link(s). Solid links are measured; dashed links are inferred."
-                + (LivePingEnabled ? " Live ping is running." : " Enable 'Live ping devices' for continuous latency updates.");
+            foreach (var node in _graph.Nodes)
+                NodeSummaries.Add($"{node.Kind,-10} {node.IpAddress,-16} {(node.Reachable ? "online" : "offline")} {node.Label}");
+            GraphReady?.Invoke(this, _graph);
+            StatusText = $"Topology built: {_graph.Nodes.Count} node(s), {_graph.Edges.Count} link(s). " +
+                         "Drag nodes, zoom with the wheel; green = online, gray = offline.";
+            if (IsLive) _liveTimer.Start(); // restart the cycle after a manual rebuild
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -65,90 +71,120 @@ public partial class TopologyViewModel : ObservableObject
         finally { IsBusy = false; }
     }
 
+    [RelayCommand]
+    private void ToggleLive()
+    {
+        if (IsLive)
+        {
+            _liveTimer.Stop();
+            IsLive = false;
+            StatusText = "Live node status stopped.";
+        }
+        else
+        {
+            if (_graph is null)
+            {
+                _notifier.ShowToast("Run a discovery first, then enable live status.", "Warning");
+                return;
+            }
+            IsLive = true;
+            _liveTimer.Start();
+            StatusText = "Live node status running — every node is pinged every 5 seconds.";
+            _ = ProbeNodesAsync();
+        }
+    }
+
+    private async Task ProbeNodesAsync()
+    {
+        if (_probing || _graph is null) return;
+        _probing = true;
+        try
+        {
+            var timeout = Math.Max(_settings.Current.PingTimeoutMs, 800);
+            foreach (var node in _graph.Nodes.Where(n => n.Kind != "Local"))
+            {
+                var ms = await PingLatencyAsync(node.IpAddress, timeout);
+                App.Current.Dispatcher.Invoke(() =>
+                {
+                    StatusText = $"Probing {node.IpAddress} — {(ms is null ? "no answer (offline)" : $"{ms:F0} ms")}";
+                    NodeLiveStatus?.Invoke(this, (node.Id, ms is not null, ms));
+                    var summaryIndex = NodeSummaries.Count;
+                    for (var i = 0; i < NodeSummaries.Count; i++)
+                        if (NodeSummaries[i].Contains(node.IpAddress, StringComparison.Ordinal))
+                            NodeSummaries[i] = $"{node.Kind,-10} {node.IpAddress,-16} {(ms is not null ? "online" : "offline")} {node.Label}";
+                    _ = summaryIndex;
+                });
+            }
+            App.Current.Dispatcher.Invoke(() =>
+                StatusText = $"Live status updated at {DateTime.Now:HH:mm:ss} — colors reflect the latest probe.");
+        }
+        catch (Exception)
+        {
+            // A failed background probe must never surface as an unhandled error.
+        }
+        finally { _probing = false; }
+    }
+
+    private async Task<double?> PingLatencyAsync(string address, int timeoutMs)
+    {
+        try
+        {
+            var result = await _ping.PingOnceAsync(address, timeoutMs);
+            return result.Statistics.Received > 0 ? result.Statistics.AverageMs : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    public event EventHandler<(string NodeId, bool Online, double? LatencyMs)>? NodeLiveStatus;
+
     public void SelectNode(TopologyNode node)
     {
-        SelectedNodeDetails = $"{node.Label}\nIP: {node.IpAddress}\nType: {node.Kind}\nStatus: {(node.Reachable ? "reachable" : "not verified")}"
+        SelectedNodeDetails = $"{node.Label}\nIP: {node.IpAddress}\nType: {node.Kind}\nStatus: {(node.Reachable ? "online (measured)" : "offline / not verified")}"
             + (node.MacAddress is null ? "" : $"\nMAC: {node.MacAddress}")
+            + (node.MacAddress is null ? "" : $"\nVendor: {Network.MacVendorService.Lookup(node.MacAddress).Vendor ?? "unknown"}")
             + (node.LatencyMs.HasValue ? $"\nLatency: {node.LatencyMs:F1} ms" : "");
     }
 
-    /// <summary>
-    /// Continuous round-robin pinging of every LAN device on the map. One cycle pings all
-    /// devices with bounded concurrency (8 at a time, 700 ms timeout), then waits 4 s and
-    /// repeats while the toggle is on. Latency updates re-render the graph.
-    /// </summary>
-    private void StartLivePing()
+    /// <summary>Saves the topology (JSON) and map (PNG, when available) into Exports/Test_…/Topology/.</summary>
+    [RelayCommand]
+    private async Task ExportAsync()
     {
-        StopLivePing();
         if (_graph is null)
         {
-            StatusText = "Run 'Refresh discovery' first — there is nothing to ping yet.";
-            LivePingEnabled = false;
+            _notifier.ShowToast("Discover the network first, then export.", "Warning");
             return;
         }
-        _livePingCts = new CancellationTokenSource();
-        var ct = _livePingCts.Token;
-        _ = Task.Run(async () =>
+        try
         {
-            while (!ct.IsCancellationRequested)
+            var run = OutputPaths.NewRunFolder();
+            var section = OutputPaths.EnsureSection(run, ExportSection.Topology);
+            var file = Path.Combine(section, $"topology_{DateTime.Now:yyyyMMdd_HHmmss}.json");
+            var payload = new
             {
-                try
+                generatedAt = DateTime.Now,
+                nodes = _graph.Nodes.Select(n => new
                 {
-                    var graph = _graph;
-                    if (graph is null) break;
-                    var targets = graph.Nodes
-                        .Where(n => n.Kind is "LanDevice" or "Gateway" && !string.IsNullOrEmpty(n.IpAddress))
-                        .ToList();
-                    if (targets.Count == 0) break;
-
-                    using var throttle = new SemaphoreSlim(8);
-                    var tasks = targets.Select(async node =>
-                    {
-                        try
-                        {
-                            await throttle.WaitAsync(ct);
-                            try
-                            {
-                                var result = await _ping.PingOnceAsync(node.IpAddress, 700, ct);
-                                var reachable = result.Statistics.Received > 0;
-                                var latency = reachable ? result.Statistics.AverageMs : null;
-                                UpdateNode(graph, node.Id, reachable, latency);
-                            }
-                            finally { throttle.Release(); }
-                        }
-                        catch (OperationCanceledException) { }
-                        catch (Exception) { /* a dead device must never break the loop */ }
-                    });
-                    await Task.WhenAll(tasks);
-
-                    App.Current.Dispatcher.Invoke(() =>
-                    {
-                        GraphReady?.Invoke(this, graph);
-                        StatusText = $"Live ping: {targets.Count} device(s) refreshed at {DateTime.Now:HH:mm:ss}.";
-                    });
-                    await Task.Delay(4000, ct);
-                }
-                catch (OperationCanceledException) { break; }
-                catch (Exception) { try { await Task.Delay(2000, ct); } catch (OperationCanceledException) { break; } }
-            }
-        }, CancellationToken.None);
+                    n.Id, n.Label, n.IpAddress, n.MacAddress, n.Kind,
+                    status = n.Reachable ? "online" : "offline",
+                    latencyMs = n.LatencyMs, x = Math.Round(n.X, 4), y = Math.Round(n.Y, 4),
+                    vendor = n.MacAddress is null ? null : Network.MacVendorService.Lookup(n.MacAddress).Vendor
+                }),
+                edges = _graph.Edges.Select(e => new { e.FromId, e.ToId, e.Relation, e.Verified })
+            };
+            await File.WriteAllTextAsync(file, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+            OutputPaths.WriteRunManifest(run, "Network topology (Topology section)", AppVersion.Value);
+            TopologyExportRequested?.Invoke(this, run);
+            _notifier.ShowToast($"Topology exported:\n{OutputPaths.RelativeToExportsRoot(run)}", "Good");
+        }
+        catch (Exception ex)
+        {
+            _notifier.ShowToast("Export failed: " + ex.Message, "Critical");
+        }
     }
 
-    private static void UpdateNode(TopologyGraph graph, string nodeId, bool reachable, double? latency)
-    {
-        // TopologyNode is a record: replace it in place inside the same list instance the view holds.
-        var nodes = (List<TopologyNode>)graph.Nodes;
-        var index = nodes.FindIndex(n => n.Id == nodeId);
-        if (index >= 0)
-            nodes[index] = nodes[index] with { Reachable = reachable, LatencyMs = latency };
-    }
-
-    private void StopLivePing()
-    {
-        try { _livePingCts?.Cancel(); } catch { }
-        _livePingCts?.Dispose();
-        _livePingCts = null;
-    }
-
-    public event EventHandler<TopologyGraph>? GraphReady;
+    /// <summary>Raised so the page can render the topology PNG into the export run folder.</summary>
+    public event EventHandler<string>? TopologyExportRequested;
 }

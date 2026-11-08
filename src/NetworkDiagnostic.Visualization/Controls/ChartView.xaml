@@ -8,11 +8,21 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,2,0,6">
-            <TextBlock x:Name="TitleText" FontWeight="SemiBold" FontSize="14" Margin="0,0,12,0"/>
-            <Button Content="Export PNG" Click="ExportPng_Click" Height="24" Padding="8,2" Margin="2,0"/>
-            <Button Content="Export SVG" Click="ExportSvg_Click" Height="24" Padding="8,2" Margin="2,0"/>
-            <Button Content="Reset zoom" Click="ResetZoom_Click" Height="24" Padding="8,2" Margin="2,0"/>
-            <TextBlock x:Name="CursorText" VerticalAlignment="Center" Opacity="0.75" Margin="12,0,0,0"/>
+            <TextBlock x:Name="TitleText" FontWeight="SemiBold" FontSize="14" Margin="0,0,12,0" VerticalAlignment="Center"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <TextBlock Text="Type:" VerticalAlignment="Center" Opacity="0.7" Margin="0,0,4,0"/>
+                <ComboBox x:Name="KindCombo" Height="24" Width="74" FontSize="11.5" Margin="0,0,6,0"
+                          SelectionChanged="KindCombo_SelectionChanged" ToolTip="Chart type">
+                    <ComboBoxItem Content="Line" Tag="Line"/>
+                    <ComboBoxItem Content="Area" Tag="Area"/>
+                    <ComboBoxItem Content="Bar" Tag="Bar"/>
+                </ComboBox>
+                <Button Content="Reset zoom" Click="ResetZoom_Click" Height="24" Padding="8,2" Margin="2,0"/>
+                <Button Content="Export PNG" Click="ExportPng_Click" Height="24" Padding="8,2" Margin="2,0"/>
+                <Button Content="Export SVG" Click="ExportSvg_Click" Height="24" Padding="8,2" Margin="2,0"/>
+            </StackPanel>
+            <TextBlock x:Name="CursorText" VerticalAlignment="Center" Opacity="0.85" Margin="12,0,0,0"
+                       FontWeight="SemiBold" Foreground="#5B9BD5"/>
         </DockPanel>
         <scott:WpfPlot x:Name="PlotControl" Grid.Row="1" MinHeight="220"/>
     </Grid>

@@ -8,9 +8,6 @@ public enum MonitoringState { Stopped, Running, Paused }
 /// <summary>Pure threshold evaluation. Returns the alerts a sample should raise.</summary>
 public static class AlertRules
 {
-    /// <summary>Score below which a single sample counts as a bad sample.</summary>
-    private const double QualityDropPoints = 20;
-
     public static IReadOnlyList<NetworkEvent> Evaluate(
         MonitorSampleModel sample, double latencyWarningMs, double lossWarningPercent, double jitterWarningMs,
         bool previousInternetUp, bool previousGatewayUp, double? previousLossPercent,
@@ -42,55 +39,6 @@ public static class AlertRules
 
     private static NetworkEvent New(DateTimeOffset ts, EventCategory cat, EventSeverity sev, string target, string message) =>
         new(ts, cat, sev, target, message, message);
-
-    /// <summary>
-    /// Rolling per-sample quality used for degradation detection: converts one monitor
-    /// sample into a 0-100 score the same way the report scorer weights latency, loss and jitter.
-    /// </summary>
-    public static int SampleQuality(MonitorSampleModel sample, double latencyWarningMs, double lossWarningPercent, double jitterWarningMs)
-    {
-        double score = 100;
-        if (!sample.InternetUp) return 0;
-        if (sample.InternetMs is { } latency)
-        {
-            if (latency > latencyWarningMs)
-                score -= Math.Min(45, (latency - latencyWarningMs) / Math.Max(1, latencyWarningMs) * 30);
-        }
-        if (sample.LossPercent is { } loss)
-            score -= Math.Min(35, loss / Math.Max(0.5, lossWarningPercent) * 8);
-        if (sample.JitterMs is { } jitter && jitter > jitterWarningMs)
-            score -= Math.Min(15, (jitter - jitterWarningMs) / Math.Max(1, jitterWarningMs) * 8);
-        if (!sample.DnsOk) score -= 6;
-        if (!sample.HttpOk) score -= 4;
-        return (int)Math.Clamp(Math.Round(score), 0, 100);
-    }
-
-    /// <summary>
-    /// Stateful quality-drop detector. Returns an alert when the rolling average falls at least
-    /// <see cref="QualityDropPoints"/> points under the established baseline; the alert fires once
-    /// per degradation (it re-arms only after recovery to baseline-5).
-    /// </summary>
-    public static NetworkEvent? EvaluateQualityDrop(
-        int sampleQuality, double latencyWarningMs, double lossWarningPercent, double jitterWarningMs,
-        ref double baseline, ref double rolling, ref bool degraded, int warmupSamples, ref int seen)
-    {
-        seen++;
-        rolling = rolling <= 0 ? sampleQuality : rolling * 0.8 + sampleQuality * 0.2;
-        if (seen <= warmupSamples)
-        {
-            baseline = rolling; // establish the baseline from the first window
-            return null;
-        }
-        if (!degraded && rolling <= baseline - QualityDropPoints)
-        {
-            degraded = true;
-            return New(DateTimeOffset.Now, EventCategory.Monitoring, EventSeverity.Warning, "quality",
-                $"Network quality degraded: rolling score {rolling:F0}/100 is {baseline - rolling:F0} points below the recent baseline {baseline:F0}/100.");
-        }
-        if (degraded && rolling >= baseline - 5)
-            degraded = false; // recovered — re-arm
-        return null;
-    }
 }
 
 /// <summary>
@@ -199,9 +147,6 @@ public sealed class MonitoringEngine
         var previousGatewayUp = true;
         double? previousLoss = null;
         double? previousLatency = null;
-        double qualityBaseline = 0, qualityRolling = 0;
-        var qualityDegraded = false;
-        var qualitySamplesSeen = 0;
         while (!ct.IsCancellationRequested)
         {
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
@@ -229,17 +174,10 @@ public sealed class MonitoringEngine
                 dnsResult?.Success == true, httpResult?.Success == true);
 
             var alerts = AlertRules.Evaluate(sample, latencyWarningMs, lossWarningPercent, jitterWarningMs,
-                previousInternetUp, previousGatewayUp, previousLoss, latency, jitter).ToList();
+                previousInternetUp, previousGatewayUp, previousLoss, latency, jitter);
             previousInternetUp = sample.InternetUp;
             previousGatewayUp = sample.GatewayUp;
             previousLoss = loss;
-
-            // Rolling quality-drop detection (fires once per degradation, re-arms on recovery).
-            var dropAlert = AlertRules.EvaluateQualityDrop(
-                AlertRules.SampleQuality(sample, latencyWarningMs, lossWarningPercent, jitterWarningMs),
-                latencyWarningMs, lossWarningPercent, jitterWarningMs,
-                ref qualityBaseline, ref qualityRolling, ref qualityDegraded, 5, ref qualitySamplesSeen);
-            if (dropAlert is not null) alerts.Add(dropAlert);
 
             SampleCollected?.Invoke(this, sample);
             await _persister.SaveMonitorSampleAsync(sessionId, sample);

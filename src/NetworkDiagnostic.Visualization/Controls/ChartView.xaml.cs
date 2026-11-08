@@ -7,80 +7,166 @@ using ScottPlot;
 
 namespace NetworkDiagnostic.Visualization.Controls;
 
+public enum ChartKind { Line, Area, Bar }
+
+/// <summary>A single timestamped measurement.</summary>
+public sealed record TimePoint(DateTimeOffset Time, double Value);
+
+/// <summary>A named series of timestamped measurements.</summary>
+public sealed record TimeSeries(string Label, IReadOnlyList<TimePoint> Points);
+
 /// <summary>
-/// Interactive chart host: built-in zoom/pan, live cursor readout, PNG/SVG export.
-/// Call SetTimeSeries/SetBars again when data changes (auto-refresh is controlled by the caller).
+/// Unified interactive chart host used by every page: Line / Area / Bar chart kinds
+/// (user-selectable per chart), a real time axis for timestamped data, crosshair tooltip
+/// with nearest-point readout, built-in zoom/pan, reset and PNG/SVG export.
 /// </summary>
 public partial class ChartView : UserControl
 {
+    private static readonly ScottPlot.Color[] Palette =
+    [
+        ScottPlot.Color.FromHex("#5B9BD5"), ScottPlot.Color.FromHex("#D95757"),
+        ScottPlot.Color.FromHex("#37B26C"), ScottPlot.Color.FromHex("#D9A13B"),
+        ScottPlot.Color.FromHex("#9B6FD0"), ScottPlot.Color.FromHex("#4EC9D4")
+    ];
+
+    private List<TimeSeries> _series = [];
+    private List<(string Label, double Value)> _bars = [];
+    private ChartKind _kind = ChartKind.Line;
+    private string _yLabel = "";
+
     public ChartView()
     {
         InitializeComponent();
+        KindCombo.SelectedIndex = 0;
         PlotControl.MouseMove += OnMouseMove;
         PlotControl.MouseLeave += (_, _) => CursorText.Text = string.Empty;
+    }
+
+    /// <summary>Renders timestamped series on a real time axis with the selected chart kind.</summary>
+    public void SetTimeSeries(string title, string yLabel, IReadOnlyList<TimeSeries> series,
+        double? yMin = null, double? yMax = null)
+    {
+        TitleText.Text = title;
+        _yLabel = yLabel;
+        _series = [.. series];
+        _bars = [];
+        Render(yMin, yMax);
+    }
+
+    /// <summary>Renders categorical bars (label → value).</summary>
+    public void SetBars(string title, string yLabel, IReadOnlyList<(string Label, double Value)> bars,
+        double? yMin = null, double? yMax = null)
+    {
+        TitleText.Text = title;
+        _yLabel = yLabel;
+        _bars = [.. bars];
+        _series = [];
+        KindCombo.IsEnabled = false; // categorical bars have a single representation
+        Render(yMin, yMax);
     }
 
     public void Clear(string? title = null)
     {
         TitleText.Text = title ?? string.Empty;
+        _series = [];
+        _bars = [];
         PlotControl.Plot.Clear();
         PlotControl.Refresh();
     }
 
-    public void SetTimeSeries(string title, string yLabel, IReadOnlyList<(string Label, IReadOnlyList<double> Values)> series, double? yMin = null, double? yMax = null)
+    private void Render(double? yMin, double? yMax)
     {
-        TitleText.Text = title;
+        KindCombo.IsEnabled = _series.Count > 0;
         var plot = PlotControl.Plot;
         plot.Clear();
-        var palette = new[] { Colors.SteelBlue, Colors.OrangeRed, Colors.SeaGreen, Colors.Purple };
-        var max = 0;
-        for (var s = 0; s < series.Count; s++)
-        {
-            var values = series[s].Values;
-            if (values.Count == 0) continue;
-            max = Math.Max(max, values.Count);
-            // Decimate very large datasets to keep rendering fast; min/max per bucket preserves peaks.
-            var step = Math.Max(1, values.Count / 4000);
-            var coordinates = new List<Coordinates>(values.Count / step + 2);
-            for (var i = 0; i < values.Count; i += step)
-                coordinates.Add(new Coordinates(i, values[i]));
-            if ((values.Count - 1) % step != 0)
-                coordinates.Add(new Coordinates(values.Count - 1, values[^1]));
-            var scatter = plot.Add.Scatter(coordinates.ToArray());
-            scatter.LegendText = series[s].Label;
-            scatter.Color = palette[s % palette.Length];
-            scatter.LineWidth = 2;
-        }
-        if (max > 0)
-        {
-            plot.Axes.Left.Label.Text = yLabel;
-            plot.Axes.Bottom.Label.Text = "Sample index";
-            if (yMin.HasValue || yMax.HasValue)
-                plot.Axes.SetLimitsY(yMin ?? double.NaN, yMax ?? double.NaN);
-            plot.ShowLegend();
-        }
+        if (_series.Count > 0) RenderTimeSeries(plot, yMin, yMax);
+        else if (_bars.Count > 0) RenderBars(plot, yMin, yMax);
         plot.Axes.AutoScale();
         PlotControl.Refresh();
     }
 
-    public void SetBars(string title, string yLabel, IReadOnlyList<(string Label, double Value)> bars, double? yMin = null, double? yMax = null)
+    private void RenderTimeSeries(Plot plot, double? yMin, double? yMax)
     {
-        TitleText.Text = title;
-        var plot = PlotControl.Plot;
-        plot.Clear();
-        if (bars.Count > 0)
+        var hasAny = _series.Any(s => s.Points.Count > 0);
+        if (!hasAny) return;
+
+        var kind = _kind;
+        for (var s = 0; s < _series.Count; s++)
         {
-            var positions = Enumerable.Range(0, bars.Count).Select(i => (double)i).ToArray();
-            var barPlot = plot.Add.Bars(positions, bars.Select(b => b.Value).ToArray());
-            for (var i = 0; i < barPlot.Bars.Count; i++)
-                barPlot.Bars[i].Size = 0.6;
-            plot.Axes.Bottom.SetTicks(positions, bars.Select(b => b.Label).ToArray());
-            plot.Axes.Left.Label.Text = yLabel;
-            if (yMin.HasValue || yMax.HasValue)
-                plot.Axes.SetLimitsY(yMin ?? double.NaN, yMax ?? double.NaN);
+            var series = _series[s];
+            if (series.Points.Count == 0) continue;
+            var color = Palette[s % Palette.Length];
+
+            // Decimate very large datasets; keep min/max per bucket so spikes stay visible.
+            var step = Math.Max(1, series.Points.Count / 4000);
+            var coordinates = new List<Coordinates>(series.Points.Count / step + 2);
+            for (var i = 0; i < series.Points.Count; i += step)
+            {
+                var j = Math.Min(i + step - 1, series.Points.Count - 1);
+                var peak = series.Points.Skip(i).Take(j - i + 1).ToList();
+                var representative = kind == ChartKind.Bar
+                    ? peak[0]
+                    : peak.OrderBy(p => Math.Abs(p.Value - series.Points[i].Value)).First();
+                coordinates.Add(new Coordinates(ToAxis(representative.Time), representative.Value));
+            }
+            if ((series.Points.Count - 1) % step != 0)
+                coordinates.Add(new Coordinates(ToAxis(series.Points[^1].Time), series.Points[^1].Value));
+
+            if (kind == ChartKind.Bar)
+            {
+                var xs = coordinates.Select(c => c.X).ToArray();
+                var ys = coordinates.Select(c => c.Y).ToArray();
+                var barPlot = plot.Add.Bars(xs, ys);
+                var minGap = xs.Length > 1
+                    ? Enumerable.Range(1, xs.Length - 1).Min(i => xs[i] - xs[i - 1])
+                    : 1.0 / 24;
+                var size = Math.Max(minGap * 0.7, 1e-4);
+                for (var b = 0; b < barPlot.Bars.Count; b++)
+                {
+                    barPlot.Bars[b].Size = size;
+                    barPlot.Bars[b].FillColor = color.WithOpacity(0.85);
+                }
+            }
+            else
+            {
+                var scatter = plot.Add.Scatter(coordinates.ToArray());
+                scatter.LegendText = series.Label;
+                scatter.Color = color;
+                scatter.LineWidth = 2;
+                scatter.MarkerSize = coordinates.Count > 200 ? 0 : 4;
+
+                if (kind == ChartKind.Area && coordinates.Count > 1)
+                {
+                    var baseline = Math.Min(0, coordinates.Min(c => c.Y));
+                    var polygon = coordinates.ToList();
+                    polygon.Add(new Coordinates(coordinates[^1].X, baseline));
+                    polygon.Add(new Coordinates(coordinates[0].X, baseline));
+                    var fill = plot.Add.Polygon([.. polygon]);
+                    fill.FillStyle.Color = color.WithOpacity(0.22);
+                    fill.LineWidth = 0;
+                }
+            }
         }
-        plot.Axes.AutoScale();
-        PlotControl.Refresh();
+
+        plot.Axes.Left.Label.Text = _yLabel;
+        plot.Axes.DateTimeTicksBottom();
+        plot.ShowLegend(Alignment.UpperLeft);
+        if (yMin.HasValue || yMax.HasValue)
+            plot.Axes.SetLimitsY(yMin ?? double.NaN, yMax ?? double.NaN);
+    }
+
+    private void RenderBars(Plot plot, double? yMin, double? yMax)
+    {
+        if (_bars.Count == 0) return;
+        var positions = Enumerable.Range(0, _bars.Count).Select(i => (double)i).ToArray();
+        var barPlot = plot.Add.Bars(positions, _bars.Select(b => b.Value).ToArray());
+        for (var i = 0; i < barPlot.Bars.Count; i++)
+            barPlot.Bars[i].Size = 0.6;
+        barPlot.Color = Palette[0].WithOpacity(0.85);
+        plot.Axes.Bottom.SetTicks(positions, _bars.Select(b => b.Label).ToArray());
+        plot.Axes.Left.Label.Text = _yLabel;
+        if (yMin.HasValue || yMax.HasValue)
+            plot.Axes.SetLimitsY(yMin ?? double.NaN, yMax ?? double.NaN);
     }
 
     private void OnMouseMove(object sender, MouseEventArgs e)
@@ -88,13 +174,67 @@ public partial class ChartView : UserControl
         try
         {
             var position = e.GetPosition(PlotControl);
-            var coordinates = PlotControl.Plot.GetCoordinates(new Pixel((float)position.X, (float)position.Y));
-            CursorText.Text = $"x: {coordinates.X:F0}   y: {coordinates.Y:F2}";
+            var pixel = new Pixel((float)position.X, (float)position.Y);
+            var coordinates = PlotControl.Plot.GetCoordinates(pixel);
+
+            if (_bars.Count > 0)
+            {
+                var index = (int)Math.Round(coordinates.X);
+                if (index >= 0 && index < _bars.Count)
+                    CursorText.Text = $"{_bars[index].Label}: {_bars[index].Value:F2}";
+                else CursorText.Text = string.Empty;
+                return;
+            }
+
+            // Nearest-point lookup across all series, in pixel space.
+            TimePoint? best = null;
+            string? bestLabel = null;
+            double bestDistance = 24 * 24; // 24 px snap radius
+            foreach (var series in _series)
+            {
+                foreach (var point in series.Points)
+                {
+                    var pointPixel = PlotControl.Plot.GetPixel(new Coordinates(ToAxis(point.Time), point.Value));
+                    var dx = pointPixel.X - pixel.X;
+                    var dy = pointPixel.Y - pixel.Y;
+                    var distance = dx * dx + dy * dy;
+                    if (distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        best = point;
+                        bestLabel = series.Label;
+                    }
+                }
+            }
+            CursorText.Text = best is null
+                ? string.Empty
+                : $"{best.Time.ToLocalTime():HH:mm:ss} · {bestLabel}: {best.Value:F2}";
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             CursorText.Text = string.Empty;
         }
+    }
+
+    private void KindCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (KindCombo.SelectedItem is ComboBoxItem item && Enum.TryParse<ChartKind>(item.Tag?.ToString(), out var kind))
+        {
+            _kind = kind;
+            if (_series.Count > 0) Render(null, null);
+        }
+    }
+
+    public void SetKind(ChartKind kind)
+    {
+        _kind = kind;
+        KindCombo.SelectedItem = kind switch
+        {
+            ChartKind.Area => KindCombo.Items[1],
+            ChartKind.Bar => KindCombo.Items[2],
+            _ => KindCombo.Items[0]
+        };
+        if (_series.Count > 0) Render(null, null);
     }
 
     private void ResetZoom_Click(object sender, RoutedEventArgs e)
@@ -136,4 +276,7 @@ public partial class ChartView : UserControl
         (string.IsNullOrWhiteSpace(TitleText.Text) ? "chart" : TitleText.Text.Replace(' ', '_')) + "." + extension;
 
     public event EventHandler<string>? Exported;
+
+    /// <summary>Converts a timestamp to the ScottPlot datetime axis value (OADate of the UTC instant).</summary>
+    private static double ToAxis(DateTimeOffset time) => time.UtcDateTime.ToOADate();
 }

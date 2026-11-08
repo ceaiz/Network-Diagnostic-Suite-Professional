@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Domain.Models;
@@ -51,17 +52,32 @@ public partial class TimelineViewModel : ObservableObject
         finally { IsBusy = false; }
     }
 
+    /// <summary>Exports the filtered event log as JSON into a new run's Logs section.</summary>
     [RelayCommand]
-    private void ExportCsv()
+    private async Task ExportAsync()
     {
         if (Events.Count == 0) { _notifier.ShowToast("No events to export.", "Warning"); return; }
-        var path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            $"events_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
-        var lines = new List<string> { "Timestamp,Category,Severity,Target,Message,Evidence" };
-        foreach (var e in Events)
-            lines.Add($"\"{e.Timestamp:O}\",\"{e.Category}\",\"{e.Severity}\",\"{e.Target}\",\"{e.Message.Replace("\"", "\"\"")}\",\"{e.Evidence.Replace("\"", "\"\"")}\"");
-        System.IO.File.WriteAllLines(path, lines);
-        _notifier.ShowToast($"Exported {Events.Count} events to {path}", "Good");
+        try
+        {
+            var run = OutputPaths.NewRunFolder();
+            var file = Path.Combine(OutputPaths.EnsureSection(run, ExportSection.Logs),
+                $"events_{DateTime.Now:yyyyMMdd_HHmmss}.json");
+            var payload = Events.Select(e => new
+            {
+                time = e.Timestamp.ToString("yyyy-MM-dd HH:mm:ss"),
+                e.Category, e.Severity, e.Target, e.Message, e.Evidence, e.SessionId
+            });
+            await System.IO.File.WriteAllTextAsync(file,
+                System.Text.Json.JsonSerializer.Serialize(payload,
+                    new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            OutputPaths.WriteRunManifest(run, $"Event log export ({Events.Count} events, Logs section)", AppVersion.Value);
+            _notifier.ShowToast($"Exported {Events.Count} events to Exports/{OutputPaths.RelativeToExportsRoot(run)}", "Good");
+            OutputPaths.Reveal(run);
+        }
+        catch (Exception ex)
+        {
+            _notifier.ShowToast("Export failed: " + ex.Message, "Critical");
+        }
     }
 }
 

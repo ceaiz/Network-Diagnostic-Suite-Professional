@@ -11,61 +11,18 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
     private readonly ISettingsService _settings;
-    private readonly TrayService _tray;
-    private bool _realCloseRequested;
+    private readonly IUiNotifier _notifier;
+    private bool _hideToTrayOnClose;
 
-    public MainWindow(MainViewModel viewModel, ISettingsService settings, TrayService tray)
+    public MainWindow(MainViewModel viewModel, ISettingsService settings, IUiNotifier notifier)
     {
         InitializeComponent();
         _viewModel = viewModel;
         _settings = settings;
-        _tray = tray;
+        _notifier = notifier;
         DataContext = viewModel;
         MaxHeight = SystemParameters.WorkArea.Height + 12;
-
-        // Tray integration: Open shows the window, Exit really closes the app.
-        _tray.OpenRequested += ShowFromTray;
-        _tray.ExitRequested += RequestRealClose;
-        if (_settings.Current.ShowTrayIcon && !_tray.IsCreated) _tray.Create();
-    }
-
-    private void ShowFromTray()
-    {
-        Show();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-        Activate();
-        Focus();
-    }
-
-    private void RequestRealClose()
-    {
-        _realCloseRequested = true;
-        Close();
-    }
-
-    protected override void OnClosing(CancelEventArgs e)
-    {
-        // Hide to tray instead of exiting: background monitoring and the web dashboard
-        // keep running; a real exit goes through the tray menu (or disabled setting).
-        if (!_realCloseRequested && _settings.Current.ShowTrayIcon && _settings.Current.CloseToTray)
-        {
-            e.Cancel = true;
-            Hide();
-            _tray.ShowBalloon("Still running",
-                "The app keeps monitoring in the background. Use the tray icon to reopen or exit.",
-                isError: false);
-            return;
-        }
-
-        _tray.OpenRequested -= ShowFromTray;
-        _tray.ExitRequested -= RequestRealClose;
-        base.OnClosing(e);
-    }
-
-    protected override void OnStateChanged(EventArgs e)
-    {
-        base.OnStateChanged(e);
-        // Minimize-to-tray is deliberately NOT automatic; only the close button hides the window.
+        StateChanged += (_, _) => { };
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -101,4 +58,24 @@ public partial class MainWindow : Window
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    /// <summary>
+    /// Close (X) hides to tray when enabled — monitoring and the dashboard keep running.
+    /// A real exit goes through App.RequestFullExit(), which closes the window with
+    /// _hideToTrayOnClose = false so the handle (and taskbar button) is destroyed.
+    /// </summary>
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_hideToTrayOnClose) return;
+        if (App.Current is App app && app.ExitStarted) return;
+        if (_settings.Current.CloseToTray)
+        {
+            e.Cancel = true;
+            Hide();
+            _notifier.SetStatus("Minimized to the tray — use the tray icon → Exit to leave the app.");
+        }
+    }
+
+    internal void PrepareRealExit() => _hideToTrayOnClose = true;
 }

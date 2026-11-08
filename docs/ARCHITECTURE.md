@@ -10,7 +10,7 @@
                 │               │             │
      ┌──────────▼───┐   ┌───────▼──────┐  ┌───▼────────────┐
      │ Diagnostics  │   │ Monitoring   │  │ Reporting      │
-     │ (orchestr.)  │   │ (loop+alerts)│  │ (6 formats)    │
+     │ (orchestr.)  │   │ (loop+alerts)│  │ (JSON/TXT/XLSX)│
      └──────┬───────┘   └───────┬──────┘  └───┬────────────┘
             │                   │             │
      ┌──────▼───────────────────▼─────────────▼─────┐
@@ -37,11 +37,16 @@
   pause/resume/stop and persists every sample. Alerts are pure functions (`AlertRules`).
 - **Infrastructure** owns SQLite (WAL, `PRAGMA user_version` migrations, foreign keys, transactions)
   plus JSON settings and the JSON-lines file logger.
-- **Reporting** renders one neutral `ReportDocument` through five writers (
-  XLSX via ClosedXML, CSV/JSON/TXT/HTML hand-written) with headless ScottPlot charts embedded.
+- **Reporting** renders one neutral `ReportDocument` through three writers (JSON and TXT
+  hand-written, XLSX via ClosedXML). CSV, HTML and PDF writers were removed in 1.4.0.
 - **GUI** composes everything through `Microsoft.Extensions.DependencyInjection`. ViewModels are
   CommunityToolkit.Mvvm (`ObservableObject`, `[ObservableProperty]`, `[RelayCommand]`). Navigation
-  maps view-model types to pages via `DataTemplate`s.
+  maps view-model types to pages via `DataTemplate`s. GUI-only services: **TrayService** (WinForms
+  NotifyIcon with a dispose-on-exit contract), **WebDashboardService** (HttpListener + SSE on
+  127.0.0.1), **UpdateService** (GitHub Releases check) and **OutputPaths** (structured export
+  runs). The orchestrator raises `StageProgress` events that drive the live per-test status UI.
+- **Visualization** hosts the unified chart control (Line/Area/Bar over a real time axis with
+  nearest-point tooltips) and the interactive topology canvas (drag, zoom, pan, live colors).
 
 ## Key flows
 
@@ -53,8 +58,11 @@
    previous sample; sample + alerts persisted; UI receives samples via events marshalled to the
    dispatcher.
 3. **Report generation** — `ReportService` loads a `SessionDetail` from SQLite, projects it into a
-   `ReportDocument` (sections gated by `ReportSection` flags), renders headless chart PNGs, then
-   writes all five formats.
+   `ReportDocument` (sections gated by `ReportSection` flags), then writes JSON, TXT and XLSX into
+   the run's `Reports` folder created by `OutputPaths`.
+4. **Web dashboard** — `WebDashboardService` serves the embedded SPA and pushes a JSON snapshot
+   (monitoring series, events, about) every 2 s over Server-Sent Events; the browser page never
+   reloads.
 
 ## Threading rules
 

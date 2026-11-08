@@ -27,6 +27,10 @@ public sealed class AppSettings
     public int CertExpiryWarningDays { get; set; } = 14;
     public bool EnableDemoData { get; set; } = false;
     public string ReportDirectory { get; set; } = "reports";
+    public bool CloseToTray { get; set; } = true;
+    public bool DashboardEnabled { get; set; } = true;
+    public int DashboardPort { get; set; } = 8787;
+    public bool CheckUpdatesOnStart { get; set; } = true;
     public double WeightLatency { get; set; } = 0.24;
     public double WeightPacketLoss { get; set; } = 0.24;
     public double WeightJitter { get; set; } = 0.14;
@@ -34,25 +38,6 @@ public sealed class AppSettings
     public double WeightDns { get; set; } = 0.12;
     public double WeightConnectivity { get; set; } = 0.14;
     public int MaxChartPoints { get; set; } = 5000;
-
-    // --- v1.3.0: tray, background monitoring, dashboard, updates, caching ---
-    /// <summary>Show the notification-area icon.</summary>
-    public bool ShowTrayIcon { get; set; } = true;
-    /// <summary>Closing the main window hides it to the tray instead of exiting.</summary>
-    public bool CloseToTray { get; set; } = true;
-    /// <summary>Keep monitoring (and alerts) running while the window is hidden.</summary>
-    public bool BackgroundMonitoring { get; set; } = true;
-    /// <summary>Notify (tray balloon) when the measured quality score drops sharply.</summary>
-    public bool NotifyOnQualityDrop { get; set; } = true;
-    /// <summary>Run the local web dashboard (http://localhost:port).</summary>
-    public bool WebDashboardEnabled { get; set; } = false;
-    public int WebDashboardPort { get; set; } = 5050;
-    /// <summary>Owner/name of the GitHub repository used for update checks; empty = built-in default.</summary>
-    public string UpdateRepository { get; set; } = "";
-    /// <summary>Cache successful DNS answers for a few minutes to speed up repeated lookups.</summary>
-    public bool DnsCacheEnabled { get; set; } = true;
-    /// <summary>Run independent diagnostic stages in parallel instead of sequentially.</summary>
-    public bool ParallelDiagnostics { get; set; } = true;
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {

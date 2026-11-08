@@ -6,8 +6,8 @@ Honest, verifiable limitations — the application never claims more than it mea
 
 - The GUI runs on **Windows 10/11 only** (WPF). Non-Windows machines can build and run the test
   suite, and all non-GUI projects (`net10.0`) are cross-platform.
-- Wi-Fi details come from `netsh wlan show interfaces`; localized Windows output or missing fields
-  are reported as "Not Available".
+- Wi-Fi details come from `netsh wlan show interfaces` / `netsh wlan show networks mode=bssid`;
+  localized Windows output or missing fields are reported as "Not Available".
 
 ## Diagnostics
 
@@ -19,15 +19,25 @@ Honest, verifiable limitations — the application never claims more than it mea
   substitute for packet capture or router PMTUD telemetry.
 - **IPv6 traceroute** works where the local stack and path support ICMPv6 TTL expiry; some IPv6
   paths return no expiry messages at all.
-- **DNS benchmark** compares the four resolvers configured in Settings (default: System,
-  Cloudflare, Google, Quad9). Cached results are not isolated (no per-query cache flush), so
-  "System" is often faster on repeat runs.
+- **DNS benchmark** compares the resolvers configured in Settings (default: System, Cloudflare,
+  Google, Quad9). Cached results are not isolated (no per-query cache flush), so "System" is
+  often faster on repeat runs.
 - **Bandwidth test** uses `speed.cloudflare.com`; enterprise networks may block it. Transfer size
   is capped (1-100 MB per direction) and disclosed before running.
 - **Port scan** is TCP-connect based: firewalls that drop instead of reject produce `Timeout`
   rather than a definitive `Closed`.
-- **LAN discovery** shows vendor names as unavailable (no OUI database is bundled) and scans at
-  most the local /24 by design.
+- **LAN discovery** identifies device vendors from a compact **offline** OUI table (common
+  manufacturers only) and scans at most the local /24 by design.
+
+## Tools
+
+- **WHOIS** follows the IANA referral one level and parses the common field names; some TLD
+  registries use nonstandard responses, in which case the raw text is shown instead.
+- **GeoIP** uses the free ip-api.com endpoint (45 requests/minute, HTTP); it is unavailable
+  offline and is not a geolocation authority.
+- **MAC vendor lookup** is an offline table of common manufacturers — unknown OUIs are reported
+  as unknown, never guessed.
+- **Speed test** requires the Cloudflare endpoint to be reachable; some ISPs throttle it.
 
 ## Monitoring
 
@@ -37,14 +47,23 @@ Honest, verifiable limitations — the application never claims more than it mea
 
 ## Reports and charts
 
-- Chart PNGs embedded in HTML reports are rendered headlessly; interactive chart export (PNG/SVG) uses
-  ScottPlot's exporters. SVG export depends on the chart contents and may be unsupported for some
-  plots; the button surfaces the error instead of failing silently.
+- Report formats are **JSON, TXT and XLSX** (CSV, HTML and PDF were removed in 1.4.0 by design).
+- Interactive chart export (PNG/SVG) uses ScottPlot's exporters. SVG export depends on the chart
+  contents and may be unsupported for some plots; the button surfaces the error instead of failing
+  silently.
 - The Comparison report compares aggregate statistics of the two most recent sessions.
+
+## Web dashboard
+
+- Binds to `127.0.0.1` only and is read-only; it shows what the Windows app is doing and cannot
+  start probes from the browser.
+- On Windows, `HttpListener` binds to `localhost` without admin rights; if another process
+  occupies the configured port, the dashboard reports the failure instead of crashing.
 
 ## Verification boundary
 
 - This source tree was **compiled and unit/integration/performance-tested on Linux with the
-  .NET 10 SDK** (35/35 tests passing at packaging time). The WPF runtime behaviors — window
-  launch, theme switching, chart rendering on screen — require a Windows machine and were
-  verified only by compilation and code review. Run `scripts\Build-And-Run.bat` on Windows first.
+  .NET 10 SDK** (65 tests passing at packaging time). The WPF runtime behaviors — window launch,
+  theme switching, tray icon, chart rendering on screen — require a Windows machine and were
+  verified only by compilation and code review. Build and run on Windows first:
+  `dotnet run --project src\NetworkDiagnostic.GUI`.
