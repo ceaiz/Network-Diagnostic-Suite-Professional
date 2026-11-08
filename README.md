@@ -4,14 +4,28 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 1.4.0** · Developed by **Amir Reza Jafari** ·
+**Version 1.4.1** · Developed by **Amir Reza Jafari** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build` —
-> 0 errors) and passes the full test suite (`dotnet test` — 65 tests). The WPF GUI itself
+> 0 errors / 0 warnings) and passes the full test suite (`dotnet test` — 92 tests across unit,
+> integration and performance projects). The WPF GUI itself
 > can only *run* on Windows 10/11. See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 1.4.1
+
+- **Input fields fixed everywhere** — a layout bug in the shared TextBox template double-applied
+  the padding, so in fixed-height fields the typed text collapsed into a few invisible pixels
+  (Tools, Live Monitoring interval, everywhere). The template now matches the standard WPF
+  layout: every character you type is fully visible and vertically centered.
+- **Dark theme only** — the light theme and its toggle were removed by design. The app ships
+  one consistent dark theme; any `Theme` value left in old settings files is ignored.
+- **Cleaner source tree** — the leftover legacy `NetworkTools.cs` (with duplicated Wi-Fi/GeoIP/
+  subnet types that broke the build), the old PDF guide pipeline and unused `.bat` scripts were
+  removed; duplicate test classes were consolidated. Build is 0 errors / 0 warnings and the
+  full test suite (92 tests) passes.
 
 ## What's new in 1.4.0
 
@@ -88,8 +102,8 @@ dotnet publish src\NetworkDiagnostic.GUI\NetworkDiagnostic.GUI.csproj ^
 
 Produces `publish\NetworkDiagnosticSuiteProfessional.exe` (self-contained single file — no
 runtime installation needed on target machines). The same steps run automatically in
-**GitHub Actions** (`.github/workflows/installer.yml`): pushing a tag like `v1.4.0` builds the
-app, tests it, compiles the NSIS installer and attaches `NetworkDiagnosticSuite-Setup-1.4.0.exe`
+**GitHub Actions** (`.github/workflows/installer.yml`): pushing a tag like `v1.4.1` builds the
+app, tests it, compiles the NSIS installer and attaches `NetworkDiagnosticSuite-Setup-1.4.1.exe`
 to the GitHub Release.
 
 ## Web dashboard

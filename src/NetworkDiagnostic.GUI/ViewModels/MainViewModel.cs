@@ -10,15 +10,13 @@ public sealed record NavItem(string Title, string Glyph, int Index);
 /// <summary>Shell view model: sidebar navigation, status bar text, toast notifications.</summary>
 public partial class MainViewModel : ObservableObject
 {
-    private readonly ThemeService _theme;
     private readonly UiNotifier _notifier;
 
-    public MainViewModel(ThemeService theme, UiNotifier notifier, DashboardViewModel dashboard, DiagnosticsViewModel diagnostics,
+    public MainViewModel(UiNotifier notifier, DashboardViewModel dashboard, DiagnosticsViewModel diagnostics,
         MonitoringViewModel monitoring, TopologyViewModel topology, ToolsViewModel tools, AnalyticsViewModel analytics,
         TimelineViewModel timeline, HistoryViewModel history, ReportsViewModel reports,
         SettingsViewModel settings, AboutViewModel about)
     {
-        _theme = theme;
         _notifier = notifier;
         _notifier.StatusRequested += message => App.Current.Dispatcher.InvokeAsync(() => StatusText = message);
         _notifier.ToastRequested += (message, severity) => App.Current.Dispatcher.Invoke(() => ShowToastInternal(message, severity));
@@ -47,7 +45,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private ObservableObject _currentViewModel;
     [ObservableProperty] private int _selectedNavIndex;
     [ObservableProperty] private string _statusText = "Ready.";
-    [ObservableProperty] private string _currentThemeName = "Dark";
 
     private readonly DashboardViewModel _dashboard;
     private readonly DiagnosticsViewModel _diagnostics;
@@ -83,14 +80,6 @@ public partial class MainViewModel : ObservableObject
         if (CurrentViewModel is TimelineViewModel t) _ = t.RefreshAsync();
         if (CurrentViewModel is AnalyticsViewModel a) _ = a.RefreshAsync();
         if (CurrentViewModel is DashboardViewModel d) _ = d.RefreshAsync();
-    }
-
-    [RelayCommand]
-    private void ToggleTheme()
-    {
-        _theme.Toggle();
-        CurrentThemeName = _theme.CurrentTheme;
-        StatusText = $"Switched to {_theme.CurrentTheme} theme.";
     }
 
     public void SetStatus(string message) => _notifier.SetStatus(message);

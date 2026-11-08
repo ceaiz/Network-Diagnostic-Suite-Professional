@@ -53,11 +53,6 @@
                         <Button Style="{StaticResource TitleBarButton}" Content="&#xE922;" Click="Maximize_Click"/>
                         <Button Style="{StaticResource TitleBarButton}" Content="&#xE8BB;" Click="Close_Click"/>
                     </StackPanel>
-                    <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" Orientation="Horizontal"
-                                shell:WindowChrome.IsHitTestVisibleInChrome="True" Margin="0,0,10,0">
-                        <Button Style="{StaticResource GhostButton}" Content="Toggle theme" Padding="10,4"
-                                Command="{Binding ToggleThemeCommand}" FontSize="11" Height="26"/>
-                    </StackPanel>
                 </DockPanel>
             </Border>
 

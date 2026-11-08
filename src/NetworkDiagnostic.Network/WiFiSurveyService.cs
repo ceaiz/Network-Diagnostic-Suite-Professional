@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace NetworkDiagnostic.Network;
 
 /// <summary>A nearby Wi-Fi network observed during the survey.</summary>
-public sealed record WiFiNetworkInfo(
+public sealed record WiFiSurveyNetwork(
     string Ssid, string Bssid, int? Channel, string Band, int? SignalPercent, string Frequency, string? Authentication);
 
 /// <summary>
@@ -13,7 +13,7 @@ public sealed record WiFiNetworkInfo(
 /// </summary>
 public sealed class WiFiSurveyService
 {
-    public IReadOnlyList<WiFiNetworkInfo> Survey()
+    public IReadOnlyList<WiFiSurveyNetwork> Survey()
     {
         if (!OperatingSystem.IsWindows()) return [];
         var output = CommandLineRunner.Run("netsh.exe", "wlan show networks mode=bssid", 6000);
@@ -21,12 +21,12 @@ public sealed class WiFiSurveyService
         return Parse(output);
     }
 
-    public IReadOnlyList<WiFiNetworkInfo> Parse(string netshOutput)
+    public IReadOnlyList<WiFiSurveyNetwork> Parse(string netshOutput)
     {
         // netsh layout: "SSID n : value" then indented "Authentication", "BSSID k : mac",
         // then per-BSSID "Signal", "Channel", "Radio type". Walk sequentially and attach
         // signal/channel to the most recent BSSID.
-        var networks = new List<WiFiNetworkInfo>();
+        var networks = new List<WiFiSurveyNetwork>();
         string? ssid = null;
         string? auth = null;
         string? bssid = null;
@@ -36,7 +36,7 @@ public sealed class WiFiSurveyService
         void Flush()
         {
             if (ssid is null || bssid is null) return;
-            networks.Add(new WiFiNetworkInfo(ssid, bssid, channel, BandOf(channel, radio), signal,
+            networks.Add(new WiFiSurveyNetwork(ssid, bssid, channel, BandOf(channel, radio), signal,
                 channel is null ? "?" : NetworkInventoryService.ChannelToFrequency(channel.Value), auth));
         }
 

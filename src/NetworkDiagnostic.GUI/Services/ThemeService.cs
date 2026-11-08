@@ -2,40 +2,32 @@ using System.Windows;
 
 namespace NetworkDiagnostic.GUI.Services;
 
-/// <summary>Swaps the color dictionary at runtime and persists the choice through settings.</summary>
+/// <summary>The app ships with a single dark theme. This service only makes sure the dark color
+/// dictionary is active; any theme value left over in old settings files is ignored.</summary>
 public sealed class ThemeService(Core.Abstractions.ISettingsService settings)
 {
     private const string DarkSource = "Themes/Colors.Dark.xaml";
-    private const string LightSource = "Themes/Colors.Light.xaml";
 
-    public string CurrentTheme { get; private set; } = "Dark";
+    public string CurrentTheme { get; } = "Dark";
 
-    public void ApplyFromSettings()
+    public void ApplyFromSettings() => ApplyDarkTheme();
+
+    public void ApplyTheme(string themeName) => ApplyDarkTheme();
+
+    private void ApplyDarkTheme()
     {
-        var theme = settings.Current.Theme;
-        ApplyTheme(string.Equals(theme, "Light", StringComparison.OrdinalIgnoreCase) ? "Light" : "Dark");
-    }
-
-    public void ApplyTheme(string themeName)
-    {
-        var source = themeName == "Light" ? LightSource : DarkSource;
         var dictionaries = Application.Current.Resources.MergedDictionaries;
         var colors = dictionaries.FirstOrDefault(d => d.Source is not null &&
-            (d.Source.OriginalString.Contains("Colors.Dark") || d.Source.OriginalString.Contains("Colors.Light")));
-        if (colors is not null)
-            colors.Source = new Uri(source, UriKind.Relative);
-        else
-            dictionaries.Insert(0, new ResourceDictionary { Source = new Uri(source, UriKind.Relative) });
-        CurrentTheme = themeName;
+            d.Source.OriginalString.Contains("Colors.Dark"));
+        if (colors is null)
+            dictionaries.Insert(0, new ResourceDictionary { Source = new Uri(DarkSource, UriKind.Relative) });
         var current = settings.Current;
-        if (!string.Equals(current.Theme, themeName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(current.Theme, "Dark", StringComparison.OrdinalIgnoreCase))
         {
-            current.Theme = themeName;
+            current.Theme = "Dark";
             settings.Save(current);
         }
     }
-
-    public void Toggle() => ApplyTheme(CurrentTheme == "Dark" ? "Light" : "Dark");
 }
 
 /// <summary>MessageBox and file-dialog wrappers so view models never touch UI classes directly.</summary>

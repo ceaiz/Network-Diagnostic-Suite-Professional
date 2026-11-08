@@ -42,11 +42,11 @@
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <StackPanel Margin="0,0,14,0" Visibility="{Binding SelectedTool.NeedsTarget, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="{Binding SelectedTool.TargetLabel}" FontSize="11.5" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,4"/>
-                            <TextBox Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Width="240" Height="30" VerticalContentAlignment="Center"/>
+                            <TextBox Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Width="240" VerticalContentAlignment="Center"/>
                         </StackPanel>
                         <StackPanel Margin="0,0,14,0" Visibility="{Binding SelectedTool.NeedsDetail, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="{Binding SelectedTool.DetailLabel}" FontSize="11.5" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,4"/>
-                            <TextBox Text="{Binding DetailInput, UpdateSourceTrigger=PropertyChanged}" Width="220" Height="30" VerticalContentAlignment="Center"/>
+                            <TextBox Text="{Binding DetailInput, UpdateSourceTrigger=PropertyChanged}" Width="220" VerticalContentAlignment="Center"/>
                         </StackPanel>
                         <StackPanel VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0,0,0,1">
                             <Button Command="{Binding RunCommand}" Content="Run" Width="90" Height="30" Margin="0,0,8,0"

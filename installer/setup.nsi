@@ -1,7 +1,7 @@
 ﻿; ============================================================
 ;  Network Diagnostic Suite Professional  -  NSIS installer
 ;  Compiled by GitHub Actions:
-;      makensis -DAPPVERSION=1.0.0 installer\setup.nsi
+;      makensis -DAPPVERSION=1.4.1 installer\setup.nsi
 ;
 ;  IMPORTANT PATH CONTRACT (must match .github/workflows/installer.yml):
 ;    - The workflow publishes with:  --output publish   (repo root)
@@ -14,7 +14,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef APPVERSION
-  !define APPVERSION "1.4.0"
+  !define APPVERSION "1.4.1"
 !endif
 
 !define APPNAME       "Network Diagnostic Suite Professional"

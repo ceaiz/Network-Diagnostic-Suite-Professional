@@ -12,18 +12,16 @@ public partial class SettingsViewModel : ObservableObject
 {
     private readonly ISettingsService _settings;
     private readonly ISessionStore _sessions;
-    private readonly ThemeService _theme;
     private readonly DialogService _dialogs;
     private readonly IUiNotifier _notifier;
 
-    public SettingsViewModel(ISettingsService settings, ISessionStore sessions, ThemeService theme,
+    public SettingsViewModel(ISettingsService settings, ISessionStore sessions,
         DialogService dialogs, IUiNotifier notifier)
     {
-        _settings = settings; _sessions = sessions; _theme = theme; _dialogs = dialogs; _notifier = notifier;
+        _settings = settings; _sessions = sessions; _dialogs = dialogs; _notifier = notifier;
         LoadFromSettings();
     }
 
-    [ObservableProperty] private string _selectedTheme = "Dark";
     [ObservableProperty] private int _pingCount;
     [ObservableProperty] private int _pingTimeoutMs;
     [ObservableProperty] private int _pingIntervalMs;
@@ -47,12 +45,10 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _purgeDays = 30;
     [ObservableProperty] private string _settingsPath = "";
 
-    public ObservableCollection<string> ThemeOptions { get; } = ["Dark", "Light"];
-
     private void LoadFromSettings()
     {
         var s = _settings.Current;
-        SelectedTheme = s.Theme; PingCount = s.PingCount; PingTimeoutMs = s.PingTimeoutMs; PingIntervalMs = s.PingIntervalMs;
+        PingCount = s.PingCount; PingTimeoutMs = s.PingTimeoutMs; PingIntervalMs = s.PingIntervalMs;
         TraceMaxHops = s.TraceMaxHops; DnsTimeoutMs = s.DnsTimeoutMs; HttpTimeoutMs = s.HttpTimeoutMs;
         MonitorIntervalSeconds = s.MonitorIntervalSeconds; BandwidthMb = s.BandwidthMb;
         DnsResolversText = string.Join(", ", s.DnsResolvers);
@@ -67,7 +63,7 @@ public partial class SettingsViewModel : ObservableObject
 
     private AppSettings BuildSettings() => new()
     {
-        Theme = SelectedTheme, PingCount = PingCount, PingTimeoutMs = PingTimeoutMs, PingIntervalMs = PingIntervalMs,
+        Theme = "Dark", PingCount = PingCount, PingTimeoutMs = PingTimeoutMs, PingIntervalMs = PingIntervalMs,
         TraceMaxHops = TraceMaxHops, DnsTimeoutMs = DnsTimeoutMs, HttpTimeoutMs = HttpTimeoutMs,
         MonitorIntervalSeconds = MonitorIntervalSeconds, BandwidthMb = BandwidthMb,
         DnsResolvers = [.. DnsResolversText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
@@ -83,7 +79,6 @@ public partial class SettingsViewModel : ObservableObject
     {
         var result = _settings.Save(BuildSettings());
         if (!result.Valid) { _dialogs.Warning(result.Error, "Invalid settings"); return; }
-        _theme.ApplyFromSettings();
         var dashboard = App.GetService<WebDashboardService>();
         _ = dashboard.StopAsync();
         if (DashboardEnabled) _ = dashboard.StartAsync();
@@ -98,7 +93,6 @@ public partial class SettingsViewModel : ObservableObject
         if (!_dialogs.Confirm("Restore all settings to their defaults?", "Reset settings")) return;
         var defaults = _settings.Reset();
         LoadFromSettings();
-        _theme.ApplyFromSettings();
         _notifier.ShowToast("Settings restored to defaults.", "Informational");
     }
 

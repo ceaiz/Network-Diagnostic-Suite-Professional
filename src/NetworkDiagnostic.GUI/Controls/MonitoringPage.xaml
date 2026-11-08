@@ -12,7 +12,7 @@
             <TextBlock Text="Live Monitoring" Style="{StaticResource PageTitle}"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                 <TextBlock Text="Interval (s):" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox Text="{Binding IntervalText, UpdateSourceTrigger=PropertyChanged}" Width="56" Height="30"
+                <TextBox Text="{Binding IntervalText, UpdateSourceTrigger=PropertyChanged}" Width="56"
                          VerticalContentAlignment="Center" MaxLength="4"
                          ToolTip="Seconds between samples (1-3600). The value stays as you type; it is validated when you press Start."/>
                 <Button Command="{Binding StartCommand}" Content="Start" Margin="10,0,4,0"/>
