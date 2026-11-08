@@ -4,6 +4,5 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetworkDiagnostic.Core\NetworkDiagnostic.Core.csproj" />
-    <ProjectReference Include="..\NetworkDiagnostic.Network\NetworkDiagnostic.Network.csproj" />
   </ItemGroup>
 </Project>

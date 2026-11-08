@@ -13,22 +13,6 @@ namespace NetworkDiagnostic.Network;
 /// <summary>HTTP/HTTPS probe with separate DNS/TCP/TLS phase timings. Certificate validation is never bypassed.</summary>
 public sealed class HttpProbeService : IHttpProbeService
 {
-    // One shared handler/client for the whole process: connection pooling, DNS re-resolve
-    // every 5 minutes, no socket churn per probe. Per-call timeouts are enforced via CTS.
-    private static readonly SocketsHttpHandler SharedHandler = new()
-    {
-        AllowAutoRedirect = true,
-        AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate | System.Net.DecompressionMethods.Brotli,
-        ConnectTimeout = TimeSpan.FromSeconds(10),
-        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        SslOptions = new SslClientAuthenticationOptions { EnabledSslProtocols = SslProtocols.None }
-    };
-
-    private static readonly HttpClient SharedClient = new(SharedHandler, disposeHandler: false)
-    {
-        Timeout = Timeout.InfiniteTimeSpan
-    };
-
     public async Task<HttpProbeResultModel> ProbeAsync(string target, int timeoutMs, CancellationToken ct = default)
     {
         var url = NormalizeUrl(target);
@@ -78,12 +62,18 @@ public sealed class HttpProbeService : IHttpProbeService
                 }
             }
 
+            using var handler = new SocketsHttpHandler
+            {
+                AllowAutoRedirect = true,
+                AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate | System.Net.DecompressionMethods.Brotli,
+                ConnectTimeout = TimeSpan.FromMilliseconds(timeoutMs),
+                SslOptions = new SslClientAuthenticationOptions { EnabledSslProtocols = SslProtocols.None }
+            };
+            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(timeoutMs) };
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            request.Headers.UserAgent.ParseAdd($"NetworkDiagnosticSuiteProfessional/{typeof(HttpProbeService).Assembly.GetName().Version?.ToString(3) ?? "1.2"} (local diagnostic tool)");
+            request.Headers.UserAgent.ParseAdd("NetworkDiagnosticSuiteProfessional/1.0 (local diagnostic tool)");
             watch.Restart();
-            using var requestCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct);
-            requestCts.CancelAfter(Math.Max(timeoutMs, 1000));
-            using var response = await SharedClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, requestCts.Token);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             ttfbMs = watch.Elapsed.TotalMilliseconds;
             status = (int)response.StatusCode;
             reason = response.ReasonPhrase;
@@ -161,17 +151,6 @@ public sealed class BandwidthTestService : IBandwidthTestService
 {
     private const string Endpoint = "https://speed.cloudflare.com";
 
-    // Static client: reused across runs so TLS sessions and DNS stay warm.
-    private static readonly HttpClient SpeedClient = new(new SocketsHttpHandler
-    {
-        AutomaticDecompression = System.Net.DecompressionMethods.None,
-        ConnectTimeout = TimeSpan.FromSeconds(10),
-        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-    })
-    {
-        Timeout = TimeSpan.FromSeconds(120)
-    };
-
     public async Task<BandwidthResultModel> RunAsync(int megabytesPerDirection, CancellationToken ct = default)
     {
         megabytesPerDirection = Math.Clamp(megabytesPerDirection, 1, 100);
@@ -183,7 +162,12 @@ public sealed class BandwidthTestService : IBandwidthTestService
         var segmentSpeeds = new List<double>();
         try
         {
-            var client = SpeedClient;
+            using var handler = new SocketsHttpHandler
+            {
+                AutomaticDecompression = System.Net.DecompressionMethods.None,
+                ConnectTimeout = TimeSpan.FromSeconds(10)
+            };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(90) };
 
             var watch = Stopwatch.StartNew();
             using (var response = await client.GetAsync($"{Endpoint}/__down?bytes={totalBytes}", HttpCompletionOption.ResponseHeadersRead, ct))

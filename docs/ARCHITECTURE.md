@@ -37,7 +37,7 @@
   pause/resume/stop and persists every sample. Alerts are pure functions (`AlertRules`).
 - **Infrastructure** owns SQLite (WAL, `PRAGMA user_version` migrations, foreign keys, transactions)
   plus JSON settings and the JSON-lines file logger.
-- **Reporting** renders one neutral `ReportDocument` through six writers (PDF via QuestPDF,
+- **Reporting** renders one neutral `ReportDocument` through five writers (XLSX via ClosedXML,
   XLSX via ClosedXML, CSV/JSON/TXT/HTML hand-written) with headless ScottPlot charts embedded.
 - **GUI** composes everything through `Microsoft.Extensions.DependencyInjection`. ViewModels are
   CommunityToolkit.Mvvm (`ObservableObject`, `[ObservableProperty]`, `[RelayCommand]`). Navigation

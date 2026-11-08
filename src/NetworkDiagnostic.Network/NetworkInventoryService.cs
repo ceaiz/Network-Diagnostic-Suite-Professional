@@ -154,11 +154,7 @@ public sealed class NetworkInventoryService : INetworkInventoryService
         {
             var ip = Regex.Match(line, @"\b(\d{1,3}(?:\.\d{1,3}){3})\b");
             if (!ip.Success) continue;
-            // Drop multicast/broadcast/loopback entries here so every consumer of the
-            // inventory sees only routable unicast neighbors (topology accuracy fix).
-            if (!LanDiscoveryService.IsRoutableUnicast(ip.Groups[1].Value)) continue;
             var mac = Regex.Match(line, @"\b([0-9a-fA-F]{2}[-:][0-9a-fA-F]{2}[-:][0-9a-fA-F]{2}[-:][0-9a-fA-F]{2}[-:][0-9a-fA-F]{2}[-:][0-9a-fA-F]{2})\b");
-            if (mac.Success && mac.Groups[1].Value.Replace("-", "").Replace(":", "").All(c => c == '0' || c == 'f')) continue;
             var state = Regex.Match(line, @"\b(dynamic|static|reachable|stale|delay|probe|failed|permanent)\b", RegexOptions.IgnoreCase);
             neighbors.Add(new NeighborModel(ip.Groups[1].Value,
                 mac.Success ? mac.Groups[1].Value.Replace('-', ':') : null,

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -17,15 +18,40 @@ public sealed class DnsService : IDnsService
     };
 
     private readonly INetworkInventoryService? _inventory;
-
-    // Reverse-DNS cache: LAN discovery asks for the same PTR records on every refresh.
-    // Positive entries live 30 minutes, negative ones 5 minutes, so failed lookups on
-    // firewalled hosts are not retried on every sweep.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string? Name, DateTimeOffset Expires)> ReverseCache = new();
-
     public DnsService(INetworkInventoryService? inventory = null) => _inventory = inventory;
 
-    public async Task<DnsAnswer> QueryAsync(string name, string recordType, string? resolver, int timeoutMs, CancellationToken ct = default)
+    // ---- Response cache (v1.2.0): successful answers are reused for a short TTL so
+    // repeated tool lookups and monitoring probes do not hammer resolvers. ----
+    private static readonly ConcurrentDictionary<string, (DateTimeOffset ExpiresAt, DnsAnswer Answer)> ResponseCache = new();
+    public static int CacheTtlSeconds { get; set; } = 60;
+    public static bool CacheEnabled { get; set; } = true;
+    public static void ClearCache() => ResponseCache.Clear();
+    public static int CacheCount => ResponseCache.Count;
+
+    private static string CacheKey(string name, string recordType, string? resolver) =>
+        $"{name.Trim().TrimEnd('.').ToLowerInvariant()}|{recordType.ToUpperInvariant()}|{resolver ?? "system"}";
+
+    public async Task<DnsAnswer> QueryAsync(string name, string recordType, string? resolver, int timeoutMs,
+        CancellationToken ct = default, bool useCache = true)
+    {
+        var key = CacheKey(name, recordType, resolver);
+        if (useCache && CacheEnabled && ResponseCache.TryGetValue(key, out var hit) && hit.ExpiresAt > DateTimeOffset.UtcNow)
+            return hit.Answer with { ElapsedMs = 0 };
+
+        var answer = await QueryCoreAsync(name, recordType, resolver, timeoutMs, ct);
+        if (CacheEnabled && answer.Success)
+        {
+            ResponseCache[key] = (DateTimeOffset.UtcNow.AddSeconds(CacheTtlSeconds), answer);
+            while (ResponseCache.Count > 256)
+            {
+                var oldest = ResponseCache.MinBy(kv => kv.Value.ExpiresAt);
+                ResponseCache.TryRemove(oldest.Key, out _);
+            }
+        }
+        return answer;
+    }
+
+    private async Task<DnsAnswer> QueryCoreAsync(string name, string recordType, string? resolver, int timeoutMs, CancellationToken ct)
     {
         var started = DateTimeOffset.UtcNow;
         var watch = Stopwatch.StartNew();
@@ -71,23 +97,15 @@ public sealed class DnsService : IDnsService
 
     public async Task<IReadOnlyList<DnsAnswer>> BenchmarkAsync(string name, IReadOnlyList<string> resolvers, int timeoutMs, CancellationToken ct = default)
     {
-        var tasks = resolvers.Select(r => QueryAsync(name, "A", r == "System" ? null : r, timeoutMs, ct)).ToArray();
+        var tasks = resolvers.Select(r => QueryAsync(name, "A", r == "System" ? null : r, timeoutMs, ct, useCache: false)).ToArray();
         await Task.WhenAll(tasks);
         return [.. tasks.Select(t => t.Result)];
     }
 
     public async Task<string?> ReverseLookupAsync(IPAddress address, CancellationToken ct = default)
     {
-        var key = address.ToString();
-        if (ReverseCache.TryGetValue(key, out var cached) && cached.Expires > DateTimeOffset.UtcNow)
-            return cached.Name;
-        string? result;
-        try { result = (await Dns.GetHostEntryAsync(address).WaitAsync(TimeSpan.FromSeconds(2), ct)).HostName; }
-        catch (Exception ex) when (ex is SocketException or TimeoutException or OperationCanceledException) { result = null; }
-        if (ReverseCache.Count > 4096) ReverseCache.Clear();
-        ReverseCache[key] = (string.IsNullOrEmpty(result) ? null : result,
-            DateTimeOffset.UtcNow.Add(string.IsNullOrEmpty(result) ? TimeSpan.FromMinutes(5) : TimeSpan.FromMinutes(30)));
-        return string.IsNullOrEmpty(result) ? null : result;
+        try { return (await Dns.GetHostEntryAsync(address).WaitAsync(TimeSpan.FromSeconds(2), ct)).HostName; }
+        catch (Exception ex) when (ex is SocketException or TimeoutException or OperationCanceledException) { return null; }
     }
 
     private async Task<IPAddress?> ResolveServerAsync(string? resolver, int timeoutMs, CancellationToken ct)

@@ -1,0 +1,99 @@
+<UserControl x:Class="NetworkDiagnostic.GUI.Controls.ToolsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Network Tools" Style="{StaticResource PageTitle}"/>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left column: DNS lookup + Subnet calculator -->
+            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                <GroupBox Header="Advanced DNS lookup (A · AAAA · MX · TXT · NS · CNAME · PTR)">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="130"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Text="{Binding DnsName, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Domain name or IP (for PTR reverse lookups)" Margin="0,0,6,0"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding RecordTypes}" SelectedItem="{Binding DnsType}" Margin="0,0,6,0"/>
+                            <ComboBox Grid.Column="2" ItemsSource="{Binding ResolverOptions}" SelectedItem="{Binding SelectedResolver}"
+                                      Margin="0,0,6,0" ToolTip="Resolver; System only supports A/AAAA"/>
+                            <Button Grid.Column="3" Command="{Binding DnsLookupCommand}" Content="Look up"/>
+                        </Grid>
+                        <ListBox ItemsSource="{Binding DnsResults}" FontFamily="Consolas" FontSize="12" MinHeight="120" MaxHeight="200"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Subnet calculator (IPv4 CIDR)">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding SubnetInput, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0"
+                                     ToolTip="Example: 192.168.1.10/24"/>
+                            <Button Grid.Column="1" Command="{Binding ComputeSubnetCommand}" Content="Compute"/>
+                        </Grid>
+                        <TextBlock Text="{Binding SubnetError}" Foreground="{DynamicResource Brush.Critical}" TextWrapping="Wrap"
+                                   Margin="0,0,0,6"/>
+                        <TextBlock Text="{Binding SubnetResultText}" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+
+            <!-- Right column: Wi-Fi analyzer + Geolocation -->
+            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                <GroupBox Header="Wi-Fi analyzer (channels, signal, interference)">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Command="{Binding ScanWifiCommand}" Content="Scan"/>
+                            <TextBlock Text="{Binding WifiStatus}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"/>
+                        </DockPanel>
+                        <DataGrid ItemsSource="{Binding WifiNetworks}" MinHeight="120" MaxHeight="210" FontSize="12">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="SSID" Binding="{Binding Ssid}" Width="*"/>
+                                <DataGridTextColumn Header="BSSID" Binding="{Binding Bssid}" Width="140"/>
+                                <DataGridTextColumn Header="Ch" Binding="{Binding Channel}" Width="44"/>
+                                <DataGridTextColumn Header="Signal" Binding="{Binding Signal}" Width="64"/>
+                                <DataGridTextColumn Header="Band" Binding="{Binding Band}" Width="76"/>
+                                <DataGridTextColumn Header="Auth" Binding="{Binding Auth}" Width="110"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Public IP geolocation (ip-api.com, optional online service)">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding GeoInput, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0"
+                                     ToolTip="Public IPv4 addresses, comma separated"/>
+                            <Button Grid.Column="1" Command="{Binding GeoLookupCommand}" Content="Locate"/>
+                        </Grid>
+                        <TextBlock Text="{Binding GeoStatus}" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"
+                                   TextWrapping="Wrap" Margin="0,0,0,6"/>
+                        <ListBox ItemsSource="{Binding GeoResults}" FontFamily="Consolas" FontSize="12" MinHeight="100" MaxHeight="180"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

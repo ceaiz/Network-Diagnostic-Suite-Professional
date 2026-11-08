@@ -14,7 +14,7 @@ public partial class MainViewModel : ObservableObject
     private readonly UiNotifier _notifier;
 
     public MainViewModel(ThemeService theme, UiNotifier notifier, DashboardViewModel dashboard, DiagnosticsViewModel diagnostics,
-        MonitoringViewModel monitoring, TopologyViewModel topology, AnalyticsViewModel analytics,
+        MonitoringViewModel monitoring, TopologyViewModel topology, ToolsViewModel tools, AnalyticsViewModel analytics,
         TimelineViewModel timeline, HistoryViewModel history, ReportsViewModel reports,
         SettingsViewModel settings, AboutViewModel about)
     {
@@ -28,15 +28,16 @@ public partial class MainViewModel : ObservableObject
             new NavItem("Diagnostics", "\uE9F9", 1),
             new NavItem("Live Monitoring", "\uE7F4", 2),
             new NavItem("Topology", "\uF265", 3),
-            new NavItem("Analytics", "\uE9D2", 4),
-            new NavItem("Event Timeline", "\uE7C1", 5),
-            new NavItem("History", "\uE81C", 6),
-            new NavItem("Reports", "\uE8A5", 7),
-            new NavItem("Settings", "\uE713", 8),
-            new NavItem("About", "\uE946", 9)
+            new NavItem("Network Tools", "\uE90F", 4),
+            new NavItem("Analytics", "\uE9D2", 5),
+            new NavItem("Event Timeline", "\uE7C1", 6),
+            new NavItem("History", "\uE81C", 7),
+            new NavItem("Reports", "\uE8A5", 8),
+            new NavItem("Settings", "\uE713", 9),
+            new NavItem("About", "\uE946", 10)
         ];
         _dashboard = dashboard; _diagnostics = diagnostics; _monitoring = monitoring;
-        _topology = topology; _analytics = analytics; _timeline = timeline;
+        _topology = topology; _tools = tools; _analytics = analytics; _timeline = timeline;
         _history = history; _reports = reports; _settings = settings; _about = about;
         _currentViewModel = dashboard;
     }
@@ -52,6 +53,7 @@ public partial class MainViewModel : ObservableObject
     private readonly DiagnosticsViewModel _diagnostics;
     private readonly MonitoringViewModel _monitoring;
     private readonly TopologyViewModel _topology;
+    private readonly ToolsViewModel _tools;
     private readonly AnalyticsViewModel _analytics;
     private readonly TimelineViewModel _timeline;
     private readonly HistoryViewModel _history;
@@ -68,12 +70,13 @@ public partial class MainViewModel : ObservableObject
             1 => _diagnostics,
             2 => _monitoring,
             3 => _topology,
-            4 => _analytics,
-            5 => _timeline,
-            6 => _history,
-            7 => _reports,
-            8 => _settings,
-            9 => _about,
+            4 => _tools,
+            5 => _analytics,
+            6 => _timeline,
+            7 => _history,
+            8 => _reports,
+            9 => _settings,
+            10 => _about,
             _ => _dashboard
         };
         if (CurrentViewModel is HistoryViewModel h) _ = h.RefreshAsync();

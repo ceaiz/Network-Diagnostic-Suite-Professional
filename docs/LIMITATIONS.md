@@ -37,8 +37,7 @@ Honest, verifiable limitations — the application never claims more than it mea
 
 ## Reports and charts
 
-- PDF generation uses QuestPDF's Community license — verify your usage complies with its terms.
-- Chart PNGs embedded in PDF/HTML are rendered headlessly; interactive chart export (PNG/SVG) uses
+- Chart PNGs embedded in HTML/XLSX reports are rendered headlessly; interactive chart export (PNG/SVG) uses
   ScottPlot's exporters. SVG export depends on the chart contents and may be unsupported for some
   plots; the button surfaces the error instead of failing silently.
 - The Comparison report compares aggregate statistics of the two most recent sessions.

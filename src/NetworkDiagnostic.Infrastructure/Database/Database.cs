@@ -22,9 +22,7 @@ public sealed class Database : IDatabase
         _logger = logger;
         var dir = Path.GetDirectoryName(databasePath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        // Pooling keeps warm connections so per-operation Open/Close no longer pays
-        // file-open cost, and WAL lets the monitoring writer proceed while the UI reads.
-        _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = true }.ToString();
+        _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString();
     }
 
     public string ConnectionString => _connectionString;
@@ -34,9 +32,7 @@ public sealed class Database : IDatabase
         var c = new SqliteConnection(_connectionString);
         c.Open();
         using var fk = c.CreateCommand();
-        // busy_timeout raised to 10s: page refreshes and monitor writes overlap, and
-        // WAL makes readers/writers concurrent, so short lock waits resolve themselves.
-        fk.CommandText = "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000; PRAGMA synchronous=NORMAL; PRAGMA journal_mode=WAL;";
+        fk.CommandText = "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;";
         fk.ExecuteNonQuery();
         return c;
     }

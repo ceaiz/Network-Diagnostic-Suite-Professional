@@ -87,79 +87,87 @@ public sealed class DiagnosticOrchestrator
             catch (Exception ex) { warnings.Add($"Network inventory: {ex.Message}"); _logger.LogWarning(ex, "Inventory failed"); }
         }
 
+        // ---- Stage groups (v1.2.0): light independent probes run concurrently; the
+        // bandwidth test deliberately runs alone so the measurement stays accurate.
+        // Persistence is serialized afterwards to keep SQLite single-writer.
         var pings = new List<PingResult>();
-        if (options.RunPing)
+        var dnsResults = new List<DnsAnswer>();
+        var httpResults = new List<HttpProbeResultModel>();
+        var portResults = new List<PortCheckResult>();
+        var traceroute = default(TracerouteResult);
+        var lanHosts = new List<LanHost>();
+        var bandwidth = default(BandwidthResultModel);
+        var mtu = default(PathMtuResultModel);
+
+        // Group 1 — ping ∥ DNS ∥ HTTP ∥ ports
+        var pingStage = StageAsync("Ping", ct, async () =>
         {
+            var list = new List<PingResult>();
             var gateway = inventory?.DefaultGateway;
             if (gateway is not null && gateway != options.Target)
             {
-                var gatewayPing = await SafeAsync($"Gateway ping ({gateway})",
-                    () => _ping.PingAsync(gateway, Math.Min(options.PingCount, 4), options.PingTimeoutMs, options.PingIntervalMs, ct), warnings);
-                if (gatewayPing is not null) { pings.Add(gatewayPing); await _writer.SavePingAsync(sessionId, gatewayPing); }
+                var gatewayPing = await _ping.PingAsync(gateway, Math.Min(options.PingCount, 4), options.PingTimeoutMs, options.PingIntervalMs, ct);
+                list.Add(gatewayPing);
             }
-            var targetPing = await SafeAsync($"Ping ({options.Target})",
-                () => _ping.PingAsync(options.Target, options.PingCount, options.PingTimeoutMs, options.PingIntervalMs, ct), warnings);
-            if (targetPing is not null) { pings.Add(targetPing); await _writer.SavePingAsync(sessionId, targetPing); }
-        }
+            var targetPing = await _ping.PingAsync(options.Target, options.PingCount, options.PingTimeoutMs, options.PingIntervalMs, ct);
+            list.Add(targetPing);
+            return list;
+        }, options.RunPing);
+        var dnsStage = StageAsync("DNS benchmark", ct,
+            () => _dns.BenchmarkAsync("cloudflare.com", options.DnsResolvers, options.DnsTimeoutMs, ct), options.RunDnsBenchmark);
+        var httpStage = StageAsync($"HTTP probe ({options.Target})", ct,
+            () => _http.ProbeAsync(options.Target, options.HttpTimeoutMs, ct), options.RunHttp);
+        var portsStage = StageAsync("TCP port scan", ct,
+            () => _ports.ScanAsync(options.Target, null, Math.Max(options.PingTimeoutMs, 1000), 16, ct), options.RunPorts);
+        await Task.WhenAll(pingStage, dnsStage, httpStage, portsStage);
 
-        var dnsResults = new List<DnsAnswer>();
-        if (options.RunDnsBenchmark)
+        if (pingStage.Result.Value is { } pingList)
         {
-            var benchmark = await SafeAsync("DNS benchmark",
-                () => _dns.BenchmarkAsync("cloudflare.com", options.DnsResolvers, options.DnsTimeoutMs, ct), warnings);
-            if (benchmark is not null)
+            pings.AddRange(pingList);
+            foreach (var p in pingList) await _writer.SavePingAsync(sessionId, p);
+        }
+        if (dnsStage.Result.Value is { } dnsList)
+        {
+            dnsResults.AddRange(dnsList);
+            foreach (var d in dnsList) await _writer.SaveDnsAsync(sessionId, d);
+        }
+        if (httpStage.Result.Value is { } probe)
+        {
+            httpResults.Add(probe);
+            await _writer.SaveHttpAsync(sessionId, probe);
+            if (options.RunTls)
             {
-                dnsResults.AddRange(benchmark);
-                foreach (var d in benchmark) await _writer.SaveDnsAsync(sessionId, d);
+                var cert = await SafeAsync("TLS certificate", () => CheckTlsForProbe(options.Target, options.HttpTimeoutMs, ct), warnings);
+                if (cert is not null && cert.Error is not null) warnings.Add($"TLS certificate: {cert.Error}");
             }
         }
-
-        TracerouteResult? traceroute = null;
-        if (options.RunTraceroute)
+        if (portsStage.Result.Value is { } portList)
         {
-            traceroute = await SafeAsync("Traceroute", () => _trace.TraceAsync(options.Target, options.TraceMaxHops, options.PingTimeoutMs, ct), warnings);
-            if (traceroute is not null) await _writer.SaveTraceAsync(sessionId, traceroute);
+            portResults.AddRange(portList);
+            await _writer.SavePortsAsync(sessionId, portList);
         }
+        AddStageWarning(warnings, "Ping", pingStage.Result.Error);
+        AddStageWarning(warnings, "DNS benchmark", dnsStage.Result.Error);
+        AddStageWarning(warnings, "HTTP probe", httpStage.Result.Error);
+        AddStageWarning(warnings, "TCP port scan", portsStage.Result.Error);
 
-        var httpResults = new List<HttpProbeResultModel>();
-        if (options.RunHttp)
-        {
-            var probe = await SafeAsync($"HTTP probe ({options.Target})",
-                () => _http.ProbeAsync(options.Target, options.HttpTimeoutMs, ct), warnings);
-            if (probe is not null) { httpResults.Add(probe); await _writer.SaveHttpAsync(sessionId, probe); }
-        }
-        if (options.RunTls && httpResults.Count > 0)
-        {
-            var cert = await SafeAsync("TLS certificate",
-                () => CheckTlsForProbe(options.Target, options.HttpTimeoutMs, ct), warnings);
-            if (cert is not null && cert.Error is not null)
-                warnings.Add($"TLS certificate: {cert.Error}");
-        }
+        // Group 2 — traceroute ∥ LAN discovery
+        var traceStage = StageAsync("Traceroute", ct,
+            () => _trace.TraceAsync(options.Target, options.TraceMaxHops, options.PingTimeoutMs, ct), options.RunTraceroute);
+        var lanStage = StageAsync("LAN discovery", ct,
+            () => _lan.DiscoverAsync(Math.Min(options.PingTimeoutMs, 800), 32, ct), options.RunLanScan);
+        await Task.WhenAll(traceStage, lanStage);
+        if (traceStage.Result.Value is { } trace2) { traceroute = trace2; await _writer.SaveTraceAsync(sessionId, trace2); }
+        if (lanStage.Result.Value is { } lan2) { lanHosts.AddRange(lan2); await _writer.SaveLanHostsAsync(sessionId, lan2); }
+        AddStageWarning(warnings, "Traceroute", traceStage.Result.Error);
+        AddStageWarning(warnings, "LAN discovery", lanStage.Result.Error);
 
-        var portResults = new List<PortCheckResult>();
-        if (options.RunPorts)
-        {
-            var ports = await SafeAsync("TCP port scan",
-                () => _ports.ScanAsync(options.Target, null, Math.Max(options.PingTimeoutMs, 1000), 16, ct), warnings);
-            if (ports is not null) { portResults.AddRange(ports); await _writer.SavePortsAsync(sessionId, ports); }
-        }
-
-        var lanHosts = new List<LanHost>();
-        if (options.RunLanScan)
-        {
-            var hosts = await SafeAsync("LAN discovery",
-                () => _lan.DiscoverAsync(Math.Min(options.PingTimeoutMs, 800), 32, ct), warnings);
-            if (hosts is not null) { lanHosts.AddRange(hosts); await _writer.SaveLanHostsAsync(sessionId, hosts); }
-        }
-
-        BandwidthResultModel? bandwidth = null;
+        // Group 3 — bandwidth alone (accurate throughput), then path MTU.
         if (options.RunBandwidth)
         {
             bandwidth = await SafeAsync("Bandwidth test", () => _bandwidth.RunAsync(options.BandwidthMb, ct), warnings);
             if (bandwidth is not null) await _writer.SaveBandwidthAsync(sessionId, bandwidth);
         }
-
-        PathMtuResultModel? mtu = null;
         if (options.RunMtu)
         {
             mtu = await SafeAsync("Path MTU", () => _mtu.DiscoverAsync(options.Target, Math.Max(options.PingTimeoutMs, 1000), ct), warnings);
@@ -211,4 +219,30 @@ public sealed class DiagnosticOrchestrator
         }
     }
 
+    /// <summary>Thread-safe stage wrapper for concurrently executed probe groups:
+    /// failures are captured as data instead of mutating the shared warnings list.</summary>
+    private async Task<Stage<T>> StageAsync<T>(string label, CancellationToken ct, Func<Task<T>> operation, bool enabled)
+    {
+        if (!enabled) return new Stage<T>(default, null);
+        try
+        {
+            _logger.LogInformation("Stage '{Label}' started", label);
+            var result = await operation();
+            _logger.LogInformation("Stage '{Label}' completed", label);
+            return new Stage<T>(result, null);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Stage '{Label}' failed", label);
+            return new Stage<T>(default, ex.Message);
+        }
+    }
+
+    private static void AddStageWarning(List<string> warnings, string label, string? error)
+    {
+        if (!string.IsNullOrEmpty(error)) warnings.Add($"{label}: {error}");
+    }
+
+    private sealed record Stage<T>(T? Value, string? Error);
 }

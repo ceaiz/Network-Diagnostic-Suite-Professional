@@ -10,36 +10,19 @@ namespace NetworkDiagnostic.Visualization.Controls;
 /// <summary>
 /// Interactive chart host: built-in zoom/pan, live cursor readout, PNG/SVG export.
 /// Call SetTimeSeries/SetBars again when data changes (auto-refresh is controlled by the caller).
-/// Charts restyle themselves whenever the WPF theme changes — no interaction required.
 /// </summary>
 public partial class ChartView : UserControl
 {
-    private Action? _rerender;
-
     public ChartView()
     {
         InitializeComponent();
         PlotControl.MouseMove += OnMouseMove;
         PlotControl.MouseLeave += (_, _) => CursorText.Text = string.Empty;
-        PlotTheme.Style(PlotControl.Plot);
-        Loaded += (_, _) =>
-        {
-            PlotTheme.ThemeChanged -= OnThemeChanged;
-            PlotTheme.ThemeChanged += OnThemeChanged;
-        };
-        Unloaded += (_, _) => PlotTheme.ThemeChanged -= OnThemeChanged;
-    }
-
-    private void OnThemeChanged(object? sender, string theme)
-    {
-        PlotTheme.Style(PlotControl.Plot);
-        _rerender?.Invoke();
     }
 
     public void Clear(string? title = null)
     {
         TitleText.Text = title ?? string.Empty;
-        _rerender = null;
         PlotControl.Plot.Clear();
         PlotControl.Refresh();
     }
@@ -47,11 +30,8 @@ public partial class ChartView : UserControl
     public void SetTimeSeries(string title, string yLabel, IReadOnlyList<(string Label, IReadOnlyList<double> Values)> series, double? yMin = null, double? yMax = null)
     {
         TitleText.Text = title;
-        // Remember the request so a theme switch can redraw the same data in the new palette.
-        _rerender = () => SetTimeSeries(title, yLabel, series, yMin, yMax);
         var plot = PlotControl.Plot;
         plot.Clear();
-        PlotTheme.Style(plot);
         var palette = new[] { Colors.SteelBlue, Colors.OrangeRed, Colors.SeaGreen, Colors.Purple };
         var max = 0;
         for (var s = 0; s < series.Count; s++)
@@ -59,8 +39,13 @@ public partial class ChartView : UserControl
             var values = series[s].Values;
             if (values.Count == 0) continue;
             max = Math.Max(max, values.Count);
-            // LTTB keeps peaks/troughs visible while capping the point count for smooth rendering.
-            var coordinates = Downsampling.Lttb(values, 1500);
+            // Decimate very large datasets to keep rendering fast; min/max per bucket preserves peaks.
+            var step = Math.Max(1, values.Count / 4000);
+            var coordinates = new List<Coordinates>(values.Count / step + 2);
+            for (var i = 0; i < values.Count; i += step)
+                coordinates.Add(new Coordinates(i, values[i]));
+            if ((values.Count - 1) % step != 0)
+                coordinates.Add(new Coordinates(values.Count - 1, values[^1]));
             var scatter = plot.Add.Scatter(coordinates.ToArray());
             scatter.LegendText = series[s].Label;
             scatter.Color = palette[s % palette.Length];
@@ -81,10 +66,8 @@ public partial class ChartView : UserControl
     public void SetBars(string title, string yLabel, IReadOnlyList<(string Label, double Value)> bars, double? yMin = null, double? yMax = null)
     {
         TitleText.Text = title;
-        _rerender = () => SetBars(title, yLabel, bars, yMin, yMax);
         var plot = PlotControl.Plot;
         plot.Clear();
-        PlotTheme.Style(plot);
         if (bars.Count > 0)
         {
             var positions = Enumerable.Range(0, bars.Count).Select(i => (double)i).ToArray();

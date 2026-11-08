@@ -65,6 +65,40 @@
                         </StackPanel>
                     </Grid>
                 </GroupBox>
+                <GroupBox Header="Caching, tray behaviour and updates (new in v1.2.0)">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <CheckBox Content="Cache DNS answers (faster repeated lookups)" IsChecked="{Binding EnableDnsCache}" Margin="0,2"/>
+                            <TextBlock Text="DNS cache lifetime (seconds, 5-3600)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding DnsCacheSeconds}" Width="120" HorizontalAlignment="Left"/>
+                            <CheckBox Content="Minimize to system tray" IsChecked="{Binding MinimizeToTray}" Margin="0,10,0,2"/>
+                            <CheckBox Content="Close button hides to tray (Exit from tray menu)" IsChecked="{Binding CloseToTray}" Margin="0,2"/>
+                            <CheckBox Content="Show alert balloons while in tray" IsChecked="{Binding ShowAlertBalloons}" Margin="0,2"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                            <CheckBox Content="Start local web dashboard automatically" IsChecked="{Binding DashboardAutoStart}" Margin="0,2"/>
+                            <TextBlock Text="Dashboard port (1024-65535)" Style="{StaticResource SectionLabel}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBox Text="{Binding DashboardPort}" Margin="0,0,6,0"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <Button Command="{Binding StartDashboardCommand}" Content="Start" Margin="0,0,6,0"/>
+                                    <Button Command="{Binding StopDashboardCommand}" Content="Stop"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="{Binding DashboardStatus}" FontSize="11.5" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0"/>
+                            <CheckBox Content="Check GitHub Releases for updates on startup" IsChecked="{Binding UpdateCheckEnabled}" Margin="0,10,0,2"/>
+                            <TextBlock Text="GitHub repository (owner/repo) for update checks" Style="{StaticResource SectionLabel}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBox Text="{Binding GitHubRepo}" Margin="0,0,6,0"/>
+                                <Button Grid.Column="1" Command="{Binding CheckUpdateCommand}" Content="Check now"/>
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                </GroupBox>
                 <GroupBox Header="Data and reports">
                     <StackPanel>
                         <TextBlock Text="Report output directory" Style="{StaticResource SectionLabel}"/>

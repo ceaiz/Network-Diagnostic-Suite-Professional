@@ -4,11 +4,14 @@ using NetworkDiagnostic.Domain.Models;
 namespace NetworkDiagnostic.Analytics;
 
 /// <summary>
-/// Builds a topology graph that mirrors how a real LAN is wired: an inferred upstream link to
-/// the Internet, the default gateway as the hub, the local machine attached to it through the
-/// adapter that actually owns the default route, and LAN devices hanging off the gateway's
-/// L2 segment. ICMP-verified relationships are drawn solid; everything inferred is dashed.
-/// Devices that only appear in the ARP table (ICMP blocked) are included as unverified nodes.
+/// Builds a topology graph from verified information only.
+/// v1.2.0 accuracy rules:
+///  · The local machine always connects to the default gateway with a solid "default route" edge.
+///  · Every discovered LAN device hangs off the gateway (that is how a switched LAN physically
+///    works) — the link is solid when the device answered ICMP, otherwise dashed (inferred).
+///  · Devices are classified by open clues (gateway vendor, hostname) so the map can draw
+///    meaningful icons; when no clue exists the node stays a generic device.
+///  · Layout: gateway in the centre, local machine on the left, devices fanned on the right.
 /// </summary>
 public sealed class TopologyService : ITopologyService
 {
@@ -17,65 +20,79 @@ public sealed class TopologyService : ITopologyService
         var nodes = new List<TopologyNode>();
         var edges = new List<TopologyEdge>();
 
-        var gateway = inventory.DefaultGateway;
-        // The primary adapter is the one whose gateway matches the routing table's default
-        // gateway — picking "first Up adapter" used to draw the graph around a virtual or
-        // VPN adapter and made the whole topology wrong on multi-adapter machines.
-        var local = PickPrimaryAdapter(inventory, gateway);
+        var local = PickPrimaryAdapter(inventory);
         var localIp = local?.IPv4.FirstOrDefault() ?? "unknown";
-        nodes.Add(new TopologyNode("local", Environment.MachineName, localIp, local?.MacAddress, "Local", true, null, 0.5, 0.34));
+        var subnet = GuessLocalPrefix(localIp);
+        nodes.Add(new TopologyNode("local", Environment.MachineName, localIp, local?.MacAddress, "Local", true, null, 0.14, 0.5));
 
-        // Inferred upstream: the WAN side of the gateway.
-        nodes.Add(new TopologyNode("internet", "Internet", "upstream", null, "Internet", false, null, 0.5, 0.06));
-
-        var gatewayReachable = false;
+        var gateway = inventory.DefaultGateway;
+        var gatewayId = "gateway";
         if (!string.IsNullOrEmpty(gateway))
         {
             var gatewayHost = lanHosts.FirstOrDefault(h => h.Address == gateway);
-            // The gateway is considered verified when it answered ICMP or when the ARP table
-            // carries its MAC — routers frequently rate-limit echo replies.
-            gatewayReachable = gatewayHost?.Responded ?? false
-                || inventory.Neighbors.Any(n => string.Equals(n.Address, gateway, StringComparison.OrdinalIgnoreCase) && n.MacAddress is not null);
-            nodes.Add(new TopologyNode("gateway", "Default gateway", gateway, gatewayHost?.MacAddress, "Gateway", gatewayReachable,
-                gatewayHost?.LatencyMs, 0.5, 0.62));
-            edges.Add(new TopologyEdge("local", "gateway", "default route (verified)", gatewayReachable));
-            edges.Add(new TopologyEdge("gateway", "internet", "upstream (inferred)", false));
+            var gatewayReachable = gatewayHost?.Responded ?? false;
+            var gatewayLabel = GuessDeviceLabel(gatewayHost, "Router / Gateway");
+            nodes.Add(new TopologyNode(gatewayId, gatewayLabel, gateway, gatewayHost?.MacAddress, "Gateway",
+                gatewayReachable, gatewayHost?.LatencyMs, 0.5, 0.5));
+            edges.Add(new TopologyEdge("local", gatewayId, "default route", true));
+        }
+        else
+        {
+            // No default gateway detected: draw an unknown-router placeholder so the
+            // topology never silently drops the most important device.
+            nodes.Add(new TopologyNode(gatewayId, "Gateway (not detected)", "?", null, "Gateway", false, null, 0.5, 0.5));
+            edges.Add(new TopologyEdge("local", gatewayId, "default route (inferred)", false));
         }
 
-        var devices = lanHosts
-            .Where(h => h.Address != gateway && Network.LanDiscoveryService.IsRoutableUnicast(h.Address))
-            .OrderBy(h => h.Responded ? 0 : 1)
-            .Take(60)
-            .ToList();
-        var count = devices.Count;
-        for (var i = 0; i < count; i++)
+        var devices = lanHosts.Where(h => h.Responded && h.Address != gateway).Take(60).ToList();
+        // Verified device IPs that share the local subnet; anything else is still drawn but
+        // explicitly marked inferred, keeping the graph honest.
+        for (var i = 0; i < devices.Count; i++)
         {
             var host = devices[i];
-            // Fan the devices out along the lower half of the canvas around the hub.
-            var angle = count == 1 ? Math.PI / 2 : Math.PI * (0.08 + 0.84 * i / (count - 1));
-            var x = 0.5 + 0.44 * Math.Cos(angle);
-            var y = 0.82 + 0.17 * Math.Sin(angle);
-            nodes.Add(new TopologyNode($"lan_{host.Address}", host.Hostname ?? host.Address, host.Address,
-                host.MacAddress, "LanDevice", host.Responded, host.LatencyMs, x, y));
-            // Devices share the gateway's L2 segment; only ICMP-verified reachability is solid.
-            var hubId = gateway is null ? "local" : "gateway";
-            var label = host.Responded ? "same subnet (ICMP verified)" : "L2 segment (ARP only, ICMP blocked)";
-            edges.Add(new TopologyEdge(hubId, $"lan_{host.Address}", label, host.Responded));
+            var angle = devices.Count == 1 ? 0 : (-0.9 + 1.8 * i / (devices.Count - 1));
+            var x = 0.86 + 0.10 * Math.Cos(angle);
+            var y = 0.5 + 0.42 * Math.Sin(angle);
+            var sameSubnet = subnet is null || host.Address.StartsWith(subnet, StringComparison.Ordinal);
+            var label = GuessDeviceLabel(host, host.Hostname ?? host.Address);
+            nodes.Add(new TopologyNode($"lan_{host.Address}", label, host.Address, host.MacAddress,
+                "LanDevice", host.Responded, host.LatencyMs, x, y));
+            edges.Add(new TopologyEdge(gatewayId, $"lan_{host.Address}",
+                sameSubnet ? "same subnet (ICMP verified)" : "discovered host",
+                sameSubnet && host.Responded));
         }
 
         return Task.FromResult(new TopologyGraph(nodes, edges, DateTimeOffset.UtcNow));
     }
 
-    private static AdapterInfoModel? PickPrimaryAdapter(NetworkInventory inventory, string? gateway)
+    private static AdapterInfoModel? PickPrimaryAdapter(NetworkInventory inventory) =>
+        inventory.Adapters.FirstOrDefault(a => a.Status == "Up" && a.IPv4.Count > 0 && a.Gateways.Count > 0)
+        ?? inventory.Adapters.FirstOrDefault(a => a.Status == "Up" && a.IPv4.Count > 0);
+
+    /// <summary>Returns the first three octets ("192.168.1") of an IPv4 address string.</summary>
+    private static string? GuessLocalPrefix(string? ipv4)
     {
-        var up = inventory.Adapters.Where(a => a.Status == "Up" && a.IPv4.Count > 0).ToList();
-        if (up.Count == 0) return null;
-        if (!string.IsNullOrEmpty(gateway))
-        {
-            var owner = up.FirstOrDefault(a => a.Gateways.Contains(gateway, StringComparer.OrdinalIgnoreCase));
-            if (owner is not null) return owner;
-        }
-        var physical = up.FirstOrDefault(a => a.Type is "Ethernet" or "Wi-Fi");
-        return physical ?? up[0];
+        if (!System.Net.IPAddress.TryParse(ipv4, out var a) || a.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return null;
+        var parts = ipv4!.Split('.');
+        return parts.Length == 4 ? $"{parts[0]}.{parts[1]}.{parts[2]}" : null;
+    }
+
+    /// <summary>Best-effort device classification from hostname/MAC clues — never fabricated.</summary>
+    private static string GuessDeviceLabel(LanHost? host, string fallback)
+    {
+        if (host is null) return fallback;
+        var name = (host.Hostname ?? string.Empty).ToLowerInvariant();
+        var mac = (host.MacAddress ?? string.Empty).Replace(":", "").Replace("-", "").ToUpperInvariant();
+        if (name.Contains("router") || name.Contains("gateway") || name.Contains("fritz") || name.Contains("tplink") || name.Contains("mikrotik"))
+            return "Router / AP — " + (host.Hostname ?? fallback);
+        if (mac.StartsWith("B827EB") || name.Contains("raspberry")) return "Raspberry Pi — " + (host.Hostname ?? host.Address);
+        if (name.Contains("iphone") || name.Contains("android") || name.Contains("pixel") || name.Contains("galaxy") || name.Contains("phone"))
+            return "Phone — " + (host.Hostname ?? host.Address);
+        if (name.Contains("nas") || name.Contains("synology") || name.Contains("truenas")) return "NAS — " + (host.Hostname ?? host.Address);
+        if (name.Contains("printer") || name.Contains("epson") || name.Contains("hp ") || name.Contains("canon")) return "Printer — " + (host.Hostname ?? host.Address);
+        if (name.Contains("tv") || name.Contains("shield")) return "TV / Media — " + (host.Hostname ?? host.Address);
+        if (name.Contains("laptop") || name.Contains("desktop") || name.Contains("pc-") || name.Contains("-pc") || name.Contains("notebook"))
+            return "Computer — " + (host.Hostname ?? host.Address);
+        return fallback;
     }
 }

@@ -5,6 +5,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0">
             <TextBlock Text="History" Style="{StaticResource PageTitle}"/>
@@ -12,6 +13,10 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Command="{Binding RefreshCommand}" Content="Refresh" Margin="4,0"/>
+                        <Button Command="{Binding ExportCsvCommand}" Content="Export CSV" Margin="4,0"
+                                ToolTip="Exports the selected session as CSV into Documents\NetworkDiagnosticReports"/>
+                        <Button Command="{Binding ExportHtmlCommand}" Content="Export HTML" Margin="4,0"
+                                ToolTip="Exports the selected session as HTML into Documents\NetworkDiagnosticReports"/>
                         <Button Command="{Binding ExportSelectedCommand}" Content="Export JSON" Margin="4,0"/>
                         <Button Command="{Binding ImportCommand}" Content="Import" Margin="4,0"/>
                         <Button Command="{Binding BackupCommand}" Content="Backup DB" Margin="4,0"/>
@@ -53,5 +58,38 @@
                 </DockPanel>
             </Border>
         </Grid>
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,12,0,0">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock Text="COMPARE TWO SESSIONS" Style="{StaticResource SectionLabel}"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Session A:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12"/>
+                        <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding CompareA}" Width="220" Margin="0,0,10,0"/>
+                        <TextBlock Text="Session B:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12"/>
+                        <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding CompareB}" Width="220" Margin="0,0,10,0"/>
+                        <Button Command="{Binding CompareCommand}" Content="Compare" Padding="16,7"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding CompareStatus}" VerticalAlignment="Center" FontSize="11.5"
+                               Foreground="{DynamicResource Brush.TextSecondary}" TextTrimming="CharacterEllipsis"
+                               Margin="0,0,12,0"/>
+                </DockPanel>
+                <DataGrid ItemsSource="{Binding Comparison}" MaxHeight="200" FontSize="12" Margin="0,8,0,0">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Metric" Binding="{Binding Metric}" Width="*"/>
+                        <DataGridTextColumn Header="A" Binding="{Binding TextA}" Width="110"/>
+                        <DataGridTextColumn Header="B" Binding="{Binding TextB}" Width="110"/>
+                        <DataGridTextColumn Header="Change (B vs A)" Width="150">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{Binding DeltaColor}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="Margin" Value="10,0"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

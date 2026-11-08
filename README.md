@@ -1,108 +1,132 @@
 # Network Diagnostic Suite Professional
 
-A professional Windows desktop toolkit for network diagnostics, live monitoring, LAN topology and reporting — built with **C# / .NET 10 / WPF** on a Clean Architecture codebase. All processing happens locally; the only outbound traffic is standard probing of public endpoints (ping / DNS / HTTP) to measure connectivity.
+A professional, production-ready **Windows desktop application** for network diagnostics, real-time
+monitoring, analytics and reporting. Built from scratch in **C# / .NET 10 / WPF** with Clean
+Architecture, MVVM, dependency injection and SQLite persistence.
 
-Current release: **v1.2.0 — final & complete**
+> **Verification status:** this source tree was built and tested in CI-like conditions on the
+> .NET 10 SDK (`dotnet build` — 0 errors; `dotnet test` — 55/55 passing). **v1.2.0** The WPF GUI itself can
+> only *run* on Windows 10/11; all runtime-only claims (launch, theming) are therefore limited to
+> what compilation plus code review can prove. See `docs/LIMITATIONS.md`.
 
-## Features
+---
 
-| Page | What it does |
+## What's new in v1.2.0
+
+- **Three bug fixes:** a diagnostic run now keeps going (and is cancellable with the new **Cancel**
+  button) when you switch navigation pages; the topology graph is a correct star (devices hang off
+  the gateway, not off the local machine) with device-type hints; DataGrid column headers stay
+  readable in the **Light theme**.
+- **Network Tools page:** advanced DNS lookup (A · AAAA · MX · TXT · NS · CNAME · PTR via any
+  resolver), IPv4 subnet calculator, Wi-Fi analyzer (BSSID/channel/signal/congestion via `netsh`)
+  and public-IP geolocation (optional ip-api.com lookup).
+- **Session comparison:** pick any two sessions in History for a colour-coded side-by-side metric
+  table (before/after a VPN change, for example), plus one-click **CSV / HTML** export.
+- **Topology live ping:** a toggle that re-pings every node every 3 s and refreshes latencies on
+  the map; nodes now show name, IP and latency labels.
+- **System tray:** minimize/close to tray, monitoring keeps running in the background and alerts
+  arrive as balloon notifications.
+- **Local web dashboard:** a read-only dashboard at `http://localhost:8787` (port configurable)
+  showing live monitoring state and stored sessions in any browser.
+- **DNS cache** (TTL-configurable) and **parallel diagnostic stages** for faster full runs.
+- **Update checker:** silent GitHub Releases check on startup (set `owner/repo` in Settings),
+  plus a "Check now" button.
+- **PDF support removed by request** — reports are now XLSX/CSV/JSON/TXT/HTML only.
+
+---
+
+## Feature overview
+
+| Module | What it does |
 | --- | --- |
-| Dashboard | Connectivity overview, gateway info, KPI cards with color badges, summary charts |
-| Diagnostics | Ping, DNS benchmark, traceroute, HTTP probe, TLS certificate inspection, TCP port scan, LAN scan, bandwidth test, path-MTU discovery |
-| Live Monitoring | Continuous gateway/internet monitoring with latency, loss, jitter, DNS and HTTP series + threshold alerts (keeps running while you browse other pages) |
-| Topology | Accurate gateway-centric LAN graph: ICMP-verified links solid, inferred/ARP-only links dashed, labeled nodes, click for details, PNG export |
-| Analytics / Timeline / History | Quality trends, event timeline, full session history backed by indexed SQLite |
-| Reports | One-click reports in **PDF / XLSX / CSV / JSON / TXT** |
-| Settings / About | Intervals, thresholds, theme (dark/light) — English UI, no RTL by design |
+| **Dashboard** | Live snapshot: Internet status, gateway, DNS, public/local IP, latency, jitter, loss, quality score, recent events |
+| **Diagnostics** | Ping (multi-target, per-packet results), DNS (A/AAAA/MX/NS/TXT/CNAME/PTR + benchmark), traceroute (IPv4/IPv6), TCP port scan, HTTP/HTTPS probe with phase timings, TLS certificate check, LAN discovery (≤254 hosts), bandwidth test (capped), path-MTU estimate |
+| **Live monitoring** | Continuous multi-target monitoring with start/pause/resume/stop, threshold alerts, outage/recovery detection, live charts, full history |
+| **Topology** | Interactive graph of local machine, gateway and ICMP-verified LAN devices; verified vs inferred links; node details; image export |
+| **Analytics** | Evidence-based rule engine (separates facts from inferred causes, with confidence %), configurable 0-100 quality score with documented formulas |
+| **Event timeline** | All network events with search, severity/category filters and CSV export |
+| **History** | SQLite-backed session history: search, details, JSON/CSV/HTML export, import, DB backup, two-session comparison, explicit delete/purge only |
+| **Reports** | Executive / Technical / Monitoring / Comparison reports, each in **XLSX, CSV, JSON, TXT, HTML**, with embedded charts |
+| **Settings** | Dark/light theme with runtime switching, ping/DNS/HTTP defaults, alert thresholds, scoring weights, report folder, data retention |
+| **About** | Version, runtime, capability and safety notes |
 
-### v1.2.0 highlights
+The application **never fabricates measurements**: every number shown comes from a probe run on
+your machine. Demo data exists only behind an explicit, labeled setting (off by default).
 
-- **Fixed:** tests no longer stop when you switch pages — the monitoring loop is fault-tolerant (retry with backoff), SQLite runs in WAL mode with pooling + 10 s busy timeout, and any self-terminated loop is reported to the UI instead of dying silently.
-- **Fixed:** topology accuracy — the primary adapter is chosen by ownership of the default route, an Internet node is drawn, firewalled devices that only appear in ARP are shown as "ARP only", every node is labeled, and the ARP table is re-read after the sweep.
-- **Fixed:** light theme — theme dictionaries are swapped as whole instances (reliable `DynamicResource` invalidation) and ScottPlot charts + stat cards repaint instantly.
-- **Performance:** shared static `HttpClient` with connection pooling, reverse-DNS cache, LTTB chart downsampling, UI virtualization, v3 database indexes, `PublishReadyToRun`.
-- **Infrastructure:** GitHub Actions workflows build the Persian guide PDF and the Windows installer automatically and attach them to GitHub Releases.
-- **Packaging:** the portable exe is discontinued; only the official NSIS installer is published.
+## Requirements
 
-## Repository layout
+- Windows 10 or 11 (the GUI is WPF; Windows-only APIs are guarded at runtime)
+- .NET 10 SDK (build) — `scripts/Install-Prerequisites.bat` checks this
+- Internet access only for: public-IP lookup (api.ipify.org), public DNS comparisons, HTTP checks
+  and the optional Cloudflare bandwidth endpoint
 
-```
-src/
-  NetworkDiagnostic.Domain          # immutable models (no dependencies)
-  NetworkDiagnostic.Core            # options, validation, statistics, scoring, abstractions
-  NetworkDiagnostic.Network         # ping, traceroute, TCP, DNS, HTTP, LAN discovery, inventory
-  NetworkDiagnostic.Monitoring      # resilient monitoring loop + alert rules
-  NetworkDiagnostic.Diagnostics     # orchestration of full diagnostic runs
-  NetworkDiagnostic.Analytics       # quality scoring, stability, topology builder
-  NetworkDiagnostic.Infrastructure  # SQLite (WAL), repositories, JSON settings, file logging
-  NetworkDiagnostic.Reporting       # PDF/XLSX/CSV/JSON/TXT writers
-  NetworkDiagnostic.Visualization   # ScottPlot chart + topology controls (theme-aware)
-  NetworkDiagnostic.GUI             # WPF shell (MVVM, CommunityToolkit)
-tests/                              # unit + integration + performance (xUnit)
-docs/guide/                         # Persian user guide source (HTML) + Vazirmatn fonts
-installer/setup.nsi                 # NSIS installer script (English UI, Farsi strings)
-.github/workflows/                  # build-guide.yml + build-windows.yml
-scripts/build_guide_pdf.py          # local/CI guide PDF builder (WeasyPrint)
+## Quick start
+
+```bat
+scripts\Install-Prerequisites.bat   :: checks SDK, restores NuGet packages
+scripts\Build-And-Run.bat           :: Release build + launch the dashboard
 ```
 
-## Building
+## Command-line builds and tests
 
-Requirements: .NET SDK 10, Windows 10 (1809) or newer for running the GUI. `EnableWindowsTargeting` lets you compile the WPF GUI from any OS.
-
-```bash
-# run tests
-dotnet test NetworkDiagnosticSuiteProfessional.sln -c Release
-
-# publish self-contained single-file exe (win-x64, ReadyToRun)
-dotnet publish src/NetworkDiagnostic.GUI -c Release -r win-x64 \
-  --self-contained true \
-  -p:PublishSingleFile=true \
-  -p:IncludeNativeLibrariesForSelfExtract=true \
-  -p:EnableCompressionInSingleFile=true \
-  -p:PublishReadyToRun=true
+```bat
+dotnet restore NetworkDiagnosticSuiteProfessional.sln
+dotnet build NetworkDiagnosticSuiteProfessional.sln -c Release
+dotnet test NetworkDiagnosticSuiteProfessional.sln  -c Release
 ```
 
-Output lands in `src/NetworkDiagnostic.GUI/bin/Release/net10.0-windows/win-x64/publish/`.
+## Publishing an EXE
 
-### Building the installer (optional, Windows or CI)
-
-```powershell
-choco install nsis
-makensis -DPUBDIR=<path-to-publish-output> installer/setup.nsi
+```bat
+scripts\Publish-Release.bat
 ```
 
-### Building the guide PDF
+Produces `publish\win-x64\NetworkDiagnosticSuiteProfessional.exe` (framework-dependent
+single-file; target machines need the .NET 10 Desktop Runtime). The script verifies that the EXE
+was actually produced before reporting success.
 
-```bash
-pip install weasyprint            # Ubuntu/CI: also apt-get install -y libpango-1.0-0 libpangocairo-1.0-0
-python scripts/build_guide_pdf.py # -> dist/NetworkDiagnosticSuite-Guide-FA.pdf
+## Solution layout
+
+```text
+NetworkDiagnosticSuiteProfessional/
+├── NetworkDiagnosticSuiteProfessional.sln
+├── src/
+│   ├── NetworkDiagnostic.Domain/          Pure models (no dependencies)
+│   ├── NetworkDiagnostic.Core/            Abstractions, options, scoring, statistics, validation
+│   ├── NetworkDiagnostic.Network/         Ping, DNS, traceroute, TCP, HTTP/TLS, LAN, bandwidth, MTU, inventory
+│   ├── NetworkDiagnostic.Diagnostics/     Orchestrates diagnostic runs, persists results
+│   ├── NetworkDiagnostic.Analytics/       Rule engine, stability, topology graph builder
+│   ├── NetworkDiagnostic.Monitoring/      Monitor loop (single-flight, pause/resume) + alert rules
+│   ├── NetworkDiagnostic.Infrastructure/  SQLite (migrations, repositories), JSON settings, file logging
+│   ├── NetworkDiagnostic.Reporting/       6-format report engine + headless chart renderer (QuestPDF, ClosedXML, ScottPlot)
+│   ├── NetworkDiagnostic.Visualization/   Interactive WPF chart + topology controls (ScottPlot.WPF)
+│   └── NetworkDiagnostic.GUI/             WPF application: themes, shell, 10 pages, MVVM view models
+├── tests/
+│   ├── UnitTests/                         Scoring, statistics, validation, analytics, alert rules
+│   ├── IntegrationTests/                  Real SQLite, session lifecycle, all report formats, orchestrator E2E
+│   └── PerformanceTests/                  Buffer + bulk persistence sanity gates
+├── scripts/                               Install-Prerequisites / Build-And-Run / Publish-Release
+├── docs/                                  ARCHITECTURE, LIMITATIONS, TESTING
+├── assets/                                Application icon
+└── config/config.example.json             Example settings file
 ```
 
-## GitHub Actions
+## Data storage
 
-Two workflows are included:
+- Database: `%AppData%\NetworkDiagnosticSuiteProfessional\data.db` (WAL mode, versioned migrations)
+- Settings: `%AppData%\NetworkDiagnosticSuiteProfessional\settings.json`
+- Logs: `%AppData%\NetworkDiagnosticSuiteProfessional\logs\application.log` (JSON lines)
+- Reports: default `Documents\NetworkDiagnosticReports` (configurable)
 
-| Workflow | Trigger | Produces |
-| --- | --- | --- |
-| `build-guide.yml` | push / tag / manual | Persian guide PDF → artifact + Release |
-| `build-windows.yml` | tag (`v*`) | win-x64 publish + NSIS Setup → Release |
+**Nothing is ever deleted automatically.** Starting new sessions never removes old history;
+deletion, purge and retention actions are always explicit and confirmed.
 
-Publish a release:
+## Safety and privacy
 
-```bash
-git tag v1.2.1
-git push origin v1.2.1
-```
+- Certificate validation is never bypassed (TLS probes use platform validation)
+- LAN discovery is bounded to the local /24 with capped concurrency and ICMP-only probing
+- Bandwidth tests disclose transfer size in advance (1–100 MB per direction, user-configured)
+- Only whitelisted system commands run (`netsh`, `route`, `arp`, `ip`), never with user input
+- A failed ICMP probe is treated as inconclusive, never as proof that a host is offline
 
-Both artifacts are attached automatically to the matching GitHub Release.
-
-## Data & privacy
-
-- Database, logs and settings live under `%APPDATA%\NetworkDiagnosticSuiteProfessional`.
-- LAN discovery is bounded to the local `/24` (max 254 candidates) by design.
-- Nothing is uploaded anywhere; reports are generated locally.
-
-## License
-
-MIT — see [LICENSE](LICENSE). Fonts: Vazirmatn (OFL) for the guide, Lato (OFL) for PDF reports.
+See `docs/LIMITATIONS.md` for honest, module-by-module limitations.

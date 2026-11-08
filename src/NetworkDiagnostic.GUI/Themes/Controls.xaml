@@ -271,8 +271,11 @@
     </Style>
 
     <Style TargetType="DataGridColumnHeader">
+        <!-- v1.2.0 fix: the header strip keeps its dark navy background in BOTH themes,
+             so the caption must stay white — dark text on the navy strip was the cause of
+             "invisible column headers" in the Light theme. -->
         <Setter Property="Background" Value="{DynamicResource Brush.SidebarActive}"/>
-        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Brush.AccentText}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Padding" Value="10,0"/>
         <Setter Property="BorderThickness" Value="0"/>

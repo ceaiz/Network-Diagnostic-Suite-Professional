@@ -16,6 +16,7 @@
         <DataTemplate DataType="{x:Type vm:DiagnosticsViewModel}"><controls:DiagnosticsPage/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:MonitoringViewModel}"><controls:MonitoringPage/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:TopologyViewModel}"><controls:TopologyPage/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ToolsViewModel}"><controls:ToolsPage/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:AnalyticsViewModel}"><controls:AnalyticsPage/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:TimelineViewModel}"><controls:TimelinePage/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:HistoryViewModel}"><controls:HistoryPage/></DataTemplate>

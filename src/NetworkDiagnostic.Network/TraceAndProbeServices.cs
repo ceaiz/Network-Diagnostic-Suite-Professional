@@ -169,9 +169,9 @@ public sealed class LanDiscoveryService : ILanDiscoveryService
         var hostCount = (int)Math.Min(254u, broadcast > network + 1 ? broadcast - network - 1 : 0u);
         var candidates = Enumerable.Range(1, hostCount).Select(i => FromUInt(network + (uint)i)).Where(ip => !ip.Equals(local)).ToArray();
 
-        // ARP snapshot BEFORE the sweep: Windows keeps entries for firewalled devices that
-        // never answer ping; reading it first lets us spot them without extra traffic.
-        var neighborsBefore = ReadNeighborTable(_inventory);
+        var neighbors = _inventory.CollectLocal(includeWifi: false).Neighbors
+            .GroupBy(n => n.Address, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().MacAddress, StringComparer.OrdinalIgnoreCase);
         var found = new System.Collections.Concurrent.ConcurrentBag<LanHost>();
         using var gate = new SemaphoreSlim(concurrency);
         var tasks = candidates.Select(async ip =>
@@ -181,17 +181,9 @@ public sealed class LanDiscoveryService : ILanDiscoveryService
             {
                 var result = await _ping.PingAsync(ip.ToString(), 1, timeoutMs, 10, ct);
                 var packet = result.Packets.FirstOrDefault();
-                if (packet?.Success != true)
-                {
-                    // First packet often only completes the ARP exchange on a quiet host;
-                    // a retry turns "missing device" into "present device" (accuracy fix).
-                    await Task.Delay(40, ct);
-                    result = await _ping.PingAsync(ip.ToString(), 1, timeoutMs, 10, ct);
-                    packet = result.Packets.FirstOrDefault();
-                }
                 if (packet?.Success == true)
                 {
-                    neighborsBefore.TryGetValue(ip.ToString(), out var mac);
+                    neighbors.TryGetValue(ip.ToString(), out var mac);
                     var hostname = await _dns.ReverseLookupAsync(ip, ct);
                     found.Add(new LanHost(ip.ToString(), hostname, mac, null, true, packet.RoundTripMs));
                 }
@@ -204,47 +196,7 @@ public sealed class LanDiscoveryService : ILanDiscoveryService
             finally { gate.Release(); }
         });
         await Task.WhenAll(tasks);
-
-        // ARP snapshot AFTER the sweep: responses produced fresh entries, and devices that
-        // block ICMP (TVs, IoT, hardened PCs) are now visible so they appear in the graph
-        // as unverified nodes instead of being omitted entirely.
-        var neighborsAfter = ReadNeighborTable(_inventory);
-        foreach (var (address, mac) in neighborsAfter)
-        {
-            if (!IPAddress.TryParse(address, out var neighborIp)) continue;
-            if (neighborIp.Equals(local)) continue;
-            if (ToUInt(neighborIp) < network || ToUInt(neighborIp) > broadcast) continue;
-            if (found.Any(h => string.Equals(h.Address, address, StringComparison.OrdinalIgnoreCase))) continue;
-            found.Add(new LanHost(address, null, mac, null, false, null));
-        }
-
         return [.. found.OrderBy(h => ToUInt(IPAddress.Parse(h.Address)))];
-    }
-
-    private static Dictionary<string, string?> ReadNeighborTable(INetworkInventoryService inventory)
-    {
-        try
-        {
-            return inventory.CollectLocal(includeWifi: false).Neighbors
-                .Where(n => IsRoutableUnicast(n.Address) && n.MacAddress is not null
-                    && !n.MacAddress.Replace(":", "").All(c => c == '0' || c == 'f'))
-                .GroupBy(n => n.Address, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First().MacAddress, StringComparer.OrdinalIgnoreCase);
-        }
-        catch (Exception)
-        {
-            return [];
-        }
-    }
-
-    /// <summary>Filters multicast, broadcast and loopback noise that ARP tables contain.</summary>
-    public static bool IsRoutableUnicast(string address)
-    {
-        if (!IPAddress.TryParse(address, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork) return false;
-        var value = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(ip.GetAddressBytes());
-        if ((value >> 24) is 224 or 255 or 0 or 127) return false; // multicast/broadcast/this-network/loopback
-        if ((value & 0xFFu) == 0xFFu) return false; // subnet broadcast
-        return true;
     }
 
     private static uint ToUInt(IPAddress ip) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(ip.GetAddressBytes());

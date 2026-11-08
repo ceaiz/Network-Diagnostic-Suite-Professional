@@ -15,11 +15,13 @@ public partial class SettingsViewModel : ObservableObject
     private readonly ThemeService _theme;
     private readonly DialogService _dialogs;
     private readonly IUiNotifier _notifier;
+    private readonly LocalDashboardService _dashboard;
 
     public SettingsViewModel(ISettingsService settings, ISessionStore sessions, ThemeService theme,
-        DialogService dialogs, IUiNotifier notifier)
+        DialogService dialogs, IUiNotifier notifier, LocalDashboardService dashboard)
     {
         _settings = settings; _sessions = sessions; _theme = theme; _dialogs = dialogs; _notifier = notifier;
+        _dashboard = dashboard;
         LoadFromSettings();
     }
 
@@ -42,6 +44,18 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _purgeDays = 30;
     [ObservableProperty] private string _settingsPath = "";
 
+    // v1.2.0 -------------------------------------------------------------
+    [ObservableProperty] private bool _enableDnsCache;
+    [ObservableProperty] private int _dnsCacheSeconds;
+    [ObservableProperty] private bool _minimizeToTray;
+    [ObservableProperty] private bool _closeToTray;
+    [ObservableProperty] private bool _showAlertBalloons;
+    [ObservableProperty] private bool _dashboardAutoStart;
+    [ObservableProperty] private int _dashboardPort;
+    [ObservableProperty] private string _dashboardStatus = "";
+    [ObservableProperty] private bool _updateCheckEnabled;
+    [ObservableProperty] private string _gitHubRepo = "";
+
     public ObservableCollection<string> ThemeOptions { get; } = ["Dark", "Light"];
 
     private void LoadFromSettings()
@@ -54,6 +68,11 @@ public partial class SettingsViewModel : ObservableObject
         LatencyWarningMs = s.LatencyWarningMs; LossWarningPercent = s.LossWarningPercent; JitterWarningMs = s.JitterWarningMs;
         CertExpiryWarningDays = s.CertExpiryWarningDays; EnableDemoData = s.EnableDemoData;
         ReportDirectory = s.ReportDirectory; SettingsPath = _settings.SettingsFilePath;
+        EnableDnsCache = s.EnableDnsCache; DnsCacheSeconds = s.DnsCacheSeconds;
+        MinimizeToTray = s.MinimizeToTray; CloseToTray = s.CloseToTray; ShowAlertBalloons = s.ShowAlertBalloons;
+        DashboardAutoStart = s.DashboardAutoStart; DashboardPort = s.DashboardPort;
+        UpdateCheckEnabled = s.UpdateCheckEnabled; GitHubRepo = s.GitHubRepo;
+        RefreshDashboardStatus();
     }
 
     private AppSettings BuildSettings() => new()
@@ -64,7 +83,11 @@ public partial class SettingsViewModel : ObservableObject
         DnsResolvers = [.. DnsResolversText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
         LatencyWarningMs = LatencyWarningMs, LossWarningPercent = LossWarningPercent,
         JitterWarningMs = JitterWarningMs, CertExpiryWarningDays = CertExpiryWarningDays,
-        EnableDemoData = EnableDemoData, ReportDirectory = ReportDirectory
+        EnableDemoData = EnableDemoData, ReportDirectory = ReportDirectory,
+        EnableDnsCache = EnableDnsCache, DnsCacheSeconds = Math.Clamp(DnsCacheSeconds, 5, 3600),
+        MinimizeToTray = MinimizeToTray, CloseToTray = CloseToTray, ShowAlertBalloons = ShowAlertBalloons,
+        DashboardAutoStart = DashboardAutoStart, DashboardPort = Math.Clamp(DashboardPort, 1024, 65535),
+        UpdateCheckEnabled = UpdateCheckEnabled, GitHubRepo = GitHubRepo.Trim()
     };
 
     [RelayCommand]
@@ -73,6 +96,8 @@ public partial class SettingsViewModel : ObservableObject
         var result = _settings.Save(BuildSettings());
         if (!result.Valid) { _dialogs.Warning(result.Error, "Invalid settings"); return; }
         _theme.ApplyFromSettings();
+        NetworkDiagnostic.Network.DnsService.CacheEnabled = EnableDnsCache;
+        NetworkDiagnostic.Network.DnsService.CacheTtlSeconds = Math.Clamp(DnsCacheSeconds, 5, 3600);
         _notifier.ShowToast("Settings saved.", "Good");
         _notifier.SetStatus("Settings saved.");
     }
@@ -117,5 +142,40 @@ public partial class SettingsViewModel : ObservableObject
     {
         var folder = _dialogs.PickFolder("Select report output folder");
         if (folder is not null) ReportDirectory = folder;
+    }
+
+    // ---- v1.2.0: dashboard + update commands -------------------------------
+
+    [RelayCommand]
+    private void StartDashboard()
+    {
+        if (_dashboard.Start()) RefreshDashboardStatus();
+    }
+
+    [RelayCommand]
+    private void StopDashboard()
+    {
+        _dashboard.Stop();
+        RefreshDashboardStatus();
+    }
+
+    private void RefreshDashboardStatus() =>
+        DashboardStatus = _dashboard.IsRunning
+            ? $"Running at {_dashboard.Url} (open it in any browser)"
+            : "Stopped. The dashboard is read-only and binds to 127.0.0.1 only.";
+
+    [RelayCommand]
+    private async Task CheckUpdateAsync()
+    {
+        var repo = string.IsNullOrWhiteSpace(GitHubRepo) ? _settings.Current.GitHubRepo : GitHubRepo.Trim();
+        var current = typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+        _notifier.SetStatus("Checking GitHub Releases for updates…");
+        var info = await NetworkDiagnostic.Network.UpdateChecker.CheckAsync(repo, current);
+        if (info is null)
+            _notifier.ShowToast($"No release information found for '{repo}'. Set owner/repo in Settings.", "Informational");
+        else if (info.IsNewer)
+            _notifier.ShowToast($"Update available: version {info.LatestVersion} is on GitHub Releases.", "Good");
+        else
+            _notifier.ShowToast($"You are up to date (v{current}).", "Good");
     }
 }

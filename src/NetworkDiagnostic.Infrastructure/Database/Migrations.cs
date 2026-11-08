@@ -102,21 +102,6 @@ public static class Migrations
         CREATE INDEX IF NOT EXISTS idx_dns_session ON dns_results(session_id);
         ---
         ALTER TABLE ping_packets ADD COLUMN address TEXT;
-        """),
-        new(3, """
-        -- v1.2.0: covering indexes so history/analytics refreshes never force full scans
-        -- while the monitoring loop keeps writing samples.
-        CREATE INDEX IF NOT EXISTS idx_samples_session_ts ON monitor_samples(session_id, timestamp);
-        ---
-        CREATE INDEX IF NOT EXISTS idx_events_session ON network_events(session_id);
-        ---
-        CREATE INDEX IF NOT EXISTS idx_traces_session ON traceroute_hops(session_id);
-        ---
-        CREATE INDEX IF NOT EXISTS idx_ports_session ON port_results(session_id);
-        ---
-        CREATE INDEX IF NOT EXISTS idx_http_session ON http_results(session_id);
-        ---
-        CREATE INDEX IF NOT EXISTS idx_lan_session ON lan_hosts(session_id);
         """)
     ];
 }

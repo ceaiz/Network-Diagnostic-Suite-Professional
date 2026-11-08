@@ -23,17 +23,6 @@ public partial class StatCard : UserControl
     {
         InitializeComponent();
         Root.DataContext = this;
-        Services.ThemeService.ThemeChanged += OnThemeChanged;
-        Unloaded += (_, _) => Services.ThemeService.ThemeChanged -= OnThemeChanged;
-        Loaded += (_, _) => ApplyStatus();
-    }
-
-    private void OnThemeChanged(object? sender, string theme) => ApplyStatus();
-
-    private void ApplyStatus()
-    {
-        Stripe.Fill = StripeBrush;
-        StatusBadge.Foreground = StripeBrush;
     }
 
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(

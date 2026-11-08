@@ -35,6 +35,17 @@ public sealed class AppSettings
     public double WeightConnectivity { get; set; } = 0.14;
     public int MaxChartPoints { get; set; } = 5000;
 
+    // v1.2.0 ---------------------------------------------------------------
+    public bool EnableDnsCache { get; set; } = true;
+    public int DnsCacheSeconds { get; set; } = 60;
+    public bool MinimizeToTray { get; set; } = false;
+    public bool CloseToTray { get; set; } = true;
+    public bool ShowAlertBalloons { get; set; } = true;
+    public bool DashboardAutoStart { get; set; } = false;
+    public int DashboardPort { get; set; } = 8787;
+    public bool UpdateCheckEnabled { get; set; } = true;
+    public string GitHubRepo { get; set; } = "your-username/NetworkDiagnosticSuiteProfessional";
+
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,

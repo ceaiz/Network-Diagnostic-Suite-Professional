@@ -189,7 +189,7 @@ public sealed class ReportingTests : IDisposable
 
     [Theory]
     [MemberData(nameof(ReportTypes))]
-    public async Task AllReportTypes_ProduceAllSixFormats(string reportType)
+    public async Task AllReportTypes_ProduceAllFiveFormats(string reportType)
     {
         var sessions = await _sessions.ListSessionsAsync(new SessionFilter(null, null, null, null, 5));
         var outDir = Path.Combine(_root, "reports-" + reportType);
@@ -197,18 +197,14 @@ public sealed class ReportingTests : IDisposable
         var request = new ReportRequest(reportType, $"{reportType} test report", ReportSection.All,
             reportType == "Comparison" ? null : sessions[0].Id, [.. sessions.Select(s => s.Id)], outDir);
         var generated = await service.GenerateAsync(request);
-        Assert.Equal(6, generated.Count);
-        foreach (var format in new[] { "pdf", "xlsx", "csv", "json", "txt", "html" })
+        // v1.2.0: PDF was removed from the project by request — five formats remain.
+        Assert.Equal(5, generated.Count);
+        foreach (var format in new[] { "xlsx", "csv", "json", "txt", "html" })
         {
             var file = Assert.Single(generated, g => g.Format == format);
             Assert.True(new FileInfo(file.FilePath).Length > 150, $"{format} report was empty.");
         }
-        // The PDF must be a real PDF; the HTML must reference the chart images.
-        var pdf = Assert.Single(generated, g => g.Format == "pdf");
-        await using var pdfStream = File.OpenRead(pdf.FilePath);
-        var header = new byte[5];
-        await pdfStream.ReadExactlyAsync(header);
-        Assert.Equal("%PDF-", Encoding.ASCII.GetString(header));
+        Assert.DoesNotContain(generated, g => g.Format == "pdf");
     }
 
     [Fact]

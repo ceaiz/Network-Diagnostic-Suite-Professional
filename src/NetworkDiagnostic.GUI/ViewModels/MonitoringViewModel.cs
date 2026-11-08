@@ -22,11 +22,7 @@ public partial class MonitoringViewModel : ObservableObject
         _engine = engine; _sessions = sessions; _settings = settings; _notifier = notifier;
         _engine.SampleCollected += OnSample;
         _engine.AlertRaised += OnAlert;
-        _engine.LoopEndedUnexpectedly += (sender, message) => App.Current.Dispatcher.InvokeAsync(() =>
-        {
-            _notifier.ShowToast($"Monitoring stopped: {message}", "Warning");
-        });
-        _engine.StateChanged += (_, state) => App.Current.Dispatcher.InvokeAsync(() =>
+        _engine.StateChanged += (_, state) => App.Current.Dispatcher.Invoke(() =>
         {
             State = state.ToString();
             IsRunning = state != MonitoringState.Stopped;
@@ -100,7 +96,7 @@ public partial class MonitoringViewModel : ObservableObject
 
     private void OnSample(object? sender, MonitorSampleModel sample)
     {
-        App.Current.Dispatcher.InvokeAsync(() =>
+        App.Current.Dispatcher.Invoke(() =>
         {
             SampleCount++;
             LatencySeries.Add(sample.Timestamp, sample.InternetMs ?? 0);
@@ -121,7 +117,7 @@ public partial class MonitoringViewModel : ObservableObject
 
     private void OnAlert(object? sender, NetworkEvent e)
     {
-        App.Current.Dispatcher.InvokeAsync(() =>
+        App.Current.Dispatcher.Invoke(() =>
         {
             Events.Insert(0, new EventRow(e.Timestamp.ToLocalTime().ToString("HH:mm:ss"), e.SeverityName, e.CategoryName, e.Message));
             while (Events.Count > 100) Events.RemoveAt(Events.Count - 1);

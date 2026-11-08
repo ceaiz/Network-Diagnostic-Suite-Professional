@@ -33,6 +33,38 @@ public sealed class ReportService
         return Render(document, request.OutputDirectory);
     }
 
+    /// <summary>Quick single-session export in selected formats (json, csv, html, txt, xlsx) without the Reports page.</summary>
+    public async Task<IReadOnlyList<GeneratedReport>> ExportSessionFormatsAsync(
+        long sessionId, string outputDirectory, IReadOnlyList<string> extensions, CancellationToken ct = default)
+    {
+        var document = await BuildTechnicalAsync(new ReportRequest("Technical", "Session export",
+            ReportSection.All, sessionId, [], outputDirectory), ct);
+        Directory.CreateDirectory(outputDirectory);
+        var baseName = Sanitize($"session_{sessionId}_{document.GeneratedAt:yyyyMMdd_HHmmss}");
+        var writers = new List<IReportWriter>();
+        foreach (var ext in extensions)
+        {
+            IReportWriter? w = ext.ToLowerInvariant() switch
+            {
+                "json" => new Writers.JsonReportWriter(),
+                "csv" => new Writers.CsvReportWriter(),
+                "html" => new Writers.HtmlReportWriter(),
+                "txt" => new Writers.TxtReportWriter(),
+                "xlsx" => new Writers.XlsxReportWriter(),
+                _ => null
+            };
+            if (w is not null) writers.Add(w);
+        }
+        var generated = new List<GeneratedReport>();
+        foreach (var writer in writers)
+        {
+            var path = Path.Combine(outputDirectory, $"{baseName}.{writer.Extension}");
+            await writer.WriteAsync(document, path);
+            generated.Add(new GeneratedReport(writer.Extension, path));
+        }
+        return generated;
+    }
+
     public ReportDocument BuildEmpty(string type, string title)
     {
         var doc = new ReportDocument { ReportType = type, Title = title };
@@ -280,7 +312,7 @@ public sealed class ReportService
         IReportWriter[] writers =
         [
             new CsvReportWriter(), new JsonReportWriter(), new TxtReportWriter(),
-            new HtmlReportWriter(), new XlsxReportWriter(), new PdfReportWriter()
+            new HtmlReportWriter(), new XlsxReportWriter()
         ];
         var generated = new List<GeneratedReport>();
         foreach (var writer in writers)

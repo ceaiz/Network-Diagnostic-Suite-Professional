@@ -42,8 +42,21 @@ public partial class DiagnosticsViewModel : ObservableObject
     public ObservableCollection<string> Warnings { get; } = [];
     public ObservableCollection<string> Output { get; } = [];
 
+    private CancellationTokenSource? _runCts;
+
     [RelayCommand]
     private void RunQuick() => _ = RunAsync(quick: true);
+
+    /// <summary>Cancels the running diagnostic session. Runs live in the view model (not the
+    /// page), so switching navigation pages NEVER stops or resets a run — v1.2.0 fix.</summary>
+    [RelayCommand]
+    private void CancelRun()
+    {
+        if (!IsBusy) return;
+        _runCts?.Cancel();
+        ProgressText = "Cancelling…";
+        Output.Add($"[{DateTime.Now:HH:mm:ss}] Cancellation requested.");
+    }
 
     [RelayCommand]
     private async Task RunAsync(bool quick = false)
@@ -58,6 +71,7 @@ public partial class DiagnosticsViewModel : ObservableObject
         IsBusy = true;
         Findings.Clear(); Warnings.Clear(); Output.Clear(); QualityScore = null;
         ResultSummary = "";
+        _runCts = new CancellationTokenSource();
         var s = _settings.Current;
         var options = new DiagnosticRunOptions(
             $"{(quick ? "Quick" : "Custom")} run {DateTime.Now:yyyy-MM-dd HH:mm}", Target.Trim(),
@@ -71,7 +85,7 @@ public partial class DiagnosticsViewModel : ObservableObject
         {
             ProgressText = "Running diagnostics…";
             Output.Add($"[{DateTime.Now:HH:mm:ss}] Session started — target {options.Target}");
-            var outcome = await _orchestrator.RunAsync(options);
+            var outcome = await _orchestrator.RunAsync(options, _runCts.Token);
             foreach (var warning in outcome.Warnings) Warnings.Add(warning);
             foreach (var finding in outcome.Findings)
                 Findings.Add(new FindingRow(finding.Severity.ToString(), finding.Title, finding.Evidence,
@@ -89,6 +103,8 @@ public partial class DiagnosticsViewModel : ObservableObject
         catch (OperationCanceledException)
         {
             ProgressText = "Cancelled.";
+            Output.Add($"[{DateTime.Now:HH:mm:ss}] Session cancelled — partial results were kept.");
+            _notifier.SetStatus("Diagnostic run cancelled.");
         }
         catch (Exception ex)
         {
@@ -96,7 +112,12 @@ public partial class DiagnosticsViewModel : ObservableObject
             Warnings.Add("Run failed: " + ex.Message);
             _notifier.ShowToast("Diagnostic run failed: " + ex.Message, "Critical");
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            IsBusy = false;
+            _runCts?.Dispose();
+            _runCts = null;
+        }
     }
 }
 

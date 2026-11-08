@@ -9,52 +9,33 @@ using ScottPlot;
 namespace NetworkDiagnostic.Visualization.Controls;
 
 /// <summary>
-/// Interactive topology graph: devices as nodes with visible labels, verified links as solid
-/// edges and inferred relationships as dashed edges. Only discovered information is drawn.
-/// The view restyles itself whenever the WPF theme changes — no interaction required.
+/// Interactive topology graph: devices as nodes, verified links as edges.
+/// Only discovered information is drawn; relationships are marked verified/unverified by the builder.
 /// </summary>
 public partial class TopologyView : UserControl
 {
     private List<TopologyNode> _nodes = [];
-    private TopologyGraph? _lastGraph;
-    private string? _lastTitle;
 
     public TopologyView()
     {
         InitializeComponent();
         PlotControl.MouseLeftButtonUp += OnClick;
-        PlotTheme.Style(PlotControl.Plot);
-        Loaded += (_, _) =>
-        {
-            PlotTheme.ThemeChanged -= OnThemeChanged;
-            PlotTheme.ThemeChanged += OnThemeChanged;
-        };
-        Unloaded += (_, _) => PlotTheme.ThemeChanged -= OnThemeChanged;
-    }
-
-    private void OnThemeChanged(object? sender, string theme)
-    {
-        PlotTheme.Style(PlotControl.Plot);
-        if (_lastGraph is not null) SetGraph(_lastGraph, _lastTitle);
     }
 
     public void SetGraph(TopologyGraph graph, string? title = null)
     {
-        _lastGraph = graph;
-        _lastTitle = title;
         TitleText.Text = title ?? "Network topology";
         _nodes = [.. graph.Nodes];
         var plot = PlotControl.Plot;
         plot.Clear();
-        PlotTheme.Style(plot);
         foreach (var edge in graph.Edges)
         {
             var from = graph.Nodes.FirstOrDefault(n => n.Id == edge.FromId);
             var to = graph.Nodes.FirstOrDefault(n => n.Id == edge.ToId);
             if (from is null || to is null) continue;
             var line = plot.Add.Line(new Coordinates(from.X, from.Y), new Coordinates(to.X, to.Y));
-            line.Color = edge.Verified ? Colors.SteelBlue : PlotTheme.CurrentGridColor;
-            line.LineWidth = edge.Verified ? 2f : 1.2f;
+            line.Color = edge.Verified ? Colors.SteelBlue : Colors.Gray;
+            line.LineWidth = edge.Verified ? 2f : 1f;
             line.LinePattern = edge.Verified ? LinePattern.Solid : LinePattern.Dashed;
         }
         foreach (var node in graph.Nodes)
@@ -64,21 +45,40 @@ public partial class TopologyView : UserControl
             {
                 "Local" => Colors.SeaGreen,
                 "Gateway" => Colors.OrangeRed,
-                "Internet" => Colors.Purple,
                 _ => node.Reachable ? Colors.SteelBlue : Colors.Gray
             };
-            marker.Size = node.Kind switch { "Local" or "Gateway" or "Internet" => 14, _ => 10 };
-            marker.Shape = MarkerShape.FilledCircle;
-            // A topology without labels is unreadable: every node gets its name/IP next to it.
-            var label = plot.Add.Text(node.Label, node.X, node.Y);
-            label.LabelFontColor = PlotTheme.CurrentTextColor;
-            label.LabelFontSize = 11;
-            label.OffsetY = node.Kind is "Local" or "Gateway" or "Internet" ? -22 : -16;
+            // v1.2.0: distinct shapes per device kind — a graphical device "icon".
+            marker.Shape = node.Kind switch
+            {
+                "Local" => MarkerShape.FilledSquare,
+                "Gateway" => MarkerShape.FilledDiamond,
+                _ => MarkerShape.FilledCircle
+            };
+            marker.Size = node.Kind switch { "Local" or "Gateway" => 15, _ => 11 };
+
+            // Name label above the node.
+            var name = plot.Add.Text(Truncate(node.Label, 34), node.X, node.Y - 0.055);
+            name.LabelFontSize = 11;
+            name.LabelBold = true;
+            name.LabelFontColor = Colors.Black;
+            name.LabelBackgroundColor = Colors.White;
+            name.LabelBorderColor = Colors.LightGray;
+            name.LabelPadding = 3;
+
+            // IP + live latency below the node (v1.2.0 live ping keeps this fresh).
+            var detail = node.LatencyMs.HasValue
+                ? $"{node.IpAddress}\n{node.LatencyMs:F1} ms"
+                : node.IpAddress;
+            var sub = plot.Add.Text(detail, node.X, node.Y + 0.06);
+            sub.LabelFontSize = 9;
+            sub.LabelFontColor = node.Reachable ? Colors.DarkSlateGray : Colors.Gray;
         }
         plot.Axes.SetLimitsX(-0.35, 1.35);
-        plot.Axes.SetLimitsY(-0.25, 1.25);
+        plot.Axes.SetLimitsY(-0.25, 1.2);
         PlotControl.Refresh();
     }
+
+    private static string Truncate(string text, int max) => text.Length <= max ? text : text[..(max - 1)] + "…";
 
     private void OnClick(object sender, MouseButtonEventArgs e)
     {
@@ -104,7 +104,7 @@ public partial class TopologyView : UserControl
     private void Fit_Click(object sender, RoutedEventArgs e)
     {
         PlotControl.Plot.Axes.SetLimitsX(-0.35, 1.35);
-        PlotControl.Plot.Axes.SetLimitsY(-0.25, 1.25);
+        PlotControl.Plot.Axes.SetLimitsY(-0.25, 1.2);
         PlotControl.Refresh();
     }
 

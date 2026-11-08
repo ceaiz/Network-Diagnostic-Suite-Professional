@@ -8,10 +8,6 @@ public sealed class ThemeService(Core.Abstractions.ISettingsService settings)
     private const string DarkSource = "Themes/Colors.Dark.xaml";
     private const string LightSource = "Themes/Colors.Light.xaml";
 
-    /// <summary>Raised after a theme was applied so chart hosts and other code-rendered
-    /// surfaces (ScottPlot plots, StatCard stripes) can repaint with the new palette.</summary>
-    public static event EventHandler<string>? ThemeChanged;
-
     public string CurrentTheme { get; private set; } = "Dark";
 
     public void ApplyFromSettings()
@@ -26,16 +22,10 @@ public sealed class ThemeService(Core.Abstractions.ISettingsService settings)
         var dictionaries = Application.Current.Resources.MergedDictionaries;
         var colors = dictionaries.FirstOrDefault(d => d.Source is not null &&
             (d.Source.OriginalString.Contains("Colors.Dark") || d.Source.OriginalString.Contains("Colors.Light")));
-        // Replacing the whole dictionary instance (instead of mutating .Source on the same
-        // instance) is what reliably invalidates every realized DynamicResource reference.
-        // Mutating Source leaves already-evaluated lookups stale until the element is
-        // re-rendered by interaction — the "text invisible until clicked" bug.
-        var fresh = new ResourceDictionary { Source = new Uri(source, UriKind.Relative) };
-        var index = colors is null ? -1 : dictionaries.IndexOf(colors);
-        if (index >= 0)
-            dictionaries[index] = fresh;
+        if (colors is not null)
+            colors.Source = new Uri(source, UriKind.Relative);
         else
-            dictionaries.Insert(0, fresh);
+            dictionaries.Insert(0, new ResourceDictionary { Source = new Uri(source, UriKind.Relative) });
         CurrentTheme = themeName;
         var current = settings.Current;
         if (!string.Equals(current.Theme, themeName, StringComparison.OrdinalIgnoreCase))
@@ -43,8 +33,6 @@ public sealed class ThemeService(Core.Abstractions.ISettingsService settings)
             current.Theme = themeName;
             settings.Save(current);
         }
-        ThemeChanged?.Invoke(this, themeName);
-        NetworkDiagnostic.Visualization.PlotTheme.Apply(themeName);
     }
 
     public void Toggle() => ApplyTheme(CurrentTheme == "Dark" ? "Light" : "Dark");

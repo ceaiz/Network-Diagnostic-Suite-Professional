@@ -44,8 +44,6 @@ public static class AlertRules
 /// <summary>
 /// Long-running monitor loop. Guarantees a single active loop, supports pause/resume/stop,
 /// never blocks the UI (all work is async) and persists each sample plus raised alerts.
-/// The loop is fault-tolerant: transient storage errors are retried with backoff instead of
-/// silently ending the monitoring session, and any self-termination is reported to the UI.
 /// </summary>
 public sealed class MonitoringEngine
 {
@@ -58,8 +56,6 @@ public sealed class MonitoringEngine
     private CancellationTokenSource? _cts;
     private Task? _loop;
     private volatile bool _paused;
-    private bool _stopRequested;
-    private const int MaxConsecutiveFailures = 20;
 
     public MonitoringEngine(IPingService ping, IDnsService dns, IHttpProbeService http,
         IEventRecorder events, IMeasurementPersistence persister)
@@ -72,8 +68,6 @@ public sealed class MonitoringEngine
     public event EventHandler<MonitorSampleModel>? SampleCollected;
     public event EventHandler<NetworkEvent>? AlertRaised;
     public event EventHandler<MonitoringState>? StateChanged;
-    /// <summary>Raised when the loop ends on its own (persistent storage errors and similar), not because the user stopped it.</summary>
-    public event EventHandler<string>? LoopEndedUnexpectedly;
 
     /// <summary>
     /// Starts the monitoring loop. The returned task completes as soon as the loop has
@@ -89,23 +83,14 @@ public sealed class MonitoringEngine
             if (_loop is not null && !_loop.IsCompleted)
                 throw new InvalidOperationException("A monitoring loop is already running. Stop it before starting a new one.");
             _paused = false;
-            _stopRequested = false;
             _cts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
             _loop = RunLoopAsync(gateway, Math.Clamp(intervalSeconds, 1, 3600), latencyWarningMs,
                 lossWarningPercent, jitterWarningMs, sessionId, _cts.Token);
-            _ = _loop.ContinueWith(static (t, state) =>
+            _ = _loop.ContinueWith(static t =>
             {
-                _ = t.Exception; // observe loop faults so they never become unobserved task exceptions
-                var engine = (MonitoringEngine)state!;
-                bool userStopped;
-                lock (engine._sync) { userStopped = engine._stopRequested; }
-                if (userStopped) return; // StopAsync already reported the state change.
-                // A self-terminated loop must never leave the UI believing the monitor
-                // is still running: report the real state plus the reason.
-                var message = t.Exception?.GetBaseException().Message ?? "The monitoring loop ended unexpectedly.";
-                engine.LoopEndedUnexpectedly?.Invoke(engine, message);
-                engine.StateChanged?.Invoke(engine, MonitoringState.Stopped);
-            }, this, TaskContinuationOptions.ExecuteSynchronously);
+                // Observe loop faults so they never become unobserved task exceptions.
+                _ = t.Exception;
+            }, TaskContinuationOptions.OnlyOnFaulted);
             StateChanged?.Invoke(this, MonitoringState.Running);
             return Task.CompletedTask;
         }
@@ -135,7 +120,6 @@ public sealed class MonitoringEngine
         {
             cts = _cts; loop = _loop;
             _paused = false;
-            _stopRequested = true;
         }
         if (cts is not null)
         {
@@ -163,51 +147,44 @@ public sealed class MonitoringEngine
         var previousGatewayUp = true;
         double? previousLoss = null;
         double? previousLatency = null;
-        var consecutiveFailures = 0;
         while (!ct.IsCancellationRequested)
         {
+            try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
+            if (_paused) continue;
             var started = DateTimeOffset.UtcNow;
-            try
-            {
-                await Task.Delay(250, ct);
-                if (_paused) continue;
-                var sample = await CollectSampleAsync(gateway, ct);
-                var latency = sample.InternetMs;
-                var jitter = latency.HasValue && previousLatency.HasValue ? Math.Abs(latency.Value - previousLatency.Value) : (double?)null;
-                previousLatency = latency;
-                var alerts = AlertRules.Evaluate(sample, latencyWarningMs, lossWarningPercent, jitterWarningMs,
-                    previousInternetUp, previousGatewayUp, previousLoss, latency, jitter);
-                previousInternetUp = sample.InternetUp;
-                previousGatewayUp = sample.GatewayUp;
-                previousLoss = sample.LossPercent;
-
-                SampleCollected?.Invoke(this, sample);
-                await _persister.SaveMonitorSampleAsync(sessionId, sample);
-                foreach (var alert in alerts)
-                {
-                    AlertRaised?.Invoke(this, alert);
-                    await _events.RecordAsync(alert with { SessionId = sessionId });
-                }
-                consecutiveFailures = 0;
-            }
+            var gatewayTask = gateway is null ? Task.FromResult<PingResult?>(null) : TryPingAsync(gateway, ct);
+            var internetTask = TryPingAsync("1.1.1.1", ct);
+            var dnsTask = TryDnsAsync(ct);
+            var httpTask = TryHttpAsync(ct);
+            try { await Task.WhenAll(gatewayTask, internetTask, dnsTask, httpTask); }
             catch (OperationCanceledException) { break; }
-            catch (Exception ex)
+            var gatewayPing = gatewayTask.Result;
+            var internetPing = internetTask.Result;
+            var dnsResult = dnsTask.Result;
+            var httpResult = httpTask.Result;
+
+            var latency = internetPing?.Statistics.AverageMs;
+            var jitter = latency.HasValue && previousLatency.HasValue ? Math.Abs(latency.Value - previousLatency.Value) : (double?)null;
+            previousLatency = latency;
+            var loss = internetPing?.Statistics.PacketLossPercent;
+            var sample = new MonitorSampleModel(
+                started, gatewayPing?.Statistics.AverageMs, latency, loss, jitter,
+                dnsResult?.ElapsedMs, httpResult?.TotalMs,
+                gatewayPing?.Statistics.Received > 0, internetPing?.Statistics.Received > 0,
+                dnsResult?.Success == true, httpResult?.Success == true);
+
+            var alerts = AlertRules.Evaluate(sample, latencyWarningMs, lossWarningPercent, jitterWarningMs,
+                previousInternetUp, previousGatewayUp, previousLoss, latency, jitter);
+            previousInternetUp = sample.InternetUp;
+            previousGatewayUp = sample.GatewayUp;
+            previousLoss = loss;
+
+            SampleCollected?.Invoke(this, sample);
+            await _persister.SaveMonitorSampleAsync(sessionId, sample);
+            foreach (var alert in alerts)
             {
-                // Resilience guarantee: a transient storage error (for example database
-                // contention while another page refreshes its history) must never silently
-                // kill the monitor. Retry with backoff; stop only if it keeps failing.
-                consecutiveFailures++;
-                if (consecutiveFailures >= MaxConsecutiveFailures)
-                {
-                    LoopEndedUnexpectedly?.Invoke(this,
-                        $"Monitoring stopped after {consecutiveFailures} consecutive storage failures: {ex.Message}");
-                    StateChanged?.Invoke(this, MonitoringState.Stopped);
-                    return;
-                }
-                SampleCollected?.Invoke(this, new MonitorSampleModel(
-                    DateTimeOffset.UtcNow, null, null, null, null, null, null, false, false, false, false));
-                try { await Task.Delay(TimeSpan.FromSeconds(1), ct); }
-                catch (OperationCanceledException) { return; }
+                AlertRaised?.Invoke(this, alert);
+                await _events.RecordAsync(alert with { SessionId = sessionId });
             }
             var elapsed = DateTimeOffset.UtcNow - started;
             var remaining = TimeSpan.FromSeconds(intervalSeconds) - elapsed;
@@ -219,28 +196,6 @@ public sealed class MonitoringEngine
         }
     }
 
-    private async Task<MonitorSampleModel> CollectSampleAsync(string? gateway, CancellationToken ct)
-    {
-        var started = DateTimeOffset.UtcNow;
-        var gatewayTask = gateway is null ? Task.FromResult<PingResult?>(null) : TryPingAsync(gateway, ct);
-        var internetTask = TryPingAsync("1.1.1.1", ct);
-        var dnsTask = TryDnsAsync(ct);
-        var httpTask = TryHttpAsync(ct);
-        try { await Task.WhenAll(gatewayTask, internetTask, dnsTask, httpTask); }
-        catch (OperationCanceledException) { throw; }
-        var gatewayPing = gatewayTask.Result;
-        var internetPing = internetTask.Result;
-        var dnsResult = dnsTask.Result;
-        var httpResult = httpTask.Result;
-
-        return new MonitorSampleModel(
-            started, gatewayPing?.Statistics.AverageMs, internetPing?.Statistics.AverageMs,
-            internetPing?.Statistics.PacketLossPercent, null,
-            dnsResult?.ElapsedMs, httpResult?.TotalMs,
-            gatewayPing?.Statistics.Received > 0, internetPing?.Statistics.Received > 0,
-            dnsResult?.Success == true, httpResult?.Success == true);
-    }
-
     private async Task<PingResult?> TryPingAsync(string target, CancellationToken ct)
     {
         try { return await _ping.PingOnceAsync(target, 1200, ct); }
@@ -250,7 +205,7 @@ public sealed class MonitoringEngine
 
     private async Task<DnsAnswer?> TryDnsAsync(CancellationToken ct)
     {
-        try { return await _dns.QueryAsync("cloudflare.com", "A", null, 1800, ct); }
+        try { return await _dns.QueryAsync("cloudflare.com", "A", null, 1800, ct, useCache: false); }
         catch (OperationCanceledException) { throw; }
         catch (Exception) { return null; }
     }
