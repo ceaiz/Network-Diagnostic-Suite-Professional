@@ -20,6 +20,12 @@
     <SolidColorBrush x:Key="Brush.Sidebar" Color="{StaticResource Color.Sidebar}"/>
     <SolidColorBrush x:Key="Brush.SidebarHover" Color="#FF16202E"/>
     <SolidColorBrush x:Key="Brush.SidebarActive" Color="#FF1B2C41"/>
+    <!-- Text on dark surfaces (sidebar, title bar, selected rows, accent fills). -->
+    <SolidColorBrush x:Key="Brush.SidebarText" Color="#FFE7EEF7"/>
+    <SolidColorBrush x:Key="Brush.SidebarTextMuted" Color="#FF93A5BC"/>
+    <SolidColorBrush x:Key="Brush.TitleBarText" Color="#FFE7EEF7"/>
+    <SolidColorBrush x:Key="Brush.OnAccent" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="Brush.OnSelection" Color="#FFFFFFFF"/>
     <SolidColorBrush x:Key="Brush.Card" Color="{StaticResource Color.Card}"/>
     <SolidColorBrush x:Key="Brush.CardBorder" Color="{StaticResource Color.CardBorder}"/>
     <SolidColorBrush x:Key="Brush.TextPrimary" Color="{StaticResource Color.TextPrimary}"/>

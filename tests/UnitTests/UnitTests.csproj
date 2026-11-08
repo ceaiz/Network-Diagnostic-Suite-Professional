@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetworkDiagnostic.Core\NetworkDiagnostic.Core.csproj" />
+    <ProjectReference Include="..\..\src\NetworkDiagnostic.Network\NetworkDiagnostic.Network.csproj" />
     <ProjectReference Include="..\..\src\NetworkDiagnostic.Analytics\NetworkDiagnostic.Analytics.csproj" />
     <ProjectReference Include="..\..\src\NetworkDiagnostic.Monitoring\NetworkDiagnostic.Monitoring.csproj" />
     <ProjectReference Include="..\..\src\NetworkDiagnostic.Diagnostics\NetworkDiagnostic.Diagnostics.csproj" />

@@ -17,9 +17,14 @@
                     <TextBox Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,10"/>
                     <StackPanel Orientation="Horizontal">
                         <Button Command="{Binding RunQuickCommand}" Content="Quick test" Margin="0,0,8,0"/>
-                        <Button Command="{Binding RunAsyncCommand}" Content="Run selected tests" Margin="0,0,8,0"/>
-                        <Button Command="{Binding CancelRunCommand}" Content="Cancel" Background="#B3453F"
-                                IsEnabled="{Binding IsBusy}" ToolTip="Cancels the running session; results already collected are kept"/>
+                        <Button Command="{Binding RunAsyncCommand}" Content="Run selected tests"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="Export last run:" VerticalAlignment="Center" Margin="0,0,8,0"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"/>
+                        <Button Command="{Binding ExportCommand}" CommandParameter="json" Content="JSON" Margin="0,0,6,0"/>
+                        <Button Command="{Binding ExportCommand}" CommandParameter="csv" Content="CSV" Margin="0,0,6,0"/>
+                        <Button Command="{Binding ExportCommand}" CommandParameter="html" Content="HTML" Margin="0,0,6,0"/>
                     </StackPanel>
                 </StackPanel>
             </GroupBox>

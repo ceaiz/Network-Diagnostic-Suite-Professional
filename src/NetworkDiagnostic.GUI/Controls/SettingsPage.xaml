@@ -65,39 +65,42 @@
                         </StackPanel>
                     </Grid>
                 </GroupBox>
-                <GroupBox Header="Caching, tray behaviour and updates (new in v1.2.0)">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <CheckBox Content="Cache DNS answers (faster repeated lookups)" IsChecked="{Binding EnableDnsCache}" Margin="0,2"/>
-                            <TextBlock Text="DNS cache lifetime (seconds, 5-3600)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding DnsCacheSeconds}" Width="120" HorizontalAlignment="Left"/>
-                            <CheckBox Content="Minimize to system tray" IsChecked="{Binding MinimizeToTray}" Margin="0,10,0,2"/>
-                            <CheckBox Content="Close button hides to tray (Exit from tray menu)" IsChecked="{Binding CloseToTray}" Margin="0,2"/>
-                            <CheckBox Content="Show alert balloons while in tray" IsChecked="{Binding ShowAlertBalloons}" Margin="0,2"/>
+                <GroupBox Header="Tray, background and notifications">
+                    <StackPanel>
+                        <CheckBox Content="Show icon in the system tray (notification area)" IsChecked="{Binding ShowTrayIcon}" Margin="0,2"/>
+                        <CheckBox Content="Closing the window hides it to the tray (app keeps running)" IsChecked="{Binding CloseToTray}" Margin="0,2"/>
+                        <CheckBox Content="Keep monitoring running in the background while the window is hidden"
+                                  IsChecked="{Binding BackgroundMonitoring}" Margin="0,2"/>
+                        <CheckBox Content="Show a tray notification when network quality drops sharply"
+                                  IsChecked="{Binding NotifyOnQualityDrop}" Margin="0,2"/>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="Web dashboard">
+                    <StackPanel>
+                        <CheckBox Content="Run the local web dashboard (view live status in a browser)"
+                                  IsChecked="{Binding WebDashboardEnabled}" Margin="0,2"/>
+                        <StackPanel Orientation="Horizontal" Margin="14,6,0,0">
+                            <TextBlock Text="Port:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding WebDashboardPort}" Width="80"/>
+                            <TextBlock Text="  Applied after Save — open http://localhost:PORT/ in any browser on this PC."
+                                       VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                            <CheckBox Content="Start local web dashboard automatically" IsChecked="{Binding DashboardAutoStart}" Margin="0,2"/>
-                            <TextBlock Text="Dashboard port (1024-65535)" Style="{StaticResource SectionLabel}"/>
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBox Text="{Binding DashboardPort}" Margin="0,0,6,0"/>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <Button Command="{Binding StartDashboardCommand}" Content="Start" Margin="0,0,6,0"/>
-                                    <Button Command="{Binding StopDashboardCommand}" Content="Stop"/>
-                                </StackPanel>
-                            </Grid>
-                            <TextBlock Text="{Binding DashboardStatus}" FontSize="11.5" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0"/>
-                            <CheckBox Content="Check GitHub Releases for updates on startup" IsChecked="{Binding UpdateCheckEnabled}" Margin="0,10,0,2"/>
-                            <TextBlock Text="GitHub repository (owner/repo) for update checks" Style="{StaticResource SectionLabel}"/>
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBox Text="{Binding GitHubRepo}" Margin="0,0,6,0"/>
-                                <Button Grid.Column="1" Command="{Binding CheckUpdateCommand}" Content="Check now"/>
-                            </Grid>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="Performance and updates">
+                    <StackPanel>
+                        <CheckBox Content="Cache successful DNS answers for 5 minutes (faster repeated lookups)"
+                                  IsChecked="{Binding DnsCacheEnabled}" Margin="0,2"/>
+                        <CheckBox Content="Run independent diagnostic stages in parallel (faster full runs)"
+                                  IsChecked="{Binding ParallelDiagnostics}" Margin="0,2"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="GitHub repository for update checks (owner/name):" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding UpdateRepository}" Width="280"
+                                     ToolTip="Used to poll GitHub Releases for newer versions. Example: youruser/NetworkDiagnosticSuiteProfessional"/>
                         </StackPanel>
-                    </Grid>
+                        <TextBlock Text="{Binding AppVersion, StringFormat=Installed version: {0}}"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5" Margin="0,8,0,0"/>
+                    </StackPanel>
                 </GroupBox>
                 <GroupBox Header="Data and reports">
                     <StackPanel>

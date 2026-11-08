@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -20,38 +19,7 @@ public sealed class DnsService : IDnsService
     private readonly INetworkInventoryService? _inventory;
     public DnsService(INetworkInventoryService? inventory = null) => _inventory = inventory;
 
-    // ---- Response cache (v1.2.0): successful answers are reused for a short TTL so
-    // repeated tool lookups and monitoring probes do not hammer resolvers. ----
-    private static readonly ConcurrentDictionary<string, (DateTimeOffset ExpiresAt, DnsAnswer Answer)> ResponseCache = new();
-    public static int CacheTtlSeconds { get; set; } = 60;
-    public static bool CacheEnabled { get; set; } = true;
-    public static void ClearCache() => ResponseCache.Clear();
-    public static int CacheCount => ResponseCache.Count;
-
-    private static string CacheKey(string name, string recordType, string? resolver) =>
-        $"{name.Trim().TrimEnd('.').ToLowerInvariant()}|{recordType.ToUpperInvariant()}|{resolver ?? "system"}";
-
-    public async Task<DnsAnswer> QueryAsync(string name, string recordType, string? resolver, int timeoutMs,
-        CancellationToken ct = default, bool useCache = true)
-    {
-        var key = CacheKey(name, recordType, resolver);
-        if (useCache && CacheEnabled && ResponseCache.TryGetValue(key, out var hit) && hit.ExpiresAt > DateTimeOffset.UtcNow)
-            return hit.Answer with { ElapsedMs = 0 };
-
-        var answer = await QueryCoreAsync(name, recordType, resolver, timeoutMs, ct);
-        if (CacheEnabled && answer.Success)
-        {
-            ResponseCache[key] = (DateTimeOffset.UtcNow.AddSeconds(CacheTtlSeconds), answer);
-            while (ResponseCache.Count > 256)
-            {
-                var oldest = ResponseCache.MinBy(kv => kv.Value.ExpiresAt);
-                ResponseCache.TryRemove(oldest.Key, out _);
-            }
-        }
-        return answer;
-    }
-
-    private async Task<DnsAnswer> QueryCoreAsync(string name, string recordType, string? resolver, int timeoutMs, CancellationToken ct)
+    public async Task<DnsAnswer> QueryAsync(string name, string recordType, string? resolver, int timeoutMs, CancellationToken ct = default)
     {
         var started = DateTimeOffset.UtcNow;
         var watch = Stopwatch.StartNew();
@@ -97,7 +65,7 @@ public sealed class DnsService : IDnsService
 
     public async Task<IReadOnlyList<DnsAnswer>> BenchmarkAsync(string name, IReadOnlyList<string> resolvers, int timeoutMs, CancellationToken ct = default)
     {
-        var tasks = resolvers.Select(r => QueryAsync(name, "A", r == "System" ? null : r, timeoutMs, ct, useCache: false)).ToArray();
+        var tasks = resolvers.Select(r => QueryAsync(name, "A", r == "System" ? null : r, timeoutMs, ct)).ToArray();
         await Task.WhenAll(tasks);
         return [.. tasks.Select(t => t.Result)];
     }

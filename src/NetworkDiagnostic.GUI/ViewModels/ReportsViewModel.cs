@@ -80,7 +80,7 @@ public partial class ReportsViewModel : ObservableObject
             var generated = await _reports.GenerateAsync(request);
             foreach (var g in generated) Generated.Add(g);
             StatusText = $"Report generated in {outputDir}.";
-            _notifier.ShowToast($"{SelectedReportType} report generated (XLSX, CSV, JSON, TXT, HTML).", "Good");
+            _notifier.ShowToast($"{SelectedReportType} report generated (HTML, XLSX, CSV, JSON, TXT).", "Good");
         }
         catch (Exception ex)
         {

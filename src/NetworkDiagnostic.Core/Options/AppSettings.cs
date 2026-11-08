@@ -35,16 +35,24 @@ public sealed class AppSettings
     public double WeightConnectivity { get; set; } = 0.14;
     public int MaxChartPoints { get; set; } = 5000;
 
-    // v1.2.0 ---------------------------------------------------------------
-    public bool EnableDnsCache { get; set; } = true;
-    public int DnsCacheSeconds { get; set; } = 60;
-    public bool MinimizeToTray { get; set; } = false;
+    // --- v1.3.0: tray, background monitoring, dashboard, updates, caching ---
+    /// <summary>Show the notification-area icon.</summary>
+    public bool ShowTrayIcon { get; set; } = true;
+    /// <summary>Closing the main window hides it to the tray instead of exiting.</summary>
     public bool CloseToTray { get; set; } = true;
-    public bool ShowAlertBalloons { get; set; } = true;
-    public bool DashboardAutoStart { get; set; } = false;
-    public int DashboardPort { get; set; } = 8787;
-    public bool UpdateCheckEnabled { get; set; } = true;
-    public string GitHubRepo { get; set; } = "your-username/NetworkDiagnosticSuiteProfessional";
+    /// <summary>Keep monitoring (and alerts) running while the window is hidden.</summary>
+    public bool BackgroundMonitoring { get; set; } = true;
+    /// <summary>Notify (tray balloon) when the measured quality score drops sharply.</summary>
+    public bool NotifyOnQualityDrop { get; set; } = true;
+    /// <summary>Run the local web dashboard (http://localhost:port).</summary>
+    public bool WebDashboardEnabled { get; set; } = false;
+    public int WebDashboardPort { get; set; } = 5050;
+    /// <summary>Owner/name of the GitHub repository used for update checks; empty = built-in default.</summary>
+    public string UpdateRepository { get; set; } = "";
+    /// <summary>Cache successful DNS answers for a few minutes to speed up repeated lookups.</summary>
+    public bool DnsCacheEnabled { get; set; } = true;
+    /// <summary>Run independent diagnostic stages in parallel instead of sequentially.</summary>
+    public bool ParallelDiagnostics { get; set; } = true;
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {

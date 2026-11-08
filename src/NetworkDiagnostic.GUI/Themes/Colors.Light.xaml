@@ -20,6 +20,14 @@
     <SolidColorBrush x:Key="Brush.Sidebar" Color="{StaticResource Color.Sidebar}"/>
     <SolidColorBrush x:Key="Brush.SidebarHover" Color="#FF1A3A5A"/>
     <SolidColorBrush x:Key="Brush.SidebarActive" Color="#FF22486D"/>
+    <!-- Text on the always-dark surfaces (sidebar, title bar, selected rows, accent fills).
+         The sidebar and title bar stay dark navy in the light theme, so text on them
+         must stay light regardless of the active theme. -->
+    <SolidColorBrush x:Key="Brush.SidebarText" Color="#FFF2F7FC"/>
+    <SolidColorBrush x:Key="Brush.SidebarTextMuted" Color="#FFB9CBDD"/>
+    <SolidColorBrush x:Key="Brush.TitleBarText" Color="#FFF2F7FC"/>
+    <SolidColorBrush x:Key="Brush.OnAccent" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="Brush.OnSelection" Color="#FFFFFFFF"/>
     <SolidColorBrush x:Key="Brush.Card" Color="{StaticResource Color.Card}"/>
     <SolidColorBrush x:Key="Brush.CardBorder" Color="{StaticResource Color.CardBorder}"/>
     <SolidColorBrush x:Key="Brush.TextPrimary" Color="{StaticResource Color.TextPrimary}"/>

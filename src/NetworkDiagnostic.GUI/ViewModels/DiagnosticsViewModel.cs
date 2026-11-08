@@ -7,6 +7,7 @@ using NetworkDiagnostic.Core.Utils;
 using NetworkDiagnostic.Core.Validation;
 using NetworkDiagnostic.Diagnostics;
 using NetworkDiagnostic.GUI.Services;
+using NetworkDiagnostic.Reporting;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
 
@@ -15,10 +16,12 @@ public partial class DiagnosticsViewModel : ObservableObject
     private readonly DiagnosticOrchestrator _orchestrator;
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
+    private readonly ReportService _reports;
 
-    public DiagnosticsViewModel(DiagnosticOrchestrator orchestrator, ISettingsService settings, IUiNotifier notifier)
+    public DiagnosticsViewModel(DiagnosticOrchestrator orchestrator, ISettingsService settings, IUiNotifier notifier,
+        ReportService reports)
     {
-        _orchestrator = orchestrator; _settings = settings; _notifier = notifier;
+        _orchestrator = orchestrator; _settings = settings; _notifier = notifier; _reports = reports;
         Target = "1.1.1.1";
     }
 
@@ -37,26 +40,16 @@ public partial class DiagnosticsViewModel : ObservableObject
     [ObservableProperty] private string _resultSummary = "";
     [ObservableProperty] private int? _qualityScore;
     [ObservableProperty] private string _qualityColor = "#93A5BC";
+    [ObservableProperty] private bool _canExport;
 
     public ObservableCollection<FindingRow> Findings { get; } = [];
     public ObservableCollection<string> Warnings { get; } = [];
     public ObservableCollection<string> Output { get; } = [];
 
-    private CancellationTokenSource? _runCts;
+    private long _lastSessionId;
 
     [RelayCommand]
     private void RunQuick() => _ = RunAsync(quick: true);
-
-    /// <summary>Cancels the running diagnostic session. Runs live in the view model (not the
-    /// page), so switching navigation pages NEVER stops or resets a run — v1.2.0 fix.</summary>
-    [RelayCommand]
-    private void CancelRun()
-    {
-        if (!IsBusy) return;
-        _runCts?.Cancel();
-        ProgressText = "Cancelling…";
-        Output.Add($"[{DateTime.Now:HH:mm:ss}] Cancellation requested.");
-    }
 
     [RelayCommand]
     private async Task RunAsync(bool quick = false)
@@ -71,7 +64,6 @@ public partial class DiagnosticsViewModel : ObservableObject
         IsBusy = true;
         Findings.Clear(); Warnings.Clear(); Output.Clear(); QualityScore = null;
         ResultSummary = "";
-        _runCts = new CancellationTokenSource();
         var s = _settings.Current;
         var options = new DiagnosticRunOptions(
             $"{(quick ? "Quick" : "Custom")} run {DateTime.Now:yyyy-MM-dd HH:mm}", Target.Trim(),
@@ -80,12 +72,12 @@ public partial class DiagnosticsViewModel : ObservableObject
             RunPing: RunPing || quick, RunDnsBenchmark: (RunDnsBenchmark && !quick), RunTraceroute: RunTraceroute && !quick,
             RunHttp: RunHttp || quick, RunTls: RunTls && !quick, RunPorts: RunPorts && !quick,
             RunLanScan: RunLanScan && !quick, RunBandwidth: RunBandwidth && !quick, RunMtu: RunMtu && !quick,
-            RunInventory: true);
+            RunInventory: true, Parallel: s.ParallelDiagnostics);
         try
         {
             ProgressText = "Running diagnostics…";
             Output.Add($"[{DateTime.Now:HH:mm:ss}] Session started — target {options.Target}");
-            var outcome = await _orchestrator.RunAsync(options, _runCts.Token);
+            var outcome = await _orchestrator.RunAsync(options);
             foreach (var warning in outcome.Warnings) Warnings.Add(warning);
             foreach (var finding in outcome.Findings)
                 Findings.Add(new FindingRow(finding.Severity.ToString(), finding.Title, finding.Evidence,
@@ -97,14 +89,14 @@ public partial class DiagnosticsViewModel : ObservableObject
                 Output.Add($"    Bandwidth: ↓ {Format.Mbps(bw.DownloadMbps)} · ↑ {Format.Mbps(bw.UploadMbps)}");
             ResultSummary = $"Score {outcome.QualityScore}/100 · {outcome.Findings.Count} finding(s) · {Warnings.Count} warning(s)";
             ProgressText = "Done.";
+            _lastSessionId = outcome.SessionId;
+            CanExport = true;
             _notifier.SetStatus($"Diagnostics finished (session {outcome.SessionId}).");
             _notifier.ShowToast($"Diagnostics complete — quality {outcome.QualityScore}/100", outcome.QualityScore >= 75 ? "Good" : "Warning");
         }
         catch (OperationCanceledException)
         {
             ProgressText = "Cancelled.";
-            Output.Add($"[{DateTime.Now:HH:mm:ss}] Session cancelled — partial results were kept.");
-            _notifier.SetStatus("Diagnostic run cancelled.");
         }
         catch (Exception ex)
         {
@@ -112,11 +104,29 @@ public partial class DiagnosticsViewModel : ObservableObject
             Warnings.Add("Run failed: " + ex.Message);
             _notifier.ShowToast("Diagnostic run failed: " + ex.Message, "Critical");
         }
-        finally
+        finally { IsBusy = false; }
+    }
+
+    /// <summary>Quick single-format export of the most recent finished run (JSON, CSV or HTML).</summary>
+    [RelayCommand]
+    private async Task ExportAsync(string? format)
+    {
+        format ??= "json";
+        if (_lastSessionId <= 0)
         {
-            IsBusy = false;
-            _runCts?.Dispose();
-            _runCts = null;
+            _notifier.ShowToast("Run a diagnostic first, then export its result.", "Warning");
+            return;
+        }
+        try
+        {
+            var outputDir = OutputPaths.ResolveReportDirectory(_settings);
+            var generated = await _reports.ExportSessionAsync(_lastSessionId, format, outputDir);
+            _notifier.ShowToast($"{format.ToUpperInvariant()} exported: {generated.FilePath}", "Good");
+            _notifier.SetStatus($"{format.ToUpperInvariant()} export saved to {outputDir}.");
+        }
+        catch (Exception ex)
+        {
+            _notifier.ShowToast($"Export failed: {ex.Message}", "Critical");
         }
     }
 }

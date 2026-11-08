@@ -23,6 +23,8 @@ namespace NetworkDiagnostic.GUI;
 public partial class App : Application
 {
     private ServiceProvider? _services;
+    private TrayService? _tray;
+    private WebDashboardService? _dashboard;
 
     public static T GetService<T>() where T : class =>
         ((App)Current)._services!.GetService<T>()
@@ -33,14 +35,16 @@ public partial class App : Application
         base.OnStartup(e);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+        // Last-resort handler for non-UI threads: log the crash before the process dies.
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
 
         var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetworkDiagnosticSuiteProfessional");
+        var logDir = Path.Combine(appData, "logs");
         var services = new ServiceCollection();
         services.AddLogging(builder =>
         {
             builder.SetMinimumLevel(LogLevel.Information);
-            builder.AddProvider(new JsonFileLoggerProvider(Path.Combine(appData, "logs")));
+            builder.AddProvider(new JsonFileLoggerProvider(logDir));
         });
         services.AddSingleton<IDatabase>(sp => new Database(Path.Combine(appData, "data.db"),
             sp.GetRequiredService<ILogger<Database>>()));
@@ -52,7 +56,10 @@ public partial class App : Application
         services.AddSingleton<ISettingsService, JsonSettingsService>();
 
         services.AddSingleton<IPingService, PingService>();
-        services.AddSingleton<IDnsService, DnsService>();
+        services.AddSingleton<DnsService>();
+        // Cached wrapper (5-minute TTL) speeds up repeated lookups; toggleable in Settings.
+        services.AddSingleton<IDnsService>(sp => new CachedDnsService(sp.GetRequiredService<DnsService>(),
+            TimeSpan.FromMinutes(5)));
         services.AddSingleton<ITracerouteService, TracerouteService>();
         services.AddSingleton<ITcpPortService, TcpPortService>();
         services.AddSingleton<IHttpProbeService, HttpProbeService>();
@@ -61,21 +68,22 @@ public partial class App : Application
         services.AddSingleton<INetworkInventoryService, NetworkInventoryService>();
         services.AddSingleton<ILanDiscoveryService>(sp => new LanDiscoveryService(sp.GetRequiredService<INetworkInventoryService>(),
             new DnsService(sp.GetRequiredService<INetworkInventoryService>())));
-        services.AddSingleton<IWifiAnalyzerService, WiFiAnalyzerService>();
-        services.AddSingleton<IGeoIpService, GeoIpService>();
+        services.AddSingleton<WiFiAnalyzerService>();
+        services.AddSingleton<GeoIpService>();
         services.AddSingleton<IAnalyticsEngine, AnalyticsEngine>();
         services.AddSingleton<IQualityScorer, QualityScorer>();
         services.AddSingleton<ITopologyService, TopologyService>();
         services.AddSingleton<DiagnosticOrchestrator>();
         services.AddSingleton<MonitoringEngine>();
         services.AddSingleton<ReportService>();
-        services.AddSingleton<TrayService>();
-        services.AddSingleton<LocalDashboardService>();
+        services.AddSingleton<UpdateService>();
 
         services.AddSingleton<ThemeService>();
         services.AddSingleton<DialogService>();
         services.AddSingleton<UiNotifier>();
         services.AddSingleton<IUiNotifier>(sp => sp.GetRequiredService<UiNotifier>());
+        services.AddSingleton<TrayService>();
+        services.AddSingleton<WebDashboardService>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<DashboardViewModel>();
         services.AddSingleton<DiagnosticsViewModel>();
@@ -104,70 +112,71 @@ public partial class App : Application
             return;
         }
 
-        // v1.2.0: honour the DNS cache settings before any service issues queries.
-        try
-        {
-            var s = _services.GetRequiredService<ISettingsService>().Current;
-            DnsService.CacheEnabled = s.EnableDnsCache;
-            DnsService.CacheTtlSeconds = Math.Clamp(s.DnsCacheSeconds, 5, 3600);
-        }
-        catch (Exception) { /* defaults already enabled; settings are optional */ }
+        var logger = _services.GetRequiredService<ILogger<App>>();
+        logger.LogInformation("Application started — version {Version}, .NET {Runtime}",
+            UpdateService.CurrentVersion, Environment.Version);
 
         var theme = _services.GetRequiredService<ThemeService>();
         theme.ApplyFromSettings();
 
+        // Runtime services driven by settings.
+        _tray = _services.GetRequiredService<TrayService>();
+        if (_tray is not null && _services.GetRequiredService<ISettingsService>().Current.ShowTrayIcon)
+            _tray.Create();
+        _dashboard = _services.GetRequiredService<WebDashboardService>();
+        var settingsService = _services.GetRequiredService<ISettingsService>();
+        if (settingsService.Current.WebDashboardEnabled)
+        {
+            try { await _dashboard.StartAsync(); }
+            catch (Exception ex) { logger.LogWarning(ex, "Web dashboard failed to start on port {Port}", settingsService.Current.WebDashboardPort); }
+        }
+        settingsService.SettingsChanged += OnSettingsChanged;
+
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Show();
-
-        WireTray(window);
-        StartDashboardIfConfigured();
-        _ = CheckForUpdatesAsync();
     }
 
-    private void WireTray(Window window)
+    /// <summary>Applies tray/dashboard changes immediately after the user saves Settings.</summary>
+    private void OnSettingsChanged(object? sender, AppSettings settings)
     {
-        var tray = _services!.GetRequiredService<TrayService>();
-        var monitor = _services.GetRequiredService<MonitoringEngine>();
-        tray.Initialize(window);
-        monitor.StateChanged += (_, _) => Dispatcher.InvokeAsync(tray.RefreshMonitorLabel);
-        monitor.AlertRaised += (_, alert) => Dispatcher.InvokeAsync(() =>
-            tray.AlertBalloon($"Network alert — {alert.SeverityName}", alert.Message));
-        tray.RefreshMonitorLabel();
-    }
-
-    private void StartDashboardIfConfigured()
-    {
-        var settings = _services!.GetRequiredService<ISettingsService>().Current;
-        if (settings.DashboardAutoStart) _services.GetRequiredService<LocalDashboardService>().Start();
-    }
-
-    private async Task CheckForUpdatesAsync()
-    {
-        try
+        if (_tray is not null)
         {
-            var settings = _services!.GetRequiredService<ISettingsService>().Current;
-            if (!settings.UpdateCheckEnabled) return;
-            var current = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-            var info = await UpdateChecker.CheckAsync(settings.GitHubRepo, current);
-            if (info is { IsNewer: true })
-                Dispatcher.Invoke(() => _services.GetRequiredService<IUiNotifier>().ShowToast(
-                    $"Version {info.LatestVersion} is available on GitHub Releases.", "Informational"));
+            if (settings.ShowTrayIcon) _tray.Create();
         }
-        catch (Exception) { /* update check is best-effort and must never disturb startup */ }
+        if (_dashboard is not null)
+        {
+            if (settings.WebDashboardEnabled && !_dashboard.IsRunning)
+                _ = _dashboard.StartAsync();
+            else if (!settings.WebDashboardEnabled && _dashboard.IsRunning)
+                _ = _dashboard.StopAsync();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         try
         {
-            _services?.GetService<TrayService>()?.Dispose();
-            _services?.GetService<LocalDashboardService>()?.Stop();
             var monitor = _services?.GetService<MonitoringEngine>();
             if (monitor is not null && monitor.State != MonitoringState.Stopped)
                 monitor.StopAsync().GetAwaiter().GetResult();
         }
         catch (Exception) { /* shutdown must never hang on monitoring */ }
+        try
+        {
+            _dashboard?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        catch (Exception) { }
+        try
+        {
+            _tray?.Dispose(); // remove the tray icon BEFORE the process dies
+        }
+        catch (Exception) { }
+        try
+        {
+            _services?.GetService<ILogger<App>>()?.LogInformation("Application exiting");
+        }
+        catch (Exception) { }
         _services?.Dispose();
         base.OnExit(e);
     }
@@ -188,7 +197,11 @@ public partial class App : Application
 
     private void OnDomainUnhandledException(object? sender, UnhandledExceptionEventArgs e)
     {
-        if (e.ExceptionObject is Exception ex)
-            try { _services?.GetService<ILogger<App>>()?.LogCritical(ex, "Fatal non-UI exception"); } catch { }
+        try
+        {
+            if (e.ExceptionObject is Exception ex)
+                _services?.GetService<ILogger<App>>()?.LogCritical(ex, "Fatal non-UI exception (terminating: {Terminating})", e.IsTerminating);
+        }
+        catch { /* nothing more we can do while crashing */ }
     }
 }

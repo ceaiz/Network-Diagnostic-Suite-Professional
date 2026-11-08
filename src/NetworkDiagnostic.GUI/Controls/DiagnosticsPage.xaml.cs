@@ -5,5 +5,9 @@ namespace NetworkDiagnostic.GUI.Controls;
 
 public partial class DiagnosticsPage : UserControl
 {
-    public DiagnosticsPage() => InitializeComponent();
+    public DiagnosticsPage()
+    {
+        InitializeComponent();
+        DataContext = App.GetService<DiagnosticsViewModel>();
+    }
 }

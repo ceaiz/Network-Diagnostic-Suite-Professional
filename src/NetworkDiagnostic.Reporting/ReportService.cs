@@ -33,38 +33,6 @@ public sealed class ReportService
         return Render(document, request.OutputDirectory);
     }
 
-    /// <summary>Quick single-session export in selected formats (json, csv, html, txt, xlsx) without the Reports page.</summary>
-    public async Task<IReadOnlyList<GeneratedReport>> ExportSessionFormatsAsync(
-        long sessionId, string outputDirectory, IReadOnlyList<string> extensions, CancellationToken ct = default)
-    {
-        var document = await BuildTechnicalAsync(new ReportRequest("Technical", "Session export",
-            ReportSection.All, sessionId, [], outputDirectory), ct);
-        Directory.CreateDirectory(outputDirectory);
-        var baseName = Sanitize($"session_{sessionId}_{document.GeneratedAt:yyyyMMdd_HHmmss}");
-        var writers = new List<IReportWriter>();
-        foreach (var ext in extensions)
-        {
-            IReportWriter? w = ext.ToLowerInvariant() switch
-            {
-                "json" => new Writers.JsonReportWriter(),
-                "csv" => new Writers.CsvReportWriter(),
-                "html" => new Writers.HtmlReportWriter(),
-                "txt" => new Writers.TxtReportWriter(),
-                "xlsx" => new Writers.XlsxReportWriter(),
-                _ => null
-            };
-            if (w is not null) writers.Add(w);
-        }
-        var generated = new List<GeneratedReport>();
-        foreach (var writer in writers)
-        {
-            var path = Path.Combine(outputDirectory, $"{baseName}.{writer.Extension}");
-            await writer.WriteAsync(document, path);
-            generated.Add(new GeneratedReport(writer.Extension, path));
-        }
-        return generated;
-    }
-
     public ReportDocument BuildEmpty(string type, string title)
     {
         var doc = new ReportDocument { ReportType = type, Title = title };
@@ -322,6 +290,35 @@ public sealed class ReportService
             generated.Add(new GeneratedReport(writer.Extension, path));
         }
         return generated;
+    }
+
+    /// <summary>Renders the document in a single requested format (used by quick-export in the Diagnostics page).</summary>
+    public GeneratedReport RenderSingle(ReportDocument document, string outputDirectory, string format)
+    {
+        Directory.CreateDirectory(outputDirectory);
+        var stamp = document.ReportType.ToLowerInvariant();
+        var baseName = Sanitize($"{stamp}_report_{document.GeneratedAt:yyyyMMdd_HHmmss}");
+        IReportWriter writer = format.ToLowerInvariant() switch
+        {
+            "json" => new JsonReportWriter(),
+            "csv" => new CsvReportWriter(),
+            "html" => new HtmlReportWriter(),
+            "txt" => new TxtReportWriter(),
+            "xlsx" => new XlsxReportWriter(),
+            _ => throw new ArgumentException($"Unsupported export format '{format}'.")
+        };
+        var path = Path.Combine(outputDirectory, $"{baseName}.{writer.Extension}");
+        writer.WriteAsync(document, path).GetAwaiter().GetResult();
+        return new GeneratedReport(writer.Extension, path);
+    }
+
+    /// <summary>Convenience: build a technical report for a finished diagnostic run and export it in one format.</summary>
+    public async Task<GeneratedReport> ExportSessionAsync(long sessionId, string format, string outputDirectory, CancellationToken ct = default)
+    {
+        var request = new ReportRequest("Technical", $"Technical network report — session {sessionId}",
+            ReportSection.All, sessionId, [], outputDirectory);
+        var document = await BuildTechnicalAsync(request, ct);
+        return RenderSingle(document, outputDirectory, format);
     }
 
     private static string Sanitize(string name)

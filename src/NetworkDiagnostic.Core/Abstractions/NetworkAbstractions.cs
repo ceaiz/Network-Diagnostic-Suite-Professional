@@ -12,7 +12,7 @@ public interface IPingService
 
 public interface IDnsService
 {
-    Task<DnsAnswer> QueryAsync(string name, string recordType, string? resolver, int timeoutMs, CancellationToken ct = default, bool useCache = true);
+    Task<DnsAnswer> QueryAsync(string name, string recordType, string? resolver, int timeoutMs, CancellationToken ct = default);
     Task<IReadOnlyList<DnsAnswer>> BenchmarkAsync(string name, IReadOnlyList<string> resolvers, int timeoutMs, CancellationToken ct = default);
     Task<string?> ReverseLookupAsync(System.Net.IPAddress address, CancellationToken ct = default);
 }

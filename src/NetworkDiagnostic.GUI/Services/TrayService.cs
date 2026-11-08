@@ -1,143 +1,93 @@
-using System.Drawing;
 using System.Windows;
 using NetworkDiagnostic.Core.Abstractions;
-using NetworkDiagnostic.Core.Options;
+using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.Monitoring;
-using WinForms = System.Windows.Forms;
 
 namespace NetworkDiagnostic.GUI.Services;
 
 /// <summary>
-/// System tray integration (v1.2.0): a tray icon with a context menu, minimize/close to tray
-/// and balloon notifications for monitoring alerts while the main window is hidden.
-/// Implemented with Windows Forms <see cref="WinForms.NotifyIcon"/> interop.
+/// System tray integration (WinForms NotifyIcon hosted inside the WPF app).
+/// Keeps the app alive in the notification area when the window is closed,
+/// raises balloon notifications for monitoring alerts, and provides the
+/// Open / Exit context menu. The tray icon uses the executable's embedded icon.
 /// </summary>
 public sealed class TrayService : IDisposable
 {
+    private System.Windows.Forms.NotifyIcon? _icon;
+    private readonly MonitoringEngine _monitor;
     private readonly ISettingsService _settings;
-    private readonly UiNotifier _notifier;
-    private readonly Func<MonitoringState> _monitorState;
-    private readonly Action _startStopMonitor;
-    private WinForms.NotifyIcon? _icon;
-    private WinForms.ContextMenuStrip? _menu;
-    private WinForms.ToolStripMenuItem? _monitorItem;
-    private bool _hintShown;
-    private bool _reallyExit;
+    private bool _disposed;
 
-    public TrayService(ISettingsService settings, UiNotifier notifier, Func<MonitoringState> monitorState, Action startStopMonitor)
+    public event Action? OpenRequested;
+    public event Action? ExitRequested;
+
+    public TrayService(MonitoringEngine monitor, ISettingsService settings)
     {
+        _monitor = monitor;
         _settings = settings;
-        _notifier = notifier;
-        _monitorState = monitorState;
-        _startStopMonitor = startStopMonitor;
+        _monitor.AlertRaised += OnAlert;
     }
 
-    public bool IsWindowHidden { get; private set; }
+    public bool IsCreated => _icon is not null;
 
-    public void Initialize(Window window)
+    public void Create()
     {
+        if (_icon is not null) return;
+        _icon = new System.Windows.Forms.NotifyIcon
+        {
+            Text = "Network Diagnostic Suite Professional",
+            Visible = true
+        };
         try
         {
-            var exeIcon = Environment.ProcessPath is { } path ? Icon.ExtractAssociatedIcon(path) : null;
-            _icon = new WinForms.NotifyIcon
-            {
-                Text = "Network Diagnostic Suite Professional",
-                Icon = exeIcon ?? SystemIcons.Shield,
-                Visible = true
-            };
-            _menu = new WinForms.ContextMenuStrip();
-            _monitorItem = new WinForms.ToolStripMenuItem("Start monitoring", null, (_, _) => _startStopMonitor());
-            _menu.Items.Add(new WinForms.ToolStripMenuItem("Open", null, (_, _) => ShowWindow()));
-            _menu.Items.Add(_monitorItem);
-            _menu.Items.Add(new WinForms.ToolStripSeparator());
-            _menu.Items.Add(new WinForms.ToolStripMenuItem("Exit", null, (_, _) =>
-            {
-                _reallyExit = true;
-                Application.Current.Dispatcher.Invoke(() => Application.Current.MainWindow?.Close());
-            }));
-            _icon.ContextMenuStrip = _menu;
-            _icon.DoubleClick += (_, _) => ShowWindow();
-
-            window.StateChanged += (_, _) =>
-            {
-                var minimizeToTray = _settings.Current.MinimizeToTray;
-                if (minimizeToTray && window.WindowState == WindowState.Minimized) HideWindow();
-            };
-            window.Closing += (_, e) =>
-            {
-                if (_reallyExit || !_settings.Current.CloseToTray) return;
-                e.Cancel = true;
-                HideWindow();
-            };
-            Application.Current.Exit += (_, _) => Dispose();
+            if (Environment.ProcessPath is { } exe && System.Drawing.Icon.ExtractAssociatedIcon(exe) is { } ico)
+                _icon.Icon = ico;
         }
-        catch (Exception)
-        {
-            // Tray integration must never break startup; the app works fine without it.
-            _icon = null;
-        }
+        catch { /* default blank icon is acceptable */ }
+
+        var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add("Open", null, (_, _) => OpenRequested?.Invoke());
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add("Exit", null, (_, _) => ExitRequested?.Invoke());
+        _icon.ContextMenuStrip = menu;
+        _icon.DoubleClick += (_, _) => OpenRequested?.Invoke();
     }
 
-    public void HideWindow()
+    public void ShowBalloon(string title, string message, bool isError)
     {
-        var window = Application.Current.MainWindow;
-        if (window is null) return;
-        window.Hide();
-        IsWindowHidden = true;
-        if (!_hintShown)
-        {
-            _hintShown = true;
-            ShowBalloon("Still running in the background", "Monitoring continues. Double-click the tray icon to reopen.");
-        }
-    }
-
-    public void ShowWindow()
-    {
-        var window = Application.Current.MainWindow;
-        if (window is null) return;
-        window.Show();
-        window.WindowState = WindowState.Normal;
-        window.Activate();
-        IsWindowHidden = false;
-    }
-
-    /// <summary>Shows a balloon for monitoring alerts — only while the window is hidden.</summary>
-    public void AlertBalloon(string title, string message)
-    {
-        if (!IsWindowHidden || !_settings.Current.ShowAlertBalloons) return;
-        ShowBalloon(title, message);
-    }
-
-    private void ShowBalloon(string title, string message)
-    {
+        if (_icon is null) return;
         try
         {
-            if (_icon is null) return;
             _icon.BalloonTipTitle = title;
             _icon.BalloonTipText = message;
+            _icon.BalloonTipIcon = isError
+                ? System.Windows.Forms.ToolTipIcon.Error
+                : System.Windows.Forms.ToolTipIcon.Warning;
             _icon.ShowBalloonTip(4000);
         }
-        catch (InvalidOperationException) { }
+        catch { /* balloons can fail when notifications are disabled OS-side */ }
     }
 
-    /// <summary>Refreshes the tray menu label from the monitoring engine state.</summary>
-    public void RefreshMonitorLabel()
+    /// <summary>Alerts become tray balloons only while the main window is hidden or minimized.</summary>
+    private void OnAlert(object? sender, NetworkEvent e)
     {
-        if (_monitorItem is null || _icon is null) return;
-        var state = _monitorState();
-        _monitorItem.Text = state == MonitoringState.Running ? "Stop monitoring" : "Start monitoring";
-        _icon.Text = state == MonitoringState.Running
-            ? "Network Diagnostic Suite — monitoring active"
-            : "Network Diagnostic Suite Professional";
+        if (e.Severity < EventSeverity.Warning) return;
+        var window = Application.Current?.MainWindow;
+        var windowVisible = window is { IsVisible: true, WindowState: not WindowState.Minimized };
+        if (windowVisible || !_settings.Current.BackgroundMonitoring) return;
+        ShowBalloon($"Network {e.CategoryName.ToLowerInvariant()} alert", e.Message, e.Severity == EventSeverity.Critical);
     }
 
     public void Dispose()
     {
-        try
+        if (_disposed) return;
+        _disposed = true;
+        _monitor.AlertRaised -= OnAlert;
+        if (_icon is not null)
         {
-            if (_icon is not null) { _icon.Visible = false; _icon.Dispose(); _icon = null; }
-            _menu?.Dispose();
+            _icon.Visible = false;
+            _icon.Dispose();
+            _icon = null;
         }
-        catch (Exception) { }
     }
 }

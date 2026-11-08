@@ -15,13 +15,11 @@ public partial class SettingsViewModel : ObservableObject
     private readonly ThemeService _theme;
     private readonly DialogService _dialogs;
     private readonly IUiNotifier _notifier;
-    private readonly LocalDashboardService _dashboard;
 
     public SettingsViewModel(ISettingsService settings, ISessionStore sessions, ThemeService theme,
-        DialogService dialogs, IUiNotifier notifier, LocalDashboardService dashboard)
+        DialogService dialogs, IUiNotifier notifier)
     {
         _settings = settings; _sessions = sessions; _theme = theme; _dialogs = dialogs; _notifier = notifier;
-        _dashboard = dashboard;
         LoadFromSettings();
     }
 
@@ -44,17 +42,17 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _purgeDays = 30;
     [ObservableProperty] private string _settingsPath = "";
 
-    // v1.2.0 -------------------------------------------------------------
-    [ObservableProperty] private bool _enableDnsCache;
-    [ObservableProperty] private int _dnsCacheSeconds;
-    [ObservableProperty] private bool _minimizeToTray;
+    // v1.3.0 options
+    [ObservableProperty] private bool _showTrayIcon;
     [ObservableProperty] private bool _closeToTray;
-    [ObservableProperty] private bool _showAlertBalloons;
-    [ObservableProperty] private bool _dashboardAutoStart;
-    [ObservableProperty] private int _dashboardPort;
-    [ObservableProperty] private string _dashboardStatus = "";
-    [ObservableProperty] private bool _updateCheckEnabled;
-    [ObservableProperty] private string _gitHubRepo = "";
+    [ObservableProperty] private bool _backgroundMonitoring;
+    [ObservableProperty] private bool _notifyOnQualityDrop;
+    [ObservableProperty] private bool _webDashboardEnabled;
+    [ObservableProperty] private int _webDashboardPort;
+    [ObservableProperty] private string _updateRepository = "";
+    [ObservableProperty] private bool _dnsCacheEnabled;
+    [ObservableProperty] private bool _parallelDiagnostics;
+    [ObservableProperty] private string _appVersion = UpdateService.CurrentVersion;
 
     public ObservableCollection<string> ThemeOptions { get; } = ["Dark", "Light"];
 
@@ -68,27 +66,38 @@ public partial class SettingsViewModel : ObservableObject
         LatencyWarningMs = s.LatencyWarningMs; LossWarningPercent = s.LossWarningPercent; JitterWarningMs = s.JitterWarningMs;
         CertExpiryWarningDays = s.CertExpiryWarningDays; EnableDemoData = s.EnableDemoData;
         ReportDirectory = s.ReportDirectory; SettingsPath = _settings.SettingsFilePath;
-        EnableDnsCache = s.EnableDnsCache; DnsCacheSeconds = s.DnsCacheSeconds;
-        MinimizeToTray = s.MinimizeToTray; CloseToTray = s.CloseToTray; ShowAlertBalloons = s.ShowAlertBalloons;
-        DashboardAutoStart = s.DashboardAutoStart; DashboardPort = s.DashboardPort;
-        UpdateCheckEnabled = s.UpdateCheckEnabled; GitHubRepo = s.GitHubRepo;
-        RefreshDashboardStatus();
+        ShowTrayIcon = s.ShowTrayIcon; CloseToTray = s.CloseToTray; BackgroundMonitoring = s.BackgroundMonitoring;
+        NotifyOnQualityDrop = s.NotifyOnQualityDrop;
+        WebDashboardEnabled = s.WebDashboardEnabled; WebDashboardPort = s.WebDashboardPort;
+        UpdateRepository = s.UpdateRepository; DnsCacheEnabled = s.DnsCacheEnabled;
+        ParallelDiagnostics = s.ParallelDiagnostics;
     }
 
-    private AppSettings BuildSettings() => new()
+    private AppSettings BuildSettings()
     {
-        Theme = SelectedTheme, PingCount = PingCount, PingTimeoutMs = PingTimeoutMs, PingIntervalMs = PingIntervalMs,
-        TraceMaxHops = TraceMaxHops, DnsTimeoutMs = DnsTimeoutMs, HttpTimeoutMs = HttpTimeoutMs,
-        MonitorIntervalSeconds = MonitorIntervalSeconds, BandwidthMb = BandwidthMb,
-        DnsResolvers = [.. DnsResolversText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
-        LatencyWarningMs = LatencyWarningMs, LossWarningPercent = LossWarningPercent,
-        JitterWarningMs = JitterWarningMs, CertExpiryWarningDays = CertExpiryWarningDays,
-        EnableDemoData = EnableDemoData, ReportDirectory = ReportDirectory,
-        EnableDnsCache = EnableDnsCache, DnsCacheSeconds = Math.Clamp(DnsCacheSeconds, 5, 3600),
-        MinimizeToTray = MinimizeToTray, CloseToTray = CloseToTray, ShowAlertBalloons = ShowAlertBalloons,
-        DashboardAutoStart = DashboardAutoStart, DashboardPort = Math.Clamp(DashboardPort, 1024, 65535),
-        UpdateCheckEnabled = UpdateCheckEnabled, GitHubRepo = GitHubRepo.Trim()
-    };
+        // Base on the CURRENT settings so properties not shown on this page (scoring weights)
+        // are preserved instead of silently reset to defaults on every save.
+        var current = _settings.Current;
+        return new AppSettings
+        {
+            Theme = SelectedTheme, PingCount = PingCount, PingTimeoutMs = PingTimeoutMs, PingIntervalMs = PingIntervalMs,
+            TraceMaxHops = TraceMaxHops, DnsTimeoutMs = DnsTimeoutMs, HttpTimeoutMs = HttpTimeoutMs,
+            MonitorIntervalSeconds = MonitorIntervalSeconds, BandwidthMb = BandwidthMb,
+            DnsResolvers = [.. DnsResolversText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
+            LatencyWarningMs = LatencyWarningMs, LossWarningPercent = LossWarningPercent,
+            JitterWarningMs = JitterWarningMs, CertExpiryWarningDays = CertExpiryWarningDays,
+            EnableDemoData = EnableDemoData, ReportDirectory = ReportDirectory,
+            WeightLatency = current.WeightLatency, WeightPacketLoss = current.WeightPacketLoss,
+            WeightJitter = current.WeightJitter, WeightStability = current.WeightStability,
+            WeightDns = current.WeightDns, WeightConnectivity = current.WeightConnectivity,
+            MaxChartPoints = current.MaxChartPoints,
+            ShowTrayIcon = ShowTrayIcon, CloseToTray = CloseToTray, BackgroundMonitoring = BackgroundMonitoring,
+            NotifyOnQualityDrop = NotifyOnQualityDrop,
+            WebDashboardEnabled = WebDashboardEnabled, WebDashboardPort = WebDashboardPort,
+            UpdateRepository = UpdateRepository.Trim(), DnsCacheEnabled = DnsCacheEnabled,
+            ParallelDiagnostics = ParallelDiagnostics
+        };
+    }
 
     [RelayCommand]
     private void Save()
@@ -96,8 +105,7 @@ public partial class SettingsViewModel : ObservableObject
         var result = _settings.Save(BuildSettings());
         if (!result.Valid) { _dialogs.Warning(result.Error, "Invalid settings"); return; }
         _theme.ApplyFromSettings();
-        NetworkDiagnostic.Network.DnsService.CacheEnabled = EnableDnsCache;
-        NetworkDiagnostic.Network.DnsService.CacheTtlSeconds = Math.Clamp(DnsCacheSeconds, 5, 3600);
+        SettingsApplied?.Invoke(this, _settings.Current);
         _notifier.ShowToast("Settings saved.", "Good");
         _notifier.SetStatus("Settings saved.");
     }
@@ -144,38 +152,6 @@ public partial class SettingsViewModel : ObservableObject
         if (folder is not null) ReportDirectory = folder;
     }
 
-    // ---- v1.2.0: dashboard + update commands -------------------------------
-
-    [RelayCommand]
-    private void StartDashboard()
-    {
-        if (_dashboard.Start()) RefreshDashboardStatus();
-    }
-
-    [RelayCommand]
-    private void StopDashboard()
-    {
-        _dashboard.Stop();
-        RefreshDashboardStatus();
-    }
-
-    private void RefreshDashboardStatus() =>
-        DashboardStatus = _dashboard.IsRunning
-            ? $"Running at {_dashboard.Url} (open it in any browser)"
-            : "Stopped. The dashboard is read-only and binds to 127.0.0.1 only.";
-
-    [RelayCommand]
-    private async Task CheckUpdateAsync()
-    {
-        var repo = string.IsNullOrWhiteSpace(GitHubRepo) ? _settings.Current.GitHubRepo : GitHubRepo.Trim();
-        var current = typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-        _notifier.SetStatus("Checking GitHub Releases for updates…");
-        var info = await NetworkDiagnostic.Network.UpdateChecker.CheckAsync(repo, current);
-        if (info is null)
-            _notifier.ShowToast($"No release information found for '{repo}'. Set owner/repo in Settings.", "Informational");
-        else if (info.IsNewer)
-            _notifier.ShowToast($"Update available: version {info.LatestVersion} is on GitHub Releases.", "Good");
-        else
-            _notifier.ShowToast($"You are up to date (v{current}).", "Good");
-    }
+    /// <summary>Applied after save: tray visibility and dashboard start/stop are runtime services.</summary>
+    public event EventHandler<AppSettings>? SettingsApplied;
 }

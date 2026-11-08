@@ -1,99 +1,154 @@
 <UserControl x:Class="NetworkDiagnostic.GUI.Controls.ToolsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" Text="Network Tools" Style="{StaticResource PageTitle}"/>
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
+        <TextBlock Grid.Row="0" Text="Tools" Style="{StaticResource PageTitle}"/>
+        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0">
 
-            <!-- Left column: DNS lookup + Subnet calculator -->
-            <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                <GroupBox Header="Advanced DNS lookup (A · AAAA · MX · TXT · NS · CNAME · PTR)">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="110"/>
-                                <ColumnDefinition Width="130"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0" Text="{Binding DnsName, UpdateSourceTrigger=PropertyChanged}"
-                                     ToolTip="Domain name or IP (for PTR reverse lookups)" Margin="0,0,6,0"/>
-                            <ComboBox Grid.Column="1" ItemsSource="{Binding RecordTypes}" SelectedItem="{Binding DnsType}" Margin="0,0,6,0"/>
-                            <ComboBox Grid.Column="2" ItemsSource="{Binding ResolverOptions}" SelectedItem="{Binding SelectedResolver}"
-                                      Margin="0,0,6,0" ToolTip="Resolver; System only supports A/AAAA"/>
-                            <Button Grid.Column="3" Command="{Binding DnsLookupCommand}" Content="Look up"/>
-                        </Grid>
-                        <ListBox ItemsSource="{Binding DnsResults}" FontFamily="Consolas" FontSize="12" MinHeight="120" MaxHeight="200"
-                                 ScrollViewer.VerticalScrollBarVisibility="Auto"/>
-                    </StackPanel>
-                </GroupBox>
-
-                <GroupBox Header="Subnet calculator (IPv4 CIDR)">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Text="{Binding SubnetInput, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0"
-                                     ToolTip="Example: 192.168.1.10/24"/>
-                            <Button Grid.Column="1" Command="{Binding ComputeSubnetCommand}" Content="Compute"/>
-                        </Grid>
-                        <TextBlock Text="{Binding SubnetError}" Foreground="{DynamicResource Brush.Critical}" TextWrapping="Wrap"
-                                   Margin="0,0,0,6"/>
-                        <TextBlock Text="{Binding SubnetResultText}" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </GroupBox>
-            </StackPanel>
-
-            <!-- Right column: Wi-Fi analyzer + Geolocation -->
-            <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                <GroupBox Header="Wi-Fi analyzer (channels, signal, interference)">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,8">
-                            <Button DockPanel.Dock="Right" Command="{Binding ScanWifiCommand}" Content="Scan"/>
-                            <TextBlock Text="{Binding WifiStatus}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"/>
-                        </DockPanel>
-                        <DataGrid ItemsSource="{Binding WifiNetworks}" MinHeight="120" MaxHeight="210" FontSize="12">
+            <!-- DNS Lookup -->
+            <TabItem Header="DNS Lookup">
+                <Border Style="{StaticResource CardBorder}" Margin="0,10,0,0">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                            <TextBlock Text="Name / IP:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding DnsQueryName, UpdateSourceTrigger=PropertyChanged}" Width="240" VerticalAlignment="Center"/>
+                            <TextBlock Text="Type:" VerticalAlignment="Center" Margin="14,0,8,0"/>
+                            <ComboBox ItemsSource="{Binding RecordTypes}" SelectedItem="{Binding SelectedRecordType}" Width="90" VerticalAlignment="Center"/>
+                            <TextBlock Text="Resolver:" VerticalAlignment="Center" Margin="14,0,8,0"/>
+                            <ComboBox ItemsSource="{Binding DnsResolvers}" SelectedItem="{Binding SelectedResolver}" Width="150" VerticalAlignment="Center"/>
+                            <Button Command="{Binding DnsLookupCommand}" Content="Lookup" Margin="14,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding DnsStatusText}" Margin="0,10,0,8" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource Brush.TextSecondary}"/>
+                        <ProgressBar DockPanel.Dock="Top" IsIndeterminate="{Binding DnsBusy}" Visibility="{Binding DnsBusy, Converter={StaticResource BoolToVis}}" Height="6" Margin="0,0,0,8"/>
+                        <DataGrid ItemsSource="{Binding DnsResults}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="SSID" Binding="{Binding Ssid}" Width="*"/>
-                                <DataGridTextColumn Header="BSSID" Binding="{Binding Bssid}" Width="140"/>
-                                <DataGridTextColumn Header="Ch" Binding="{Binding Channel}" Width="44"/>
-                                <DataGridTextColumn Header="Signal" Binding="{Binding Signal}" Width="64"/>
-                                <DataGridTextColumn Header="Band" Binding="{Binding Band}" Width="76"/>
-                                <DataGridTextColumn Header="Auth" Binding="{Binding Auth}" Width="110"/>
+                                <DataGridTextColumn Header="Record" Binding="{Binding RecordType}" Width="90"/>
+                                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                    </StackPanel>
-                </GroupBox>
+                    </DockPanel>
+                </Border>
+            </TabItem>
 
-                <GroupBox Header="Public IP geolocation (ip-api.com, optional online service)">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
+            <!-- Subnet Calculator -->
+            <TabItem Header="Subnet Calculator">
+                <Border Style="{StaticResource CardBorder}" Margin="0,10,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="380"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                            <TextBlock Text="Address (CIDR or 'IP mask')" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding SubnetInput, UpdateSourceTrigger=PropertyChanged}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Command="{Binding CalculateSubnetCommand}" Content="Calculate"/>
+                            </StackPanel>
+                            <TextBlock Text="Split into smaller subnets — new prefix" Style="{StaticResource SectionLabel}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBox Text="{Binding NewPrefix}" Width="60"/>
+                                <Button Command="{Binding SplitSubnetCommand}" Content="Split" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <Grid Grid.Column="1">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <ListBox Grid.Row="0" ItemsSource="{Binding SubnetResults}" FontFamily="Consolas" FontSize="12.5"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" Margin="0,0,0,10"/>
+                            <ListBox Grid.Row="1" ItemsSource="{Binding SubnetSplitResults}" FontFamily="Consolas" FontSize="12.5"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </TabItem>
+
+            <!-- Wi-Fi Analyzer -->
+            <TabItem Header="Wi-Fi Analyzer">
+                <Border Style="{StaticResource CardBorder}" Margin="0,10,0,0">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                            <Button Command="{Binding ScanWifiCommand}" Content="Scan networks"/>
+                            <TextBlock Text="{Binding ConnectedNetwork}" VerticalAlignment="Center" Margin="14,0,0,0" FontWeight="SemiBold"/>
+                            <ProgressBar IsIndeterminate="{Binding WifiBusy}" Visibility="{Binding WifiBusy, Converter={StaticResource BoolToVis}}"
+                                         Width="120" Height="6" Margin="14,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding WifiStatusText}" Margin="0,10,0,8" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource Brush.TextSecondary}"/>
+                        <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="300"/>
                             </Grid.ColumnDefinitions>
-                            <TextBox Text="{Binding GeoInput, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0"
-                                     ToolTip="Public IPv4 addresses, comma separated"/>
-                            <Button Grid.Column="1" Command="{Binding GeoLookupCommand}" Content="Locate"/>
+                            <DataGrid ItemsSource="{Binding WifiNetworks}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="SSID" Binding="{Binding Ssid}" Width="170"/>
+                                    <DataGridTextColumn Header="Signal" Binding="{Binding SignalText}" Width="110"/>
+                                    <DataGridTextColumn Header="Channel" Binding="{Binding Channel}" Width="70"/>
+                                    <DataGridTextColumn Header="Band" Binding="{Binding Band}" Width="80"/>
+                                    <DataGridTextColumn Header="BSSID" Binding="{Binding Bssid}" Width="150"/>
+                                    <DataGridTextColumn Header="Security" Binding="{Binding Authentication}" Width="100"/>
+                                    <DataGridTextColumn Header="State" Binding="{Binding ConnectedText}" Width="100"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="12,0,0,0">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top" Text="CHANNEL LOAD (interference)" Style="{StaticResource SectionLabel}"/>
+                                    <ListBox ItemsSource="{Binding ChannelLoads}" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" Margin="0,2">
+                                                    <TextBlock Text="{Binding Channel, StringFormat=Ch {0}}" Width="70" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Band}" Width="80" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                                                    <TextBlock Text="{Binding NetworkCount, StringFormat={}{0} network(s)}" Width="100"/>
+                                                    <TextBlock Text="{Binding LoadText}" Foreground="{DynamicResource Brush.Warning}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </DockPanel>
+                            </Border>
                         </Grid>
-                        <TextBlock Text="{Binding GeoStatus}" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"
-                                   TextWrapping="Wrap" Margin="0,0,0,6"/>
-                        <ListBox ItemsSource="{Binding GeoResults}" FontFamily="Consolas" FontSize="12" MinHeight="100" MaxHeight="180"
-                                 ScrollViewer.VerticalScrollBarVisibility="Auto"/>
-                    </StackPanel>
-                </GroupBox>
-            </StackPanel>
-        </Grid>
+                    </DockPanel>
+                </Border>
+            </TabItem>
+
+            <!-- GeoIP -->
+            <TabItem Header="IP Geolocation">
+                <Border Style="{StaticResource CardBorder}" Margin="0,10,0,0">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="IP address(es):" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBox Text="{Binding GeoIpInput, UpdateSourceTrigger=PropertyChanged}" Width="420" VerticalAlignment="Center"
+                                         ToolTip="One IP, or several separated by commas (max 100)"/>
+                                <Button Command="{Binding GeoLookupCommand}" Content="Lookup" Margin="10,0,0,0"/>
+                                <Button Command="{Binding GeoFromLastTraceCommand}" Content="Use hops from last traceroute" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding GeoStatusText}" Margin="0,10,0,8" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Brush.TextSecondary}"/>
+                        </StackPanel>
+                        <DataGrid ItemsSource="{Binding GeoResults}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="IP" Binding="{Binding Query}" Width="140"/>
+                                <DataGridTextColumn Header="Country" Binding="{Binding Country}" Width="130"/>
+                                <DataGridTextColumn Header="City" Binding="{Binding City}" Width="130"/>
+                                <DataGridTextColumn Header="ISP" Binding="{Binding Isp}" Width="180"/>
+                                <DataGridTextColumn Header="AS" Binding="{Binding AsNumber}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+            </TabItem>
+        </TabControl>
     </Grid>
 </UserControl>

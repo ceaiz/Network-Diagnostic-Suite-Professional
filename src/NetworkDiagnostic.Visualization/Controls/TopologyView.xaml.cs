@@ -9,8 +9,10 @@ using ScottPlot;
 namespace NetworkDiagnostic.Visualization.Controls;
 
 /// <summary>
-/// Interactive topology graph: devices as nodes, verified links as edges.
-/// Only discovered information is drawn; relationships are marked verified/unverified by the builder.
+/// Interactive topology graph: devices as nodes (icon shape by device kind), verified links
+/// as edges, and name/IP labels. Only discovered information is drawn; relationships are
+/// marked verified/unverified by the builder. Node latency text is refreshed live by the
+/// topology page when continuous node pinging is enabled.
 /// </summary>
 public partial class TopologyView : UserControl
 {
@@ -28,6 +30,7 @@ public partial class TopologyView : UserControl
         _nodes = [.. graph.Nodes];
         var plot = PlotControl.Plot;
         plot.Clear();
+
         foreach (var edge in graph.Edges)
         {
             var from = graph.Nodes.FirstOrDefault(n => n.Id == edge.FromId);
@@ -38,47 +41,45 @@ public partial class TopologyView : UserControl
             line.LineWidth = edge.Verified ? 2f : 1f;
             line.LinePattern = edge.Verified ? LinePattern.Solid : LinePattern.Dashed;
         }
+
         foreach (var node in graph.Nodes)
         {
             var marker = plot.Add.Marker(node.X, node.Y);
-            marker.Color = node.Kind switch
+            // Icon shape by device kind: router=diamond, this PC=circle, phones/devices=triangle.
+            (marker.Color, marker.Size, marker.Shape) = node.Kind switch
             {
-                "Local" => Colors.SeaGreen,
-                "Gateway" => Colors.OrangeRed,
-                _ => node.Reachable ? Colors.SteelBlue : Colors.Gray
+                "Local" => (Colors.SeaGreen, 16f, MarkerShape.FilledCircle),
+                "Gateway" => (Colors.OrangeRed, 16f, MarkerShape.FilledDiamond),
+                _ => node.Reachable
+                    ? (Colors.SteelBlue, 11f, MarkerShape.FilledTriangleUp)
+                    : (Colors.Gray, 11f, MarkerShape.FilledTriangleDown)
             };
-            // v1.2.0: distinct shapes per device kind — a graphical device "icon".
-            marker.Shape = node.Kind switch
-            {
-                "Local" => MarkerShape.FilledSquare,
-                "Gateway" => MarkerShape.FilledDiamond,
-                _ => MarkerShape.FilledCircle
-            };
-            marker.Size = node.Kind switch { "Local" or "Gateway" => 15, _ => 11 };
-
-            // Name label above the node.
-            var name = plot.Add.Text(Truncate(node.Label, 34), node.X, node.Y - 0.055);
-            name.LabelFontSize = 11;
-            name.LabelBold = true;
-            name.LabelFontColor = Colors.Black;
-            name.LabelBackgroundColor = Colors.White;
-            name.LabelBorderColor = Colors.LightGray;
-            name.LabelPadding = 3;
-
-            // IP + live latency below the node (v1.2.0 live ping keeps this fresh).
-            var detail = node.LatencyMs.HasValue
-                ? $"{node.IpAddress}\n{node.LatencyMs:F1} ms"
-                : node.IpAddress;
-            var sub = plot.Add.Text(detail, node.X, node.Y + 0.06);
-            sub.LabelFontSize = 9;
-            sub.LabelFontColor = node.Reachable ? Colors.DarkSlateGray : Colors.Gray;
         }
+
+        // Labels: label + address above the marker, live latency below it.
+        foreach (var node in graph.Nodes)
+        {
+            AddLabel(plot, node.Label, node.X, node.Y + 0.055, 12);
+            AddLabel(plot, node.IpAddress, node.X, node.Y - 0.055, 10);
+            if (node.LatencyMs is { } latency && node.Kind is not "Local")
+                AddLabel(plot, $"{latency:F1} ms", node.X, node.Y - 0.105, 10,
+                    latency < 20 ? ScottPlot.Color.FromHex("#37B26C") : latency < 80 ? ScottPlot.Color.FromHex("#D9A13B") : ScottPlot.Color.FromHex("#D95757"));
+        }
+
         plot.Axes.SetLimitsX(-0.35, 1.35);
-        plot.Axes.SetLimitsY(-0.25, 1.2);
+        plot.Axes.SetLimitsY(-0.35, 1.25);
         PlotControl.Refresh();
     }
 
-    private static string Truncate(string text, int max) => text.Length <= max ? text : text[..(max - 1)] + "…";
+    private static void AddLabel(Plot plot, string text, double x, double y, float size, ScottPlot.Color? color = null)
+    {
+        var label = plot.Add.Text(text, x, y);
+        label.LabelFontSize = size;
+        label.LabelFontColor = color ?? ScottPlot.Color.FromHex("#93A5BC");
+        label.LabelBackgroundColor = ScottPlot.Color.FromHex("#172130");
+        label.LabelPadding = 2;
+        label.LabelAlignment = Alignment.MiddleCenter;
+    }
 
     private void OnClick(object sender, MouseButtonEventArgs e)
     {
@@ -104,7 +105,7 @@ public partial class TopologyView : UserControl
     private void Fit_Click(object sender, RoutedEventArgs e)
     {
         PlotControl.Plot.Axes.SetLimitsX(-0.35, 1.35);
-        PlotControl.Plot.Axes.SetLimitsY(-0.25, 1.2);
+        PlotControl.Plot.Axes.SetLimitsY(-0.35, 1.25);
         PlotControl.Refresh();
     }
 

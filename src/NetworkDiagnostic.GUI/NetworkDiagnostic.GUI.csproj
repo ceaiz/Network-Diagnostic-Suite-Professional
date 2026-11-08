@@ -3,15 +3,22 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- WinForms is enabled only for the system-tray NotifyIcon component. -->
+    <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationIcon>..\..\assets\app.ico</ApplicationIcon>
     <AssemblyName>NetworkDiagnosticSuiteProfessional</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Tray icon support (v1.2.0): reference WinForms WITHOUT UseWindowsForms so its
-         namespaces do not leak into implicit usings and collide with WPF types. -->
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <!-- ASP.NET Core (Kestrel) powers the local web dashboard. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- WinForms namespaces are NOT imported globally: WPF defines types with the same names
+         (UserControl, Application, MouseEventArgs). TrayService references them fully qualified. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />

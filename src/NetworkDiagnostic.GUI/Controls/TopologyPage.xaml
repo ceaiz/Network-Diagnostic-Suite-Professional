@@ -10,8 +10,8 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
             <TextBlock Text="Network Topology" Style="{StaticResource PageTitle}"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                <CheckBox Content="Live ping (3 s)" IsChecked="{Binding LivePing}" VerticalAlignment="Center"
-                          Margin="0,0,14,0" ToolTip="Continuously pings every node and updates latencies on the map"/>
+                <CheckBox Content="Live ping devices" IsChecked="{Binding LivePingEnabled}" VerticalAlignment="Center" Margin="0,0,12,0"
+                          ToolTip="Continuously ping every discovered device and update its latency on the map"/>
                 <Button Command="{Binding RefreshCommand}" Content="Refresh discovery"/>
             </StackPanel>
         </DockPanel>

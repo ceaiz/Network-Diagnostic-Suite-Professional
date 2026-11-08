@@ -5,33 +5,9 @@ monitoring, analytics and reporting. Built from scratch in **C# / .NET 10 / WPF*
 Architecture, MVVM, dependency injection and SQLite persistence.
 
 > **Verification status:** this source tree was built and tested in CI-like conditions on the
-> .NET 10 SDK (`dotnet build` — 0 errors; `dotnet test` — 55/55 passing). **v1.2.0** The WPF GUI itself can
+> .NET 10 SDK (`dotnet build` — 0 errors; `dotnet test` — 35/35 passing). The WPF GUI itself can
 > only *run* on Windows 10/11; all runtime-only claims (launch, theming) are therefore limited to
 > what compilation plus code review can prove. See `docs/LIMITATIONS.md`.
-
----
-
-## What's new in v1.2.0
-
-- **Three bug fixes:** a diagnostic run now keeps going (and is cancellable with the new **Cancel**
-  button) when you switch navigation pages; the topology graph is a correct star (devices hang off
-  the gateway, not off the local machine) with device-type hints; DataGrid column headers stay
-  readable in the **Light theme**.
-- **Network Tools page:** advanced DNS lookup (A · AAAA · MX · TXT · NS · CNAME · PTR via any
-  resolver), IPv4 subnet calculator, Wi-Fi analyzer (BSSID/channel/signal/congestion via `netsh`)
-  and public-IP geolocation (optional ip-api.com lookup).
-- **Session comparison:** pick any two sessions in History for a colour-coded side-by-side metric
-  table (before/after a VPN change, for example), plus one-click **CSV / HTML** export.
-- **Topology live ping:** a toggle that re-pings every node every 3 s and refreshes latencies on
-  the map; nodes now show name, IP and latency labels.
-- **System tray:** minimize/close to tray, monitoring keeps running in the background and alerts
-  arrive as balloon notifications.
-- **Local web dashboard:** a read-only dashboard at `http://localhost:8787` (port configurable)
-  showing live monitoring state and stored sessions in any browser.
-- **DNS cache** (TTL-configurable) and **parallel diagnostic stages** for faster full runs.
-- **Update checker:** silent GitHub Releases check on startup (set `owner/repo` in Settings),
-  plus a "Check now" button.
-- **PDF support removed by request** — reports are now XLSX/CSV/JSON/TXT/HTML only.
 
 ---
 
@@ -40,15 +16,19 @@ Architecture, MVVM, dependency injection and SQLite persistence.
 | Module | What it does |
 | --- | --- |
 | **Dashboard** | Live snapshot: Internet status, gateway, DNS, public/local IP, latency, jitter, loss, quality score, recent events |
-| **Diagnostics** | Ping (multi-target, per-packet results), DNS (A/AAAA/MX/NS/TXT/CNAME/PTR + benchmark), traceroute (IPv4/IPv6), TCP port scan, HTTP/HTTPS probe with phase timings, TLS certificate check, LAN discovery (≤254 hosts), bandwidth test (capped), path-MTU estimate |
-| **Live monitoring** | Continuous multi-target monitoring with start/pause/resume/stop, threshold alerts, outage/recovery detection, live charts, full history |
-| **Topology** | Interactive graph of local machine, gateway and ICMP-verified LAN devices; verified vs inferred links; node details; image export |
+| **Diagnostics** | Ping (multi-target, per-packet results), DNS benchmark, traceroute (IPv4/IPv6), TCP port scan, HTTP/HTTPS probe with phase timings, TLS certificate check, LAN discovery (≤254 hosts), bandwidth test (capped), path-MTU estimate — independent stages run in parallel; quick JSON/CSV/HTML export of the last run |
+| **Live monitoring** | Continuous multi-target monitoring with start/pause/resume/stop, threshold alerts, **quality-drop detection**, outage/recovery detection, live charts, full history |
+| **Topology** | Interactive graph with device icons and name/IP/latency labels; **live per-node ping**; verified vs inferred links; node details; image export |
+| **Tools** | **Advanced DNS lookup** (A, AAAA, CNAME, MX, TXT, NS, PTR with resolver choice), **subnet calculator** (CIDR/mask + range splitting), **Wi-Fi analyzer** (networks, signal, channel, band, per-channel congestion via the Native WLAN API), **IP geolocation** (single, batch, or traceroute-hop annotation) |
 | **Analytics** | Evidence-based rule engine (separates facts from inferred causes, with confidence %), configurable 0-100 quality score with documented formulas |
 | **Event timeline** | All network events with search, severity/category filters and CSV export |
-| **History** | SQLite-backed session history: search, details, JSON/CSV/HTML export, import, DB backup, two-session comparison, explicit delete/purge only |
-| **Reports** | Executive / Technical / Monitoring / Comparison reports, each in **XLSX, CSV, JSON, TXT, HTML**, with embedded charts |
-| **Settings** | Dark/light theme with runtime switching, ping/DNS/HTTP defaults, alert thresholds, scoring weights, report folder, data retention |
-| **About** | Version, runtime, capability and safety notes |
+| **History** | SQLite-backed session history: search, details, JSON export/import, DB backup, **side-by-side comparison of any two sessions (e.g. VPN on/off)**, explicit delete/purge only |
+| **Reports** | Executive / Technical / Monitoring / Comparison reports, each in **HTML, XLSX, CSV, JSON, TXT**, with embedded charts |
+| **System tray** | Tray icon, close-to-tray, background monitoring while the window is hidden, **balloon notifications on quality degradation** |
+| **Web dashboard** | Optional local Kestrel dashboard (http://localhost:port) showing live status, latency sparkline, events and recent sessions in any browser on this PC |
+| **Update check** | "Check for updates" against GitHub Releases (repository configurable in Settings) |
+| **Settings** | Dark/light theme with runtime switching, ping/DNS/HTTP defaults, alert thresholds, scoring weights, report folder, data retention, tray/background, dashboard, DNS cache, parallel diagnostics |
+| **About** | Version, runtime, capability and safety notes, log-folder shortcut, update check |
 
 The application **never fabricates measurements**: every number shown comes from a probe run on
 your machine. Demo data exists only behind an explicit, labeled setting (off by default).
@@ -98,7 +78,7 @@ NetworkDiagnosticSuiteProfessional/
 │   ├── NetworkDiagnostic.Analytics/       Rule engine, stability, topology graph builder
 │   ├── NetworkDiagnostic.Monitoring/      Monitor loop (single-flight, pause/resume) + alert rules
 │   ├── NetworkDiagnostic.Infrastructure/  SQLite (migrations, repositories), JSON settings, file logging
-│   ├── NetworkDiagnostic.Reporting/       6-format report engine + headless chart renderer (QuestPDF, ClosedXML, ScottPlot)
+│   ├── NetworkDiagnostic.Reporting/       5-format report engine + headless chart renderer (ClosedXML, ScottPlot)
 │   ├── NetworkDiagnostic.Visualization/   Interactive WPF chart + topology controls (ScottPlot.WPF)
 │   └── NetworkDiagnostic.GUI/             WPF application: themes, shell, 10 pages, MVVM view models
 ├── tests/
