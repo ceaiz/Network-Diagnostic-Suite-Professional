@@ -25,7 +25,7 @@ Unicode true
 !define EXENAME       "NetworkDiagnosticSuiteProfessional.exe"
 !define SRCDIR        "..\publish"
 ; Versioned installer name — must match .github/workflows/installer.yml and the docs.
-!define OUTFILE       "installer\NetworkDiagnosticSuite-Setup-${APPVERSION}.exe"
+!define OUTFILE       "NetworkDiagnosticSuite-Setup-${APPVERSION}.exe"
 
 Name "${APPNAME} ${APPVERSION}"
 OutFile "${OUTFILE}"
