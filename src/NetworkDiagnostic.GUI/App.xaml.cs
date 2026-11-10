@@ -147,8 +147,8 @@ public partial class App : Application
 
         // Tray icon is created only after the window exists so the shell has both surfaces.
         var tray = _services.GetRequiredService<TrayService>();
-        tray.ShowRequested += () => Dispatcher.Invoke(ShowMainWindow);
-        tray.ExitRequested += () => Dispatcher.Invoke(RequestFullExit);
+        tray.ShowRequested += () => _ = Dispatcher.InvokeAsync(ShowMainWindow);
+        tray.ExitRequested += () => _ = Dispatcher.InvokeAsync(RequestFullExit);
 
         var settings = _services.GetRequiredService<ISettingsService>().Current;
         if (settings.DashboardEnabled)
@@ -265,7 +265,7 @@ public partial class App : Application
             {
                 while (_activateSignal.WaitOne())
                 {
-                    dispatcher.Invoke(ShowMainWindow);
+                    _ = dispatcher.InvokeAsync(ShowMainWindow);
                 }
             });
         }
