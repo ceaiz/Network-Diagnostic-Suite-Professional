@@ -13,8 +13,8 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
     <!-- The GUI only needs the DI container and the logging facade; Microsoft.Extensions.Hosting
          was removed in v1.5.1 after build+tests proved no Host builder is used anywhere. -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.14" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetworkDiagnostic.Domain\NetworkDiagnostic.Domain.csproj" />
