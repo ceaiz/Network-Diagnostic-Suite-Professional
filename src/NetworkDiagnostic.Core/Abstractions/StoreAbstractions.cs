@@ -54,6 +54,16 @@ public sealed record SessionFilter(string? SearchText, string? Type, DateTimeOff
 public interface IMeasurementPersistence
 {
     Task SaveMonitorSampleAsync(long sessionId, MonitorSampleModel sample);
+
+    /// <summary>Saves a batch of samples, ideally in a single transaction. The default
+    /// implementation writes one sample at a time, so existing implementations (including
+    /// test fakes) keep compiling unchanged; the Infrastructure writer already provides
+    /// the single-transaction batch.</summary>
+    async Task SaveSamplesAsync(long sessionId, IEnumerable<MonitorSampleModel> samples)
+    {
+        foreach (var sample in samples)
+            await SaveMonitorSampleAsync(sessionId, sample);
+    }
 }
 
 public interface ISettingsService
