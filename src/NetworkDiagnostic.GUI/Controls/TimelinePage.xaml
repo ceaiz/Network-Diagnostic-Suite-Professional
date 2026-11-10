@@ -14,10 +14,10 @@
                     <Button DockPanel.Dock="Right" Command="{Binding ExportCommand}" Content="Export JSON" Margin="4,0,0,0" VerticalAlignment="Center"
                             ToolTip="Saves the filtered events into a new Exports/Test_…/Logs folder"/>
                     <StackPanel Orientation="Horizontal">
-                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="240" VerticalAlignment="Center"
+                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="240" VerticalAlignment="Center" AutomationProperties.Name="Search events"
                                  ToolTip="Search message, target and evidence"/>
-                        <ComboBox ItemsSource="{Binding Severities}" SelectedItem="{Binding SelectedSeverity}" Width="130" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                        <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Width="130" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        <ComboBox ItemsSource="{Binding Severities}" SelectedItem="{Binding SelectedSeverity}" Width="130" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Severity filter"/>
+                        <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Width="130" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Category filter"/>
                         <TextBlock Text="{Binding StatusText}" Margin="14,0,0,0" VerticalAlignment="Center"
                                    Foreground="{DynamicResource Brush.TextSecondary}"/>
                     </StackPanel>

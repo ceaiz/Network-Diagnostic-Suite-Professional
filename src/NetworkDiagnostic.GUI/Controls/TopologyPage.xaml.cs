@@ -1,5 +1,6 @@
 using System.Windows.Controls;
 using System.IO;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.GUI.ViewModels;
 

@@ -6,3 +6,5 @@ TestResults/
 *.suo
 publish/
 data.db*
+*.zip
+*.exe

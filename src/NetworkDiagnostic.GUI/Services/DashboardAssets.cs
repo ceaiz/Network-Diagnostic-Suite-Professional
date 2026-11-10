@@ -122,6 +122,10 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+// Access token passthrough: the app opens this page with ?t=..., and every API/SSE call
+// must carry the same token (EventSource cannot send headers, so the query string is used).
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const api = p => p + (TOKEN ? (p.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(TOKEN) : "");
 document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll("#nav button").forEach(x => x.classList.remove("active"));
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
@@ -202,7 +206,7 @@ function render(snap){
 }
 
 function connect(){
-  const es = new EventSource("/events");
+  const es = new EventSource(api("/events"));
   es.onopen = () => { $("lamp").classList.add("on"); $("connText").textContent = "live — SSE connected"; };
   es.onerror = () => { $("lamp").classList.remove("on"); $("connText").textContent = "reconnecting…"; };
   es.onmessage = ev => {
@@ -212,7 +216,7 @@ function connect(){
 
 async function loadTopology(){
   try{
-    const res = await fetch("/api/topology");
+    const res = await fetch(api("/api/topology"));
     const data = await res.json();
     if(!data.nodes || !data.nodes.length){
       $("topoWrap").innerHTML = '<div class="row muted" style="padding:12px">No topology discovered yet. Open the Topology page in the Windows app and press “Refresh discovery”.</div>';
@@ -241,7 +245,7 @@ setInterval(()=>{ if($("view-topology").classList.contains("active")) loadTopolo
 
 async function bootstrap(){
   try{
-    const res = await fetch("/api/snapshot");
+    const res = await fetch(api("/api/snapshot"));
     const snap = await res.json();
     $("aboutVersion").textContent = "Version "+snap.about.version+" · "+snap.about.runtime;
     render(snap);

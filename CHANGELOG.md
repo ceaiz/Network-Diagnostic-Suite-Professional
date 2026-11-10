@@ -1,7 +1,115 @@
 # Changelog
 
-## 1.4.1 — 2026-11-08
+## 1.5.1 — 2026-11-10
 
+### Changed
+
+- **Version single source of truth** — the version now lives only in `Directory.Build.props`
+  (`1.5.1`). `installer.yml` derives the version from the pushed tag and fails when the tag does
+  not match the props file (workflow_dispatch builds use the props version); `setup.nsi` receives
+  `-DAPPVERSION` from CI (its `0.0.0-local` default is clearly marked for untagged local builds);
+  the hard-coded `1.4.0` strings in `UpdateService` (User-Agent) and `DiagnosticsViewModel`
+  (`AppVersion`) were replaced by the assembly version; the installer file name is
+  `NetworkDiagnosticSuite-Setup-<version>.exe` everywhere (NSIS OutFile, workflow artifact,
+  release asset, README and docs); `installer/README-INSTALLER-FA.md` was rewritten to match.
+
+### Fixed
+
+- **Web dashboard** (`DashboardHttpServer`, extracted to Core as a UI-free, testable server with a
+  thin WPF `WebDashboardService` adapter): socket I/O never happens on the UI thread or while
+  holding a lock — every SSE client now owns a bounded drop-oldest `Channel<string>` and one
+  writer task, `BroadcastAsync` only enqueues; dead clients are removed by dictionary key (the old
+  `(null, writer)` tuple-equality removal could never match); dispatcher access uses `InvokeAsync`
+  with a bounded wait instead of blocking `Invoke`; 500 responses return a generic message and log
+  the exception instead of leaking `ex.Message`.
+- **Dashboard access token** — a random token is generated per session, required (query `?t=…` or
+  `X-Dashboard-Token` header, EventSource-compatible) for `/api/*` and `/events`, included in the
+  URL the app opens, and controlled by a new `RequireDashboardToken` setting (default **on**).
+- **Monitoring loop** — persistence and event-subscriber calls are wrapped in fault isolation: the
+  failure is logged and surfaced through a new `Faulted` event and the loop continues (the loop
+  could previously die silently on a persistence exception). Events are raised outside of the
+  internal lock, the linked `CancellationTokenSource` is disposed on stop, and the (already
+  `volatile`) pause flag semantics were made exact.
+- **Probe targets configurable** — Internet IP, DNS name and HTTP URL moved from hard-coded
+  strings into `AppSettings` (`InternetProbeHost`, `DnsProbeHost`, `HttpProbeUrl`) with a Settings
+  UI, runtime normalization against invalid values, and validation.
+- **App shell** — single-instance guard via a named `Mutex`: a second instance signals the first
+  (which comes to front), shows a clear message and exits. The exit path no longer blocks the UI
+  thread on `.GetAwaiter().GetResult()`; tray/dashboard/engine stop asynchronously under an
+  overall 5-second timeout before `Shutdown`.
+- **JsonSettingsService** — saves are atomic (temp file + `File.Replace`/`Move`), unreadable
+  files (`IOException`/`UnauthorizedAccessException`) fall back to defaults with a logged warning,
+  and `Reset` honors the validation result.
+- **InputValidator.ValidateSettings** now also validates scoring weights (non-negative, sum > 0),
+  `MaxChartPoints` (100–100000), `CertExpiryWarningDays` (1–365), the jitter threshold (0–5000),
+  `ReportDirectory` (well-formed path or empty) and the new probe targets.
+- **Database** — `PRAGMA journal_mode=WAL` (+ `synchronous=NORMAL`) is actually executed once at
+  initialization; the documentation previously claimed WAL without enabling it. `busy_timeout`
+  stays per-connection. Covered by a test asserting `PRAGMA journal_mode` returns `wal`.
+- **DI** — `IMeasurementPersistence`, `IEventRecorder`, `IDnsService` now forward to their single
+  concrete singletons (previously two `MeasurementWriter`/`EventRepository` instances existed, so
+  `DashboardViewModel` read events that the engine never wrote); `LanDiscoveryService`,
+  `TracerouteService` and `ToolsViewModel` use the registered `DnsService`/`DnsCache` instead of
+  constructing private instances.
+- **GeoIpService** — switched from plain-HTTP `ip-api.com` to HTTPS `ipwho.is` (payload parsing is
+  unit-tested); lookups honestly report "unavailable" instead of failing silently.
+- **WhoisService** — queries are validated (letters/digits/hyphen/dot plus IDN, no control
+  characters, full domain required) and the IANA referral target must be a proper hostname —
+  IP literals (loopback/private ranges included) are never connected to.
+- **CommandLineRunner** — returns a `CommandLineResult` that distinguishes *timed out*, *start
+  failed* and *empty output*; stderr is drained asynchronously so a chatty child cannot wedge the
+  pipe; callers surface timeouts instead of pretending there was no output.
+- **OutputPaths** — `RelativeToExportsRoot` honors the configured report root and compares on a
+  path boundary (a sibling folder named `…2` can no longer false-match); `NewRunFolder` is
+  race-safe (retries on `IOException` instead of colliding); every export now passes the
+  configured report directory.
+- **Installer language** — English is now the default installer UI language (Farsi remains
+  available in the language dialog), matching the app language.
+
+### Added
+
+- **CI** — new `.github/workflows/ci.yml`: Windows build + full test suite and an Ubuntu job that
+  runs the non-GUI test projects; NuGet caching; TRX result upload;
+  `dotnet list package --vulnerable --include-transitive` and `--deprecated` with failure on
+  High/Critical vulnerabilities. `.github/dependabot.yml` opens weekly NuGet/Actions update PRs.
+- **Release integrity** — the installer workflow creates and attaches a SHA-256 checksum file,
+  pins action versions, keeps the "Verify publish output" step and documents an optional
+  (commented, disabled by default) code-signing step. New `docs/RELEASING.md` documents the exact
+  release process.
+- **Accessibility** — `AutomationProperties.Name` (and HelpText where useful) on every interactive
+  control and the navigation list; a visible `FocusVisualStyle` for buttons, text boxes, combo
+  boxes and list/nav items; hard-coded hex colors in `DiagnosticsPage`, `AnalyticsPage`,
+  `TopologyView` and `ChartView` moved into `Themes/Colors.Dark.xaml` as named brushes; contrast
+  was recomputed and fixed to meet WCAG AA (brighter critical-text red, darker badge backgrounds
+  for white badge text, verified ≥4.5:1 for normal text).
+- **Tests** — 55 new tests (147 total): monitoring-engine fakes (persistence/recorder throwing,
+  pause/resume, stop during a blocked probe, state transitions, probe-target normalization),
+  dashboard-server integration tests (snapshot, 404, token enforcement via query/header,
+  generic 500, SSE isolation on client disconnect), settings validation, atomic/corrupt settings
+  storage, SQLite WAL, WHOIS validation, GeoIP payload mapping, CommandLineRunner outcomes and
+  OutputPaths boundary safety.
+- README section **"Network traffic made by the app"** listing every external endpoint and how to
+  disable each.
+
+### Removed
+
+- Stale `installer/windows/setup.nsi` (v1.2.0 leftover with an unversioned output name).
+- Leftover `scripts/` directory (`.bat` helpers and the PDF guide generator) and `docs/guide/`
+  (PDF pipeline sources) — the repo contains **no PDF pipeline** at all anymore.
+- Dead `Themes/Colors.Light.xaml` (the app is dark-only since 1.4.1).
+- Duplicate LTTB implementation in `Visualization` (Core.Statistics.Downsampling is the single
+  implementation).
+- `Microsoft.Extensions.Hosting` package from the GUI (nothing used a Host builder) — replaced by
+  explicit `Microsoft.Extensions.DependencyInjection` + `Microsoft.Extensions.Logging`.
+
+### Verification
+
+- `dotnet build -c Release`: **0 errors**.
+- `dotnet test -c Release`: **147/147 passed** (122 unit, 23 integration, 2 performance).
+- Visual behavior (focus rectangles, badge colors on screen) still requires a real Windows run and
+  was verified by code review and computed contrast ratios only — see `docs/LIMITATIONS.md`.
+
+## 1.4.1 — 2026-11-08
 ### Fixed
 
 - **Typed text invisible in input fields** (Tools "Host or IP" / "Max hops", Live Monitoring

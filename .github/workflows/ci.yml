@@ -1,0 +1,118 @@
+name: ci
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  CONFIG: Release
+  DOTNET_VERSION: 10.0.x
+
+jobs:
+  build-and-test-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --configuration $env:CONFIG --no-restore
+
+      - name: Test
+        run: >
+          dotnet test NetworkDiagnosticSuiteProfessional.sln --configuration $env:CONFIG --no-build
+          --logger "trx;LogFileName=results-windows.trx"
+          --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-windows
+          path: TestResults/*.trx
+          if-no-files-found: error
+
+      - name: Vulnerable and deprecated packages (report)
+        run: |
+          dotnet list package --vulnerable --include-transitive | Tee-Object vuln-report.txt
+          dotnet list package --deprecated | Tee-Object deprecated-report.txt
+
+      # Fail only on High/Critical known vulnerabilities; deprecations are informational.
+      - name: Fail on High/Critical vulnerabilities
+        shell: pwsh
+        run: |
+          $text = Get-Content vuln-report.txt -Raw
+          $lines = $text -split "`n" | Where-Object { $_ -match '>\s*(Critical|High)\s' -or $_ -match 'has the following vulnerable packages' }
+          $hits = $text -split "`n" | Select-String -Pattern '>\s*(Critical|High)\s'
+          if ($hits) {
+            Write-Host "High or Critical vulnerabilities found:"
+            $hits | ForEach-Object { Write-Host $_.Line }
+            exit 1
+          }
+
+      - name: Upload package audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-audit
+          path: |
+            vuln-report.txt
+            deprecated-report.txt
+          if-no-files-found: warn
+
+  test-non-gui-linux:
+    # The GUI (WPF) cannot run on Linux; every test project and library is net10.0 though,
+    # so the full non-GUI test suite runs on ubuntu as well.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore (non-GUI test projects)
+        run: |
+          dotnet restore tests/UnitTests/UnitTests.csproj
+          dotnet restore tests/IntegrationTests/IntegrationTests.csproj
+          dotnet restore tests/PerformanceTests/PerformanceTests.csproj
+
+      - name: Test UnitTests
+        run: >
+          dotnet test tests/UnitTests/UnitTests.csproj --configuration ${{ env.CONFIG }}
+          --logger "trx;LogFileName=results-unit.trx" --results-directory TestResults
+
+      - name: Test IntegrationTests
+        run: >
+          dotnet test tests/IntegrationTests/IntegrationTests.csproj --configuration ${{ env.CONFIG }}
+          --logger "trx;LogFileName=results-integration.trx" --results-directory TestResults
+
+      - name: Test PerformanceTests
+        run: >
+          dotnet test tests/PerformanceTests/PerformanceTests.csproj --configuration ${{ env.CONFIG }}
+          --logger "trx;LogFileName=results-performance.trx" --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-linux
+          path: TestResults/*.trx
+          if-no-files-found: error

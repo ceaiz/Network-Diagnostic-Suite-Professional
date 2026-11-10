@@ -50,7 +50,7 @@ public partial class AnalyticsViewModel : ObservableObject
                 detail.HttpResults, detail.MonitorSamples, detail.Bandwidth, detail.Inventory, []);
             var (score, components) = new QualityScorer().Score(input, _settings.Current.ToWeights());
             QualityScore = score;
-            QualityColor = score >= 75 ? "#37B26C" : score >= 50 ? "#D9A13B" : "#D95757";
+            QualityColor = score >= 75 ? "Good" : score >= 50 ? "Warning" : "Critical";
             Components.Clear(); ComponentBars.Clear();
             foreach (var c in components)
             {

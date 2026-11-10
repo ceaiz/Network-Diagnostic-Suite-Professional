@@ -33,8 +33,9 @@ Honest, verifiable limitations — the application never claims more than it mea
 
 - **WHOIS** follows the IANA referral one level and parses the common field names; some TLD
   registries use nonstandard responses, in which case the raw text is shown instead.
-- **GeoIP** uses the free ip-api.com endpoint (45 requests/minute, HTTP); it is unavailable
-  offline and is not a geolocation authority.
+- **GeoIP** uses the free `https://ipwho.is` endpoint (HTTPS, no API key, no key required); it is
+  unavailable offline and is not a geolocation authority. Since v1.5.1 all geolocation traffic is
+  encrypted; the old plain-HTTP ip-api.com endpoint was removed.
 - **MAC vendor lookup** is an offline table of common manufacturers — unknown OUIs are reported
   as unknown, never guessed.
 - **Speed test** requires the Cloudflare endpoint to be reachable; some ISPs throttle it.
@@ -57,13 +58,16 @@ Honest, verifiable limitations — the application never claims more than it mea
 
 - Binds to `127.0.0.1` only and is read-only; it shows what the Windows app is doing and cannot
   start probes from the browser.
+- `/api/*` and `/events` require an access token by default (Settings → Web dashboard). The app
+  opens the browser with the token included; disabling the switch exposes the dashboard to any
+  local process/user on this machine — only disable it knowingly.
 - On Windows, `HttpListener` binds to `localhost` without admin rights; if another process
   occupies the configured port, the dashboard reports the failure instead of crashing.
 
 ## Verification boundary
 
 - This source tree was **compiled and unit/integration/performance-tested on Linux with the
-  .NET 10 SDK** (65 tests passing at packaging time). The WPF runtime behaviors — window launch,
-  theme switching, tray icon, chart rendering on screen — require a Windows machine and were
-  verified only by compilation and code review. Build and run on Windows first:
+  .NET 10 SDK** (147 tests passing at v1.5.1 packaging time). The WPF runtime behaviors — window
+  launch, keyboard focus visuals, tray icon, chart rendering on screen — require a Windows machine
+  and were verified only by compilation and code review. Build and run on Windows first:
   `dotnet run --project src\NetworkDiagnostic.GUI`.

@@ -1,19 +1,22 @@
 # Testing
 
-Executed at packaging time with the .NET 10 SDK (`dotnet test`): **65/65 passing**.
+Executed at v1.5.1 packaging time with the .NET 10 SDK (`dotnet test -c Release`):
+**147/147 passing** — 122 unit + 23 integration + 2 performance.
 
 | Project | Count | What is covered |
 | --- | --- | --- |
-| UnitTests | 50 | Statistics (median/jitter/loss/stability), quality-score range/weights/neutral fallback, input validation, settings threshold ordering, thread-safe time-series buffer, analytics rules, alert transitions, **subnet calculator (parse/split/class/scope), version-tag parsing, DNS cache hits/misses/expiry, MAC vendor lookup + normalization, Wi-Fi survey netsh parsing** |
-| IntegrationTests | 13 | SQLite migrations idempotence, session lifecycle round-trip, cascade delete, retention purge, backup (VACUUM INTO) restore, JSON export/import, settings persistence + corrupt-file recovery, all four report types × three formats (JSON/TXT/XLSX), orchestrator end-to-end against a local HTTP server |
+| UnitTests | 122 | Statistics (median/jitter/loss/stability), quality-score range/weights/neutral fallback, input validation (incl. scoring weights, chart points, cert-expiry, report directory, probe targets), settings threshold ordering, thread-safe time-series buffer, analytics rules, alert transitions, subnet calculator (parse/split/class/scope), version-tag parsing, DNS cache hits/misses/expiry, MAC vendor lookup + normalization, Wi-Fi survey netsh parsing, **monitoring-engine fault tolerance (persistence/recorder failures, pause/resume, stop during a blocked probe, state transitions, probe-target normalization)**, **WHOIS query/referral validation, GeoIP payload mapping, CommandLineRunner outcome distinction, OutputPaths boundary safety** |
+| IntegrationTests | 23 | SQLite migrations idempotence + **WAL journal mode**, session lifecycle round-trip, cascade delete, retention purge, backup (VACUUM INTO) restore, JSON export/import, settings persistence + corrupt-file recovery, all four report types × three formats (JSON/TXT/XLSX), orchestrator end-to-end against a local HTTP server, **dashboard HTTP/SSE server (snapshot, 404, token enforcement via query/header, generic 500, SSE client isolation)** |
 | PerformanceTests | 2 | 500k thread-safe buffer writes, 5k-sample bulk insert + full session read |
 
 ## Conventions
 
-- Tests never touch the network beyond localhost and loopback; the orchestrator test spins up a
-  local `HttpListener` on an ephemeral port.
+- Tests never touch the network beyond localhost and loopback; the orchestrator test and the
+  dashboard tests spin up local `HttpListener`s on ephemeral ports.
 - Every test uses its own temp directory and cleans up.
-- Runtime-only WPF behavior (window launch, theme switching, tray icon) is not automatable on
+- The `CommandLineRunner` outcome tests use `ping`/`cmd` on Windows and `sleep`/`true`/`echo` on
+  Unix, selected at runtime.
+- Runtime-only WPF behavior (window launch, focus visuals, tray icon) is not automatable on
   Linux and is covered by compilation plus code review — see LIMITATIONS.md.
 
 ## Running

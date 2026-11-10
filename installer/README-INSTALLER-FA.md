@@ -1,68 +1,54 @@
-# رفع خطای ساخت اینستالر (GitHub Actions)
+# ساخت و انتشار اینستالر (نسخه ۱.۵.۱ به بعد)
 
-## مشکل چی بود؟
+از نسخه ۱.۵.۱ شماره نسخه فقط در **یک فایل** نگه داشته می‌شود و بقیه از همان‌جا خوانده می‌شود.
 
-در مرحله «Build installer»، اسکریپت NSIS در **خط ۶۷** فایل `installer/setup.nsi` دنبال این فایل می‌گشت:
+## شماره نسخه از کجا می‌آید؟
 
-```
-...\publish\NetworkDiagnosticSuiteProfessional.exe
-```
+- منبع اصلی: `Directory.Build.props` → خط `<Version>X.Y.Z</Version>`
+- workflow `installer.yml` نسخه را از **تگ push شده** می‌گیرد (`vX.Y.Z` → `X.Y.Z`) و اگر با
+  `Directory.Build.props` نخواند، **build را عمداً خطا می‌دهد**.
+- اگر workflow را دستی (Run workflow) اجرا کنی، همان نسخه‌ی `Directory.Build.props` استفاده می‌شود.
+- `setup.nsi` نسخه را از CI می‌گیرد (`-DAPPVERSION=...`)؛ مقدار `0.0.0-local` فقط برای build های
+  محلیِ بدون تگ است.
 
-ولی خروجی مرحله Publish در مسیر دیگری ذخیره شده بود؛ برای همین NSIS با خطای
-
-```
-File: "...publish\NetworkDiagnosticSuiteProfessional.exe" -> no files found
-```
-
-متوقف شد و چون فایل Setup ساخته نشد، مرحله `Move-Item` هم خطای «Cannot find path» داد.
-
-**ریشه مشکل: ناهماهنگی مسیر بین workflow و اسکریپت NSIS بود** (نه مشکل کد برنامه — تست‌ها و Publish هر دو موفق بودند).
-
-## راه‌حل
-
-دو فایل زیر **جایگزین** فایل‌های فعلی در ریپو بشوند (مسیر دقیق داخل zip همان مسیر ریپو است):
-
-| فایل داخل zip | مسیر در ریپو |
-|---|---|
-| `.github/workflows/installer.yml` | `.github/workflows/installer.yml` |
-| `installer/setup.nsi` | `installer/setup.nsi` |
-
-این دو فایل به‌صورت جفت طراحی شده‌اند:
-
-- workflow خروجی Publish را با `--output publish` در پوشه `publish` ریشه ریپو می‌گذارد.
-- `setup.nsi` دقیقاً همان مسیر را می‌خواند: `..\publish\NetworkDiagnosticSuiteProfessional.exe`.
-- یک مرحله جدید **«Verify publish output»** اضافه شده که قبل از NSIS محتوای پوشه publish را چاپ می‌کند و اگر exe نباشد، پیام خطای واضح می‌دهد (نه خطای مبهم NSIS).
-
-## اجرا
-
-1. هر دو فایل را جایگزین کن، commit و push کن.
-2. در گیت‌هاب به تب **Actions** برو → workflow با نام **installer** → **Run workflow**.
-3. بعد از اتمام، فایل `NetworkDiagnosticSuite-Setup-x.x.x.exe` در بخش **Artifacts** همان run قابل دانلود است.
-
-## انتشار در GitHub Release
-
-اگر یک تگ بزنی، installer به‌صورت خودکار ساخته و به Release وصل می‌شود:
+## مراحل انتشار
 
 ```bash
-git tag v1.4.1
-git push origin v1.4.1
+# 1) نسخه را در Directory.Build.props عوض کن
+# 2) CHANGELOG.md و README.md را به‌روز کن
+# 3) تگ بزن و push کن
+git tag -a vX.Y.Z -m "X.Y.Z"
+git push origin vX.Y.Z
 ```
 
-## تغییر شماره نسخه
+workflow به‌صورت خودکار: restore → build → **dotnet test** → publish → NSIS → ساخت **SHA-256** →
+اتصال به GitHub Release.
 
-در فایل `.github/workflows/installer.yml` مقدار `APP_VERSION` را عوض کن (فقط عدد مثل `1.1.0`):
+## فایل‌های خروجی Release
 
-```yaml
-env:
-  APP_VERSION: '1.4.1'
+```
+NetworkDiagnosticSuite-Setup-X.Y.Z.exe
+NetworkDiagnosticSuite-Setup-X.Y.Z.exe.sha256
 ```
 
-## اگر باز خطا داد
+چک‌سام را می‌توانی محلی بررسی کنی:
 
-مرحله **«Verify publish output»** را در لاگ نگاه کن — لیست کامل فایل‌های پوشه `publish` آنجا چاپ می‌شود. اگر نام exe چیز دیگری بود، مقدار `EXE_NAME` در workflow و `EXENAME` در `setup.nsi` را با همان نام اصلاح کن.
+```bat
+certutil -hashfile NetworkDiagnosticSuite-Setup-X.Y.Z.exe SHA256
+type NetworkDiagnosticSuite-Setup-X.Y.Z.exe.sha256
+```
 
-## نکات فنی اینستالر
+## جزئیات فنی
 
-- نصب **per-user** است (پوشه `%LOCALAPPDATA%\Programs`) — بدون نیاز به دسترسی Administrator و بدون UAC.
-- رابط نصاب به‌صورت خودکار روی ویندوز فارسی، **فارسی** نمایش داده می‌شود (زبان دوم: English).
-- شورتکات دسکتاپ و Start Menu + Uninstall از بخش Settings ویندوز اضافه می‌شود.
+- مسیر قراردادی: workflow با `--output publish` در ریشه ریپو خروجی می‌گذارد؛ `setup.nsi` همان
+  را از `..\publish\` می‌خواند. مرحله **«Verify publish output»** اگر exe نباشد با پیام واضح fail می‌کند.
+- نام فایل نصاب در NSIS، workflow و مستندات یکسان است: `NetworkDiagnosticSuite-Setup-<نسخه>.exe`
+- زبان پیش‌فرض نصاب **English** است (زبان دوم: Farsi در دیالوگ انتخاب زبان).
+- نصب per-user است (`%LOCALAPPDATA%\Programs`) — بدون Administrator و بدون UAC.
+- CI روی هر push/PR هم اجرا می‌شود (`ci.yml`): build + تست روی ویندوز و اجرای پروژه‌های تست
+  غیر-GUI روی لینوکس + بررسی پکیج‌های آسیب‌پذیر (High/Critical باعث fail می‌شود).
+
+## اگر خطا داد
+
+- خطای «Version mismatch»: تگ را با `Directory.Build.props` هماهنگ کن.
+- مرحله «Verify publish output» را در لاگ ببین — لیست کامل پوشه publish آنجا چاپ می‌شود.

@@ -1,5 +1,6 @@
 {
   "Theme": "Dark",
+  "RequireDashboardToken": true,
   "PingCount": 4,
   "PingTimeoutMs": 1500,
   "PingIntervalMs": 80,
@@ -26,6 +27,9 @@
   "DashboardEnabled": true,
   "DashboardPort": 8787,
   "CheckUpdatesOnStart": true,
+  "InternetProbeHost": "1.1.1.1",
+  "DnsProbeHost": "cloudflare.com",
+  "HttpProbeUrl": "https://www.cloudflare.com",
   "WeightLatency": 0.24,
   "WeightPacketLoss": 0.24,
   "WeightJitter": 0.14,

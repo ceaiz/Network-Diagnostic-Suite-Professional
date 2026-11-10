@@ -1,9 +1,38 @@
 using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Validation;
 using NetworkDiagnostic.Domain.Models;
 
 namespace NetworkDiagnostic.Monitoring;
 
 public enum MonitoringState { Stopped, Running, Paused }
+
+/// <summary>The external probe targets used by the monitoring loop. Configurable in AppSettings.</summary>
+public sealed record ProbeTargets
+{
+    public string InternetHost { get; init; } = "1.1.1.1";
+    public string DnsName { get; init; } = "cloudflare.com";
+    public string HttpUrl { get; init; } = "https://www.cloudflare.com";
+
+    public static ProbeTargets Defaults { get; } = new();
+
+    /// <summary>Returns the given targets with every invalid value replaced by the default,
+    /// so a malformed setting can never break the monitoring loop.</summary>
+    public static ProbeTargets Normalized(ProbeTargets? targets)
+    {
+        if (targets is null) return Defaults;
+        var internet = targets.InternetHost?.Trim();
+        if (string.IsNullOrEmpty(internet) || InputValidator.ValidateHost(internet) is not { Valid: true })
+            internet = Defaults.InternetHost;
+        var dns = targets.DnsName?.Trim();
+        if (string.IsNullOrEmpty(dns) || InputValidator.ValidateHost(dns) is not { Valid: true })
+            dns = Defaults.DnsName;
+        var http = targets.HttpUrl?.Trim();
+        if (string.IsNullOrEmpty(http) || !Uri.TryCreate(http, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https"))
+            http = Defaults.HttpUrl;
+        return new ProbeTargets { InternetHost = internet, DnsName = dns, HttpUrl = http };
+    }
+}
 
 /// <summary>Pure threshold evaluation. Returns the alerts a sample should raise.</summary>
 public static class AlertRules
@@ -15,7 +44,7 @@ public static class AlertRules
     {
         var alerts = new List<NetworkEvent>();
         if (previousGatewayUp && !sample.GatewayUp)
-            alerts.Add(New(sample.Timestamp, EventCategory.Gateway, EventSeverity.Critical, sample.GatewayMs.HasValue ? "gateway" : "gateway", "Gateway became unreachable."));
+            alerts.Add(New(sample.Timestamp, EventCategory.Gateway, EventSeverity.Critical, "gateway", "Gateway became unreachable."));
         if (!previousGatewayUp && sample.GatewayUp)
             alerts.Add(New(sample.Timestamp, EventCategory.Gateway, EventSeverity.Informational, "gateway", "Gateway connectivity restored."));
         if (previousInternetUp && !sample.InternetUp)
@@ -42,8 +71,10 @@ public static class AlertRules
 }
 
 /// <summary>
-/// Long-running monitor loop. Guarantees a single active loop, supports pause/resume/stop,
-/// never blocks the UI (all work is async) and persists each sample plus raised alerts.
+/// Long-running monitor loop. Guarantees a single active loop, supports pause/resume/stop and
+/// never blocks the UI (all work is async). Persistence and subscriber calls are fault-isolated:
+/// a failing persistence or subscriber call is surfaced through <see cref="Faulted"/> and the
+/// loop continues — it never dies silently. Events are raised outside of the internal lock.
 /// </summary>
 public sealed class MonitoringEngine
 {
@@ -56,6 +87,7 @@ public sealed class MonitoringEngine
     private CancellationTokenSource? _cts;
     private Task? _loop;
     private volatile bool _paused;
+    private ProbeTargets _targets = ProbeTargets.Defaults;
 
     public MonitoringEngine(IPingService ping, IDnsService dns, IHttpProbeService http,
         IEventRecorder events, IMeasurementPersistence persister)
@@ -68,48 +100,58 @@ public sealed class MonitoringEngine
     public event EventHandler<MonitorSampleModel>? SampleCollected;
     public event EventHandler<NetworkEvent>? AlertRaised;
     public event EventHandler<MonitoringState>? StateChanged;
+    /// <summary>Raised when persistence, event recording or a subscriber throws; the loop keeps running.</summary>
+    public event EventHandler<Exception>? Faulted;
 
     /// <summary>
     /// Starts the monitoring loop. The returned task completes as soon as the loop has
     /// been started (it does NOT run for the lifetime of the monitor — awaiting it would
-    /// hang the caller until StopAsync). Loop faults are observed internally so they
-    /// surface through <see cref="StateChanged"/> instead of becoming unobserved tasks.
+    /// hang the caller until StopAsync). Loop faults are observed internally and surfaced
+    /// through <see cref="Faulted"/>/<see cref="StateChanged"/> instead of becoming unobserved tasks.
     /// </summary>
     public Task StartAsync(string? gateway, int intervalSeconds, double latencyWarningMs, double lossWarningPercent,
-        double jitterWarningMs, long sessionId, CancellationToken externalCt = default)
+        double jitterWarningMs, long sessionId, ProbeTargets? targets = null, CancellationToken externalCt = default)
     {
+        Task loop;
         lock (_sync)
         {
             if (_loop is not null && !_loop.IsCompleted)
                 throw new InvalidOperationException("A monitoring loop is already running. Stop it before starting a new one.");
             _paused = false;
+            _targets = ProbeTargets.Normalized(targets);
             _cts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
-            _loop = RunLoopAsync(gateway, Math.Clamp(intervalSeconds, 1, 3600), latencyWarningMs,
+            loop = _loop = RunLoopAsync(gateway, Math.Clamp(intervalSeconds, 1, 3600), latencyWarningMs,
                 lossWarningPercent, jitterWarningMs, sessionId, _cts.Token);
-            _ = _loop.ContinueWith(static t =>
+            _ = loop.ContinueWith(static t =>
             {
                 // Observe loop faults so they never become unobserved task exceptions.
                 _ = t.Exception;
             }, TaskContinuationOptions.OnlyOnFaulted);
-            StateChanged?.Invoke(this, MonitoringState.Running);
-            return Task.CompletedTask;
         }
+        StateChanged?.Invoke(this, MonitoringState.Running);
+        return Task.CompletedTask;
     }
 
     public void Pause()
     {
+        bool pausedNow;
         lock (_sync)
         {
-            if (_loop is { IsCompleted: false }) { _paused = true; StateChanged?.Invoke(this, MonitoringState.Paused); }
+            pausedNow = _loop is { IsCompleted: false } && !_paused;
+            if (pausedNow) _paused = true;
         }
+        if (pausedNow) StateChanged?.Invoke(this, MonitoringState.Paused);
     }
 
     public void Resume()
     {
+        bool resumedNow;
         lock (_sync)
         {
-            if (_loop is { IsCompleted: false }) { _paused = false; StateChanged?.Invoke(this, MonitoringState.Running); }
+            resumedNow = _loop is { IsCompleted: false } && _paused;
+            if (resumedNow) _paused = false;
         }
+        if (resumedNow) StateChanged?.Invoke(this, MonitoringState.Running);
     }
 
     public async Task StopAsync()
@@ -137,6 +179,8 @@ public sealed class MonitoringEngine
             _cts = null;
             _loop = null;
         }
+        // The linked CTS is owned by this engine: dispose it once the loop has drained.
+        try { cts?.Dispose(); } catch (ObjectDisposedException) { }
         StateChanged?.Invoke(this, MonitoringState.Stopped);
     }
 
@@ -147,17 +191,24 @@ public sealed class MonitoringEngine
         var previousGatewayUp = true;
         double? previousLoss = null;
         double? previousLatency = null;
+        var targets = _targets;
         while (!ct.IsCancellationRequested)
         {
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
             if (_paused) continue;
             var started = DateTimeOffset.UtcNow;
             var gatewayTask = gateway is null ? Task.FromResult<PingResult?>(null) : TryPingAsync(gateway, ct);
-            var internetTask = TryPingAsync("1.1.1.1", ct);
-            var dnsTask = TryDnsAsync(ct);
-            var httpTask = TryHttpAsync(ct);
+            var internetTask = TryPingAsync(targets.InternetHost, ct);
+            var dnsTask = TryDnsAsync(targets.DnsName, ct);
+            var httpTask = TryHttpAsync(targets.HttpUrl, ct);
             try { await Task.WhenAll(gatewayTask, internetTask, dnsTask, httpTask); }
             catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                // Probe collection itself failed (e.g. a misbehaving service): report, skip, keep looping.
+                RaiseFault(ex);
+                continue;
+            }
             var gatewayPing = gatewayTask.Result;
             var internetPing = internetTask.Result;
             var dnsResult = dnsTask.Result;
@@ -179,12 +230,27 @@ public sealed class MonitoringEngine
             previousGatewayUp = sample.GatewayUp;
             previousLoss = loss;
 
-            SampleCollected?.Invoke(this, sample);
-            await _persister.SaveMonitorSampleAsync(sessionId, sample);
+            try
+            {
+                SampleCollected?.Invoke(this, sample);
+                await _persister.SaveMonitorSampleAsync(sessionId, sample);
+            }
+            catch (Exception ex)
+            {
+                // Persistence/subscriber faults must not kill the loop; surface and continue.
+                RaiseFault(ex);
+            }
             foreach (var alert in alerts)
             {
-                AlertRaised?.Invoke(this, alert);
-                await _events.RecordAsync(alert with { SessionId = sessionId });
+                try
+                {
+                    AlertRaised?.Invoke(this, alert);
+                    await _events.RecordAsync(alert with { SessionId = sessionId });
+                }
+                catch (Exception ex)
+                {
+                    RaiseFault(ex);
+                }
             }
             var elapsed = DateTimeOffset.UtcNow - started;
             var remaining = TimeSpan.FromSeconds(intervalSeconds) - elapsed;
@@ -196,6 +262,12 @@ public sealed class MonitoringEngine
         }
     }
 
+    private void RaiseFault(Exception ex)
+    {
+        try { Faulted?.Invoke(this, ex); }
+        catch { /* a faulting subscriber must never kill the loop */ }
+    }
+
     private async Task<PingResult?> TryPingAsync(string target, CancellationToken ct)
     {
         try { return await _ping.PingOnceAsync(target, 1200, ct); }
@@ -203,16 +275,16 @@ public sealed class MonitoringEngine
         catch (Exception) { return null; }
     }
 
-    private async Task<DnsAnswer?> TryDnsAsync(CancellationToken ct)
+    private async Task<DnsAnswer?> TryDnsAsync(string dnsName, CancellationToken ct)
     {
-        try { return await _dns.QueryAsync("cloudflare.com", "A", null, 1800, ct); }
+        try { return await _dns.QueryAsync(dnsName, "A", null, 1800, ct); }
         catch (OperationCanceledException) { throw; }
         catch (Exception) { return null; }
     }
 
-    private async Task<HttpProbeResultModel?> TryHttpAsync(CancellationToken ct)
+    private async Task<HttpProbeResultModel?> TryHttpAsync(string httpUrl, CancellationToken ct)
     {
-        try { return await _http.ProbeAsync("https://www.cloudflare.com", 2500, ct); }
+        try { return await _http.ProbeAsync(httpUrl, 2500, ct); }
         catch (OperationCanceledException) { throw; }
         catch (Exception) { return null; }
     }

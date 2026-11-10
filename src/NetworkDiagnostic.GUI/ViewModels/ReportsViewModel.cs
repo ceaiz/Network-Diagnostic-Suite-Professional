@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Domain.Models;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.Reporting;
 
@@ -82,8 +83,8 @@ public partial class ReportsViewModel : ObservableObject
             var generated = await _reports.GenerateAsync(request);
             foreach (var g in generated) Generated.Add(g);
             OutputPaths.WriteRunManifest(run, $"{SelectedReportType} report (Reports section)", AppVersion.Value);
-            StatusText = $"Report generated in {OutputPaths.RelativeToExportsRoot(run)}\\Reports.";
-            _notifier.ShowToast($"{SelectedReportType} report generated (JSON, TXT, XLSX) in Exports/{OutputPaths.RelativeToExportsRoot(run)}", "Good");
+            StatusText = $"Report generated in {OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}\\Reports.";
+            _notifier.ShowToast($"{SelectedReportType} report generated (JSON, TXT, XLSX) in Exports/{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
             _lastRunFolder = run;
         }
         catch (Exception ex)

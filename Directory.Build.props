@@ -5,7 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <Version>1.4.1</Version>
+    <!-- Single source of truth for the application version.
+         Tagged releases must use a matching v<Version> tag (CI verifies this). -->
+    <Version>1.5.1</Version>
     <Authors>NetworkDiagnosticSuite Professional</Authors>
     <Product>Network Diagnostic Suite Professional</Product>
   </PropertyGroup>

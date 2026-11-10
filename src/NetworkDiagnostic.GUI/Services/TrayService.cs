@@ -78,7 +78,7 @@ public sealed class TrayService : IDisposable
             _ = _dashboard.StartAsync();
             _notifier.ShowToast("Web dashboard is starting…", "Informational");
         }
-        WebDashboardService.OpenInBrowser(_dashboard.Url);
+        WebDashboardService.OpenInBrowser(_dashboard.BrowserUrl);
     }
 
     private static Icon? TryLoadIcon()

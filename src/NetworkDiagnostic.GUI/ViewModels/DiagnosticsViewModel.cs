@@ -7,6 +7,7 @@ using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Utils;
 using NetworkDiagnostic.Core.Validation;
 using NetworkDiagnostic.Diagnostics;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
@@ -117,7 +118,7 @@ public partial class DiagnosticsViewModel : ObservableObject
                 Findings.Add(new FindingRow(finding.Severity.ToString(), finding.Title, finding.Evidence,
                     finding.PossibleCause, $"{finding.ConfidencePercent:F0}%", finding.Recommendation));
             QualityScore = outcome.QualityScore;
-            QualityColor = outcome.QualityScore >= 75 ? "#37B26C" : outcome.QualityScore >= 50 ? "#D9A13B" : "#D95757";
+            QualityColor = outcome.QualityScore >= 75 ? "Good" : outcome.QualityScore >= 50 ? "Warning" : "Critical";
             Output.Add($"[{DateTime.Now:HH:mm:ss}] Session {outcome.SessionId} complete · score {outcome.QualityScore}/100 · {outcome.Findings.Count} finding(s)");
             if (outcome.Bandwidth is { } bw)
                 Output.Add($"    Bandwidth: ↓ {Format.Mbps(bw.DownloadMbps)} · ↑ {Format.Mbps(bw.UploadMbps)}");
@@ -198,7 +199,7 @@ public partial class DiagnosticsViewModel : ObservableObject
         }
         try
         {
-            var run = OutputPaths.NewRunFolder();
+            var run = OutputPaths.NewRunFolder(configuredRoot: _settings.Current.ReportDirectory);
             var file = Path.Combine(OutputPaths.EnsureSection(run, ExportSection.Debug),
                 $"diagnostics_{DateTime.Now:yyyyMMdd_HHmmss}.json");
             var o = _lastOutcome;
@@ -221,7 +222,7 @@ public partial class DiagnosticsViewModel : ObservableObject
             await System.IO.File.WriteAllTextAsync(file, System.Text.Json.JsonSerializer.Serialize(payload,
                 new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             OutputPaths.WriteRunManifest(run, "Diagnostic run (Debug section)", AppVersion.Value);
-            _notifier.ShowToast($"Diagnostics exported:\n{OutputPaths.RelativeToExportsRoot(run)}", "Good");
+            _notifier.ShowToast($"Diagnostics exported:\n{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
             OutputPaths.Reveal(run);
         }
         catch (Exception ex)
@@ -261,11 +262,11 @@ public sealed partial class StageRow : ObservableObject
 
     public string StatusColor => Status switch
     {
-        TestStatus.Running => "#5B9BD5",
-        TestStatus.Completed => "#37B26C",
-        TestStatus.Failed => "#D95757",
-        TestStatus.Skipped => "#6B7688",
-        _ => "#93A5BC"
+        TestStatus.Running => "#2E6E9E",
+        TestStatus.Completed => "#1E7B4B",
+        TestStatus.Failed => "#C0392B",
+        TestStatus.Skipped => "#5D6B7E",
+        _ => "#5D6B7E"
     };
 
     public void Apply(DiagnosticStageUpdate update)
@@ -294,18 +295,19 @@ public sealed partial class StageRow : ObservableObject
 
 public sealed record FindingRow(string Severity, string Title, string Evidence, string PossibleCause, string Confidence, string Recommendation)
 {
+    // Badge background colors tuned so the white badge text passes WCAG AA (>= 4.5:1).
     public string SeverityColor => Severity switch
     {
-        "Critical" => "#D95757",
-        "Warning" => "#D9A13B",
-        "Informational" => "#5B9BD5",
-        "Healthy" => "#37B26C",
-        _ => "#93A5BC"
+        "Critical" => "#C0392B",
+        "Warning" => "#8F620C",
+        "Informational" => "#2E6E9E",
+        "Healthy" => "#1E7B4B",
+        _ => "#5D6B7E"
     };
 }
 
 public static class AppVersion
 {
     public static string Value =>
-        System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "1.4.0";
+        System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "0.0.0";
 }

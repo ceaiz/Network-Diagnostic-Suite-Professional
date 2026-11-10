@@ -1,7 +1,9 @@
 ﻿; ============================================================
 ;  Network Diagnostic Suite Professional  -  NSIS installer
-;  Compiled by GitHub Actions:
-;      makensis -DAPPVERSION=1.4.1 installer\setup.nsi
+;  Compiled by GitHub Actions (run from the repository root):
+;      makensis -DAPPVERSION=<version> installer\setup.nsi
+;  <version> is derived from the pushed tag and verified against Directory.Build.props.
+;  For local builds without -DAPPVERSION the placeholder "0.0.0-local" is used.
 ;
 ;  IMPORTANT PATH CONTRACT (must match .github/workflows/installer.yml):
 ;    - The workflow publishes with:  --output publish   (repo root)
@@ -14,14 +16,16 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef APPVERSION
-  !define APPVERSION "1.4.1"
+  ; Clearly-marked LOCAL fallback only — CI always passes the real version via -DAPPVERSION.
+  !define APPVERSION "0.0.0-local"
 !endif
 
 !define APPNAME       "Network Diagnostic Suite Professional"
 !define APPSUBKEY     "NetworkDiagnosticSuiteProfessional"
 !define EXENAME       "NetworkDiagnosticSuiteProfessional.exe"
 !define SRCDIR        "..\publish"
-!define OUTFILE       "NetworkDiagnosticSuite-Setup.exe"
+; Versioned installer name — must match .github/workflows/installer.yml and the docs.
+!define OUTFILE       "installer\NetworkDiagnosticSuite-Setup-${APPVERSION}.exe"
 
 Name "${APPNAME} ${APPVERSION}"
 OutFile "${OUTFILE}"
@@ -42,9 +46,10 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
-; Farsi first => default UI language (English fallback)
-!insertmacro MUI_LANGUAGE "Farsi"
+; English is the app language => English is the default installer UI language.
+; Farsi is offered as the alternative language in the installer language dialog.
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Farsi"
 
 ; ------------------------------------------------------------
 Section "Install"

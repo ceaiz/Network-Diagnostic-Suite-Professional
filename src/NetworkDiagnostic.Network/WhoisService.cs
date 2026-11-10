@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
@@ -10,15 +12,18 @@ public sealed record WhoisResult(
 
 /// <summary>
 /// WHOIS client over TCP/43. Queries IANA first, then follows the registrar referral
-/// (one level) exactly like the classic whois tool. Read-only and timeout-bounded.
+/// (one level) exactly like the classic whois tool. Read-only, timeout-bounded and hardened:
+/// queries are validated (letters/digits/hyphen/dot plus IDN, no control characters) and the
+/// referral host is checked for hostname syntax and must never be a private/loopback address.
 /// </summary>
 public sealed class WhoisService
 {
     public async Task<WhoisResult> QueryAsync(string domain, int timeoutMs = 8000, CancellationToken ct = default)
     {
         domain = domain.Trim().TrimEnd('.');
-        if (string.IsNullOrWhiteSpace(domain) || domain.Contains(' '))
-            return new WhoisResult(domain, "", false, null, null, null, [], "", "Enter a single domain name, e.g. example.com.");
+        var queryCheck = ValidateQuery(domain);
+        if (!queryCheck.Valid)
+            return new WhoisResult(domain, "", false, null, null, null, [], "", queryCheck.Error);
 
         try
         {
@@ -26,6 +31,12 @@ public sealed class WhoisService
             var referral = FindReferral(ianaText);
             if (string.IsNullOrEmpty(referral) || referral.Equals("whois.iana.org", StringComparison.OrdinalIgnoreCase))
                 return Build(domain, "whois.iana.org", ianaText, null);
+
+            if (!IsAllowedReferralHost(referral))
+            {
+                var result = Build(domain, "whois.iana.org", ianaText, null);
+                return result with { Error = $"Referral to '{referral}' was rejected (unsafe target); IANA data is shown instead." };
+            }
 
             var (registrarText, actualServer) = await QueryServerAsync(referral, domain, timeoutMs, ct);
             return Build(domain, actualServer, registrarText, ianaText);
@@ -36,6 +47,59 @@ public sealed class WhoisService
             return new WhoisResult(domain, "", false, null, null, null, [], "", "WHOIS lookup failed: " + ex.Message);
         }
     }
+
+    /// <summary>Only letters, digits, hyphen and dot (plus IDN, normalized via <see cref="IdnMapping"/>)
+    /// are allowed; control characters, whitespace and everything else are rejected.</summary>
+    public static (bool Valid, string Error) ValidateQuery(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return (false, "Enter a single domain name, e.g. example.com.");
+        var value = query.Trim().TrimEnd('.');
+        if (value.Length is 0 or > 253)
+            return (false, "The domain name length is invalid (1-253 characters).");
+        foreach (var ch in value)
+            if (char.IsControl(ch) || char.IsWhiteSpace(ch))
+                return (false, "The domain name contains characters that are not allowed.");
+        string ascii;
+        try
+        {
+            ascii = new IdnMapping().GetAscii(value).ToLowerInvariant();
+        }
+        catch (ArgumentException)
+        {
+            return (false, "The domain name is not a valid IDN/hostname.");
+        }
+        if (!System.Text.RegularExpressions.Regex.IsMatch(ascii, "^[a-z0-9.-]+$"))
+            return (false, "Only letters, digits, hyphen and dot are allowed in a domain name.");
+        if (!ascii.Contains('.'))
+            return (false, "Enter a full domain name including the TLD, e.g. example.com.");
+        if (ascii.StartsWith('-') || ascii.EndsWith('-') || ascii.Contains(".."))
+            return (false, "The domain name format is invalid.");
+        return (true, string.Empty);
+    }
+
+    /// <summary>A referral target must be a real DNS hostname (never an IP literal, and in
+    /// particular never a loopback/private address) before this client connects to it.</summary>
+    public static bool IsAllowedReferralHost(string? host)
+    {
+        var value = host?.Trim().TrimEnd('.');
+        if (string.IsNullOrEmpty(value) || value.Length > 253) return false;
+        if (Uri.CheckHostName(value) != UriHostNameType.Dns) return false;
+        if (!value.Contains('.')) return false;
+        if (IPAddress.TryParse(value, out var ip))
+        {
+            // Referrals must be hostnames; an IP literal is never acceptable (loopback/private guard).
+            if (IPAddress.IsLoopback(ip) || ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal) return false;
+            if (ip.AddressFamily == AddressFamily.InterNetwork &&
+                (IsPrivateIpv4(ip.GetAddressBytes()) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.None))) return false;
+            return false; // still an IP literal: reject regardless of range
+        }
+        return true;
+    }
+
+    private static bool IsPrivateIpv4(byte[] b) =>
+        b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168)
+        || (b[0] == 169 && b[1] == 254) || b[0] == 127 || b[0] == 0;
 
     private static WhoisResult Build(string query, string server, string text, string? ianaText)
     {

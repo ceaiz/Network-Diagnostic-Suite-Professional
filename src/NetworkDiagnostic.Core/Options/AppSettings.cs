@@ -30,7 +30,14 @@ public sealed class AppSettings
     public bool CloseToTray { get; set; } = true;
     public bool DashboardEnabled { get; set; } = true;
     public int DashboardPort { get; set; } = 8787;
+    /// <summary>When true, the local web dashboard requires an access token for /api/* and /events.</summary>
+    public bool RequireDashboardToken { get; set; } = true;
     public bool CheckUpdatesOnStart { get; set; } = true;
+
+    // Monitoring probe targets (defaults match the values hard-coded before v1.5.0).
+    public string InternetProbeHost { get; set; } = "1.1.1.1";
+    public string DnsProbeHost { get; set; } = "cloudflare.com";
+    public string HttpProbeUrl { get; set; } = "https://www.cloudflare.com";
     public double WeightLatency { get; set; } = 0.24;
     public double WeightPacketLoss { get; set; } = 0.24;
     public double WeightJitter { get; set; } = 0.14;

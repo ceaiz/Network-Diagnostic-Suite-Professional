@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Validation;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
@@ -40,7 +41,11 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _closeToTray = true;
     [ObservableProperty] private bool _dashboardEnabled = true;
     [ObservableProperty] private int _dashboardPort = 8787;
+    [ObservableProperty] private bool _requireDashboardToken = true;
     [ObservableProperty] private bool _checkUpdatesOnStart = true;
+    [ObservableProperty] private string _internetProbeHost = "1.1.1.1";
+    [ObservableProperty] private string _dnsProbeHost = "cloudflare.com";
+    [ObservableProperty] private string _httpProbeUrl = "https://www.cloudflare.com";
     [ObservableProperty] private string _dashboardStatus = "";
     [ObservableProperty] private int _purgeDays = 30;
     [ObservableProperty] private string _settingsPath = "";
@@ -56,6 +61,8 @@ public partial class SettingsViewModel : ObservableObject
         CertExpiryWarningDays = s.CertExpiryWarningDays; EnableDemoData = s.EnableDemoData;
         ReportDirectory = s.ReportDirectory;
         CloseToTray = s.CloseToTray; DashboardEnabled = s.DashboardEnabled; DashboardPort = s.DashboardPort;
+        RequireDashboardToken = s.RequireDashboardToken;
+        InternetProbeHost = s.InternetProbeHost; DnsProbeHost = s.DnsProbeHost; HttpProbeUrl = s.HttpProbeUrl;
         CheckUpdatesOnStart = s.CheckUpdatesOnStart;
         SettingsPath = _settings.SettingsFilePath;
         RefreshDashboardStatus();
@@ -71,7 +78,9 @@ public partial class SettingsViewModel : ObservableObject
         JitterWarningMs = JitterWarningMs, CertExpiryWarningDays = CertExpiryWarningDays,
         EnableDemoData = EnableDemoData, ReportDirectory = ReportDirectory,
         CloseToTray = CloseToTray, DashboardEnabled = DashboardEnabled,
-        DashboardPort = DashboardPort, CheckUpdatesOnStart = CheckUpdatesOnStart
+        DashboardPort = DashboardPort, RequireDashboardToken = RequireDashboardToken,
+        CheckUpdatesOnStart = CheckUpdatesOnStart,
+        InternetProbeHost = InternetProbeHost, DnsProbeHost = DnsProbeHost, HttpProbeUrl = HttpProbeUrl
     };
 
     [RelayCommand]
@@ -148,7 +157,7 @@ public partial class SettingsViewModel : ObservableObject
     {
         var dashboard = App.GetService<WebDashboardService>();
         if (!dashboard.IsRunning) _ = dashboard.StartAsync();
-        WebDashboardService.OpenInBrowser(dashboard.Url);
+        WebDashboardService.OpenInBrowser(dashboard.BrowserUrl);
     }
 
     [RelayCommand]

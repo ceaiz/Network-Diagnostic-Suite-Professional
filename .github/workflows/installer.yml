@@ -10,7 +10,6 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: '1.4.1'
   CONFIG: Release
   RID: win-x64
   PUBLISH_DIR: publish
@@ -27,6 +26,27 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      # The version comes from ONE place only: Directory.Build.props.
+      #  - Tag push (vX.Y.Z): the tag must match Directory.Build.props, otherwise the job fails.
+      #  - workflow_dispatch: the Directory.Build.props version is used directly.
+      - name: Determine and verify version
+        id: ver
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content Directory.Build.props -Raw
+          $propsVersion = $props.Project.PropertyGroup.Version | Where-Object { $_ }
+          if ([string]::IsNullOrWhiteSpace("$propsVersion")) { throw "Directory.Build.props has no <Version> element." }
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            $tagVersion = "$propsVersion"
+          } else {
+            $tagVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+          }
+          if ("$tagVersion" -ne "$propsVersion") {
+            throw "Version mismatch: tag '$env:GITHUB_REF_NAME' (=> $tagVersion) does not match Directory.Build.props version '$propsVersion'. Fix the tag or the version file and retry."
+          }
+          "APP_VERSION=$propsVersion" >> $env:GITHUB_ENV
+          Write-Host "Building version $propsVersion"
 
       - name: Restore
         run: dotnet restore
@@ -68,25 +88,45 @@ jobs:
           if (-not (Test-Path $makensis)) { $makensis = "makensis" }
           & $makensis -V4 "-DAPPVERSION=$env:APP_VERSION" "installer\setup.nsi"
           if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
-          $setup = Join-Path "installer" "NetworkDiagnosticSuite-Setup.exe"
-          if (-not (Test-Path $setup)) {
-            # fallback: some NSIS builds place the output in the working directory
-            if (Test-Path "NetworkDiagnosticSuite-Setup.exe") {
-              Move-Item "NetworkDiagnosticSuite-Setup.exe" $setup -Force
-            }
-          }
+          $setup = "installer\NetworkDiagnosticSuite-Setup-$env:APP_VERSION.exe"
           if (-not (Test-Path $setup)) { throw "Installer was not created: $setup" }
           Get-Item $setup | Select-Object Name, Length | Format-List
+
+      - name: Create SHA-256 checksum
+        shell: pwsh
+        run: |
+          $setup = "installer\NetworkDiagnosticSuite-Setup-$env:APP_VERSION.exe"
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  NetworkDiagnosticSuite-Setup-$env:APP_VERSION.exe" | Out-File -Encoding ascii "$setup.sha256"
+          Get-Content "$setup.sha256"
+
+      # OPTIONAL code signing (disabled by default — enable only when you have a real
+      # certificate). Store the base64-encoded .pfx in the SIGNING_PFX secret and its
+      # password in SIGNING_PFX_PASSWORD, then uncomment this step. See docs/RELEASING.md.
+      # - name: Code signing (optional)
+      #   shell: pwsh
+      #   env:
+      #     SIGN_PFX: ${{ secrets.SIGNING_PFX }}
+      #     SIGN_PWD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+      #   run: |
+      #     $pfxPath = "$env:RUNNER_TEMP\cert.pfx"
+      #     [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGN_PFX))
+      #     $setup = "installer\NetworkDiagnosticSuite-Setup-$env:APP_VERSION.exe"
+      #     & signtool sign /fd SHA256 /f $pfxPath /p $env:SIGN_PWD /t http://timestamp.digicert.com $setup
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: NetworkDiagnosticSuite-Setup-${{ env.APP_VERSION }}
-          path: installer/NetworkDiagnosticSuite-Setup.exe
+          path: |
+            installer/NetworkDiagnosticSuite-Setup-*.exe
+            installer/NetworkDiagnosticSuite-Setup-*.exe.sha256
           if-no-files-found: error
 
       - name: Attach to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: installer/NetworkDiagnosticSuite-Setup.exe
+          files: |
+            installer/NetworkDiagnosticSuite-Setup-*.exe
+            installer/NetworkDiagnosticSuite-Setup-*.exe.sha256

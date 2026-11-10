@@ -34,7 +34,9 @@
 - **Diagnostics** orchestrates one diagnostic session stage-by-stage: every stage failure is
   isolated into a warning; the run continues.
 - **Monitoring** guarantees at most one loop (`InvalidOperationException` otherwise), supports
-  pause/resume/stop and persists every sample. Alerts are pure functions (`AlertRules`).
+  pause/resume/stop and persists every sample. Persistence and subscriber calls are
+  fault-isolated (`Faulted` event) so the loop never dies silently. Alerts are pure functions
+  (`AlertRules`); probe targets are configurable in `AppSettings`.
 - **Infrastructure** owns SQLite (WAL, `PRAGMA user_version` migrations, foreign keys, transactions)
   plus JSON settings and the JSON-lines file logger.
 - **Reporting** renders one neutral `ReportDocument` through three writers (JSON and TXT
@@ -42,9 +44,11 @@
 - **GUI** composes everything through `Microsoft.Extensions.DependencyInjection`. ViewModels are
   CommunityToolkit.Mvvm (`ObservableObject`, `[ObservableProperty]`, `[RelayCommand]`). Navigation
   maps view-model types to pages via `DataTemplate`s. GUI-only services: **TrayService** (WinForms
-  NotifyIcon with a dispose-on-exit contract), **WebDashboardService** (HttpListener + SSE on
-  127.0.0.1), **UpdateService** (GitHub Releases check) and **OutputPaths** (structured export
-  runs). The orchestrator raises `StageProgress` events that drive the live per-test status UI.
+  NotifyIcon with a dispose-on-exit contract), **WebDashboardService** (thin WPF adapter around the
+  testable `DashboardHttpServer` in Core), **UpdateService** (GitHub Releases check). The
+  orchestrator raises `StageProgress` events that drive the live per-test status UI.
+- **Core** additionally hosts the framework-free **DashboardHttpServer** (HttpListener + SSE with
+  per-client bounded channels and access tokens) and **OutputPaths** (structured export runs).
 - **Visualization** hosts the unified chart control (Line/Area/Bar over a real time axis with
   nearest-point tooltips) and the interactive topology canvas (drag, zoom, pan, live colors).
 
@@ -61,8 +65,9 @@
    `ReportDocument` (sections gated by `ReportSection` flags), then writes JSON, TXT and XLSX into
    the run's `Reports` folder created by `OutputPaths`.
 4. **Web dashboard** — `WebDashboardService` serves the embedded SPA and pushes a JSON snapshot
-   (monitoring series, events, about) every 2 s over Server-Sent Events; the browser page never
-   reloads.
+   (monitoring series, events, about) over Server-Sent Events; the browser page never reloads.
+   Every SSE client owns a bounded drop-oldest channel plus one writer task, and `/api/*` +
+   `/events` require an access token (query or header) by default.
 
 ## Threading rules
 

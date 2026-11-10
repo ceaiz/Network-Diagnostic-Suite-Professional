@@ -49,9 +49,9 @@
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right"
                                 VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <Button Style="{StaticResource TitleBarButton}" Content="&#xE921;" Click="Minimize_Click"/>
-                        <Button Style="{StaticResource TitleBarButton}" Content="&#xE922;" Click="Maximize_Click"/>
-                        <Button Style="{StaticResource TitleBarButton}" Content="&#xE8BB;" Click="Close_Click"/>
+                        <Button Style="{StaticResource TitleBarButton}" Content="&#xE921;" Click="Minimize_Click" AutomationProperties.Name="Minimize window" AutomationProperties.HelpText="Minimize the application window"/>
+                        <Button Style="{StaticResource TitleBarButton}" Content="&#xE922;" Click="Maximize_Click" AutomationProperties.Name="Maximize window" AutomationProperties.HelpText="Maximize or restore the application window"/>
+                        <Button Style="{StaticResource TitleBarButton}" Content="&#xE8BB;" Click="Close_Click" AutomationProperties.Name="Close window" AutomationProperties.HelpText="Closes to the tray when close-to-tray is enabled; use the tray Exit menu for a real exit"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -59,7 +59,7 @@
             <!-- Sidebar -->
             <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource Brush.Sidebar}">
                 <DockPanel>
-                    <ListBox x:Name="NavList" DockPanel.Dock="Top" ItemsSource="{Binding NavigationItems}"
+                    <ListBox x:Name="NavList" DockPanel.Dock="Top" AutomationProperties.Name="Main navigation" AutomationProperties.HelpText="Use Ctrl+1 to Ctrl+0 or arrow keys to switch pages" ItemsSource="{Binding NavigationItems}"
                              SelectedIndex="{Binding SelectedNavIndex}" ItemContainerStyle="{StaticResource NavListBoxItem}"
                              BorderThickness="0" Background="Transparent" Margin="0,10,0,0" ScrollViewer.VerticalScrollBarVisibility="Hidden">
                         <ListBox.ItemTemplate>

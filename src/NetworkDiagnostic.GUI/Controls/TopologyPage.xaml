@@ -41,7 +41,7 @@
                         </Grid.RowDefinitions>
                         <ListBox ItemsSource="{Binding NodeSummaries}" FontFamily="Consolas" FontSize="11.5"
                                  ScrollViewer.VerticalScrollBarVisibility="Auto"/>
-                        <TextBox Grid.Row="1" Text="{Binding SelectedNodeDetails, Mode=OneWay}" IsReadOnly="True" MinHeight="96"
+                        <TextBox Grid.Row="1" Text="{Binding SelectedNodeDetails, Mode=OneWay}" IsReadOnly="True" MinHeight="96" AutomationProperties.Name="Selected node details"
                                  Margin="0,10,0,0" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
                     </Grid>
                 </DockPanel>
