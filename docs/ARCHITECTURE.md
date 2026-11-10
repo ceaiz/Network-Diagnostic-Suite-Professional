@@ -39,8 +39,8 @@
   (`AlertRules`); probe targets are configurable in `AppSettings`.
 - **Infrastructure** owns SQLite (WAL, `PRAGMA user_version` migrations, foreign keys, transactions)
   plus JSON settings and the JSON-lines file logger.
-- **Reporting** renders one neutral `ReportDocument` through three writers (JSON and TXT
-  hand-written, XLSX via ClosedXML). CSV, HTML and PDF writers were removed in 1.4.0.
+- **Reporting** renders one neutral `ReportDocument` through four writers (JSON, TXT and HTML
+  hand-written, XLSX via ClosedXML). CSV and PDF writers were removed in 1.4.0; HTML returned in 1.7.0.
 - **GUI** composes everything through `Microsoft.Extensions.DependencyInjection`. ViewModels are
   CommunityToolkit.Mvvm (`ObservableObject`, `[ObservableProperty]`, `[RelayCommand]`). Navigation
   maps view-model types to pages via `DataTemplate`s. GUI-only services: **TrayService** (WinForms
