@@ -55,9 +55,9 @@ public sealed class TrayService : IDisposable
         _monitoring.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(MonitoringViewModel.IsRunning) or nameof(MonitoringViewModel.State))
-                App.Current.Dispatcher.Invoke(UpdateMenuLabels);
+                _ = App.Current.Dispatcher.InvokeAsync(UpdateMenuLabels);
         };
-        _dashboard.StateChanged += (_, _) => App.Current.Dispatcher.Invoke(UpdateMenuLabels);
+        _dashboard.StateChanged += (_, _) => _ = App.Current.Dispatcher.InvokeAsync(UpdateMenuLabels);
         UpdateMenuLabels();
     }
 
