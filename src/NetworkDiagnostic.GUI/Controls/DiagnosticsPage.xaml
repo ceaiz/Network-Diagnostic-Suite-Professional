@@ -16,7 +16,8 @@
                     <TextBlock Text="Host name or IP address" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"/>
                     <TextBox Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,10" AutomationProperties.Name="Diagnostics target host or IP"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button Command="{Binding RunQuickCommand}" Content="Quick test" Margin="0,0,8,0"/>
+                        <Button Command="{Binding RunQuickCommand}" Content="Quick test" Margin="0,0,8,0"
+                                ToolTip="Fast preset: inventory, ping and HTTP probe only."/>
                         <Button Command="{Binding RunAsyncCommand}" Content="Run selected tests" Margin="0,0,8,0"
                                 ToolTip="Runs exactly the tests checked below — nothing more."/>
                         <Button Command="{Binding CancelCommand}" Content="Cancel" IsEnabled="{Binding IsBusy}"/>

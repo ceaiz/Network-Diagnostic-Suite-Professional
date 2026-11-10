@@ -10,7 +10,8 @@
             <TextBlock Text="Settings" Style="{StaticResource PageTitle}"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                 <Button Command="{Binding SaveCommand}" Content="Save settings" Margin="4,0"/>
-                <Button Command="{Binding ResetCommand}" Content="Reset to defaults" Margin="4,0"/>
+                <Button Command="{Binding ResetCommand}" Content="Reset to defaults" Margin="4,0"
+                        ToolTip="Restore all settings to their default values."/>
             </StackPanel>
         </DockPanel>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">

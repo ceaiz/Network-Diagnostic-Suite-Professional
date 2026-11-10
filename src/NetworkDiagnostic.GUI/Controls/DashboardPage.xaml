@@ -14,6 +14,7 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
             <TextBlock Text="Dashboard" Style="{StaticResource PageTitle}"/>
             <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" VerticalAlignment="Top" AutomationProperties.Name="Refresh dashboard"
+                    ToolTip="Refresh the dashboard snapshot"
                     IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
                     Content="{Binding IsBusy, Converter={StaticResource BusyText}}"/>
             <TextBlock DockPanel.Dock="Right" Text="{Binding LastRefreshed}" VerticalAlignment="Center"

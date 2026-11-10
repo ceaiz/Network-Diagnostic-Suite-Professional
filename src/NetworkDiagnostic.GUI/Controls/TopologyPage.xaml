@@ -18,7 +18,8 @@
                 <Button Command="{Binding ToggleLiveCommand}" Margin="0,0,8,0"
                         Content="{Binding IsLive, Converter={StaticResource BoolToLiveText}}"
                         ToolTip="Ping every node every 5 seconds and color it green (online) or gray (offline)."/>
-                <Button Command="{Binding ExportCommand}" Content="Export"/>
+                <Button Command="{Binding ExportCommand}" Content="Export"
+                        ToolTip="Save the topology as JSON and the map as PNG"/>
             </StackPanel>
         </DockPanel>
         <Grid Grid.Row="1">
