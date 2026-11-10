@@ -15,6 +15,15 @@ public sealed class DashboardServerOptions
     public string Html { get; init; } = string.Empty;
     public Func<CancellationToken, Task<object?>> SnapshotProvider { get; init; } = _ => Task.FromResult<object?>(null);
     public Func<CancellationToken, Task<object?>> TopologyProvider { get; init; } = _ => Task.FromResult<object?>(null);
+    /// <summary>
+    /// Optional monitoring-control handlers, supplied by the WPF adapter (WebDashboardService),
+    /// which runs the existing MonitoringViewModel start/stop commands on the UI thread.
+    /// Each returns (Ok, Error): Ok false produces a 409 with the supplied user-facing error.
+    /// When null, POST /api/monitoring/start|stop answers 503 — the endpoints are never
+    /// left unauthenticated: they sit behind the same token check as every other /api/* route.
+    /// </summary>
+    public Func<CancellationToken, Task<(bool Ok, string? Error)>>? StartMonitoring { get; init; }
+    public Func<CancellationToken, Task<(bool Ok, string? Error)>>? StopMonitoring { get; init; }
     /// <summary>Optional log sink (keeps this dependency-free class decoupled from ILogger).</summary>
     public Action<string>? Log { get; init; }
 }
@@ -28,6 +37,9 @@ public sealed class DashboardServerOptions
 ///  - dead clients are removed by their dictionary key (never by tuple equality);
 ///  - /api/* and /events require an access token (query string "t" or "X-Dashboard-Token" header)
 ///    when <see cref="DashboardServerOptions.RequireToken"/> is set — query tokens keep EventSource working;
+///  - the monitoring-control endpoints POST /api/monitoring/start and /api/monitoring/stop are
+///    covered by that same token check (they start with "/api/"), accept POST only, and never
+///    weaken auth: without a valid token they answer 401 before any handler runs.
 ///  - error responses never leak exception details.
 /// This class is UI-free so it can be integration-tested on any OS.
 /// </summary>
@@ -166,8 +178,15 @@ public sealed class DashboardHttpServer
                     return;
                 }
             }
+            // Token check: this guard runs before any routing below, and it covers
+            // /api/monitoring/start|stop too (both start with "/api/"), so the new POST
+            // endpoints are authenticated exactly like /api/snapshot and /events.
             switch (path)
             {
+                case "/api/monitoring/start":
+                case "/api/monitoring/stop":
+                    await HandleMonitoringControlAsync(context, path, ct);
+                    break;
                 case "/":
                     await WriteTextAsync(context, _options.Html, "text/html; charset=utf-8", ct);
                     break;
@@ -220,6 +239,57 @@ public sealed class DashboardHttpServer
         var header = request.Headers["X-Dashboard-Token"];
         return !string.IsNullOrEmpty(header) &&
                string.Equals(header, _options.AccessToken, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// POST /api/monitoring/start and POST /api/monitoring/stop. Auth is enforced by the
+    /// caller (HandleAsync's /api/* token guard, which runs before this method); this method
+    /// only enforces the verb, the presence of a wired handler, and a safe JSON result shape.
+    /// Success: 200 {"ok":true}. Handler-reported failure (e.g. already running, invalid
+    /// interval): 409 {"ok":false,"error":...}. No handler wired: 503. Handler faults: a
+    /// generic 500 with the details in the log only, like every other endpoint here.
+    /// </summary>
+    private async Task HandleMonitoringControlAsync(HttpListenerContext context, string path, CancellationToken ct)
+    {
+        if (!string.Equals(context.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = 405;
+            context.Response.Headers["Allow"] = "POST";
+            await WriteJsonAsync(context, new { ok = false, error = "Method not allowed. Use POST." }, ct);
+            return;
+        }
+        var handler = path.EndsWith("/start", StringComparison.Ordinal)
+            ? _options.StartMonitoring
+            : _options.StopMonitoring;
+        if (handler is null)
+        {
+            context.Response.StatusCode = 503;
+            await WriteJsonAsync(context, new { ok = false, error = "Monitoring control is not available." }, ct);
+            return;
+        }
+        (bool Ok, string? Error) result;
+        try
+        {
+            result = await handler(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _options.Log?.Invoke($"Dashboard monitoring control {path} failed: {ex.GetType().Name}");
+            context.Response.StatusCode = 500;
+            await WriteJsonAsync(context, new { ok = false, error = "Internal server error." }, ct);
+            return;
+        }
+        if (!result.Ok)
+        {
+            context.Response.StatusCode = 409;
+            await WriteJsonAsync(context, new { ok = false, error = result.Error ?? "Monitoring control failed." }, ct);
+            return;
+        }
+        await WriteJsonAsync(context, new { ok = true, error = (string?)null }, ct);
     }
 
     private async Task HandleEventsAsync(HttpListenerContext context, CancellationToken ct)
