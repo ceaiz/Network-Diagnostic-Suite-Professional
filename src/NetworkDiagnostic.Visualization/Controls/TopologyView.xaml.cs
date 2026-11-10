@@ -146,6 +146,7 @@ public partial class TopologyView : UserControl
         }
 
         foreach (var edge in _edges) PositionEdge(edge);
+        EmptyText.Visibility = _nodes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Live status update: recolors one node and its label without rebuilding the graph.</summary>

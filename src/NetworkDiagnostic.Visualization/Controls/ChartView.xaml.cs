@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using ScottPlot;
 
@@ -33,6 +34,14 @@ public partial class ChartView : UserControl
     private List<(string Label, double Value)> _bars = [];
     private ChartKind _kind = ChartKind.Line;
     private string _yLabel = "";
+
+    // Render throttling: bursts of SetTimeSeries/SetBars calls are coalesced to at
+    // most one render per 100 ms; the latest data always wins. (Pages already
+    // throttle to 2 renders/s, so this is defense-in-depth for per-sample callers.)
+    private DateTime _lastRenderUtc = DateTime.MinValue;
+    private bool _renderScheduled;
+    private double? _pendingYMin;
+    private double? _pendingYMax;
 
     public ChartView()
     {
@@ -72,10 +81,32 @@ public partial class ChartView : UserControl
         _bars = [];
         PlotControl.Plot.Clear();
         PlotControl.Refresh();
+        UpdateEmptyState();
     }
 
     private void Render(double? yMin, double? yMax)
     {
+        var now = DateTime.UtcNow;
+        if (now - _lastRenderUtc < TimeSpan.FromMilliseconds(100))
+        {
+            // Coalesce the burst: remember the latest limits and render once, shortly.
+            _pendingYMin = yMin;
+            _pendingYMax = yMax;
+            if (_renderScheduled) return;
+            _renderScheduled = true;
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                _renderScheduled = false;
+                RenderNow(_pendingYMin, _pendingYMax);
+            }, DispatcherPriority.Background);
+            return;
+        }
+        RenderNow(yMin, yMax);
+    }
+
+    private void RenderNow(double? yMin, double? yMax)
+    {
+        _lastRenderUtc = DateTime.UtcNow;
         KindCombo.IsEnabled = _series.Count > 0;
         var plot = PlotControl.Plot;
         plot.Clear();
@@ -83,6 +114,13 @@ public partial class ChartView : UserControl
         else if (_bars.Count > 0) RenderBars(plot, yMin, yMax);
         plot.Axes.AutoScale();
         PlotControl.Refresh();
+        UpdateEmptyState();
+    }
+
+    private void UpdateEmptyState()
+    {
+        var hasData = _bars.Count > 0 || _series.Any(s => s.Points.Count > 0);
+        EmptyText.Visibility = hasData ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void RenderTimeSeries(Plot plot, double? yMin, double? yMax)
