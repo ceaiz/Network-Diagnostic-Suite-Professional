@@ -75,6 +75,8 @@ public sealed class WebDashboardService
             Html = DashboardAssets.Html,
             SnapshotProvider = BuildSnapshotAsync,
             TopologyProvider = BuildTopologyAsync,
+            StartMonitoring = ct => ControlMonitoringAsync(start: true, ct),
+            StopMonitoring = ct => ControlMonitoringAsync(start: false, ct),
             Log = message => _logger.LogWarning("Web dashboard: {Message}", message)
         });
         try
@@ -113,6 +115,51 @@ public sealed class WebDashboardService
             try { await server.BroadcastAsync(); }
             catch (Exception) { /* a failed broadcast must never surface to the UI */ }
         }
+    }
+
+    /// <summary>
+    /// Runs the existing MonitoringViewModel start/stop commands on the UI thread, for the
+    /// web dashboard's POST /api/monitoring/start|stop endpoints. No monitoring logic lives
+    /// here: start goes through the generated <c>StartCommand</c> (the private
+    /// <c>StartAsync</c> relay command, which validates the interval and creates the session),
+    /// stop through the public <c>StopAsync</c> — the same calls the tray-menu toggle makes.
+    /// Returns (false, user-facing error) when the state did not actually change, so the
+    /// server can answer 409 instead of reporting a success that never happened.
+    /// </summary>
+    private async Task<(bool Ok, string? Error)> ControlMonitoringAsync(bool start, CancellationToken ct)
+    {
+        var dispatcher = App.Current?.Dispatcher;
+        if (dispatcher is null) return (false, "The application UI thread is unavailable.");
+        if (start && !_monitoring.StartEnabled) return (false, "Monitoring is already running or paused.");
+        if (!start && !_monitoring.IsRunning) return (true, null); // stopping stopped monitoring is a no-op
+        try
+        {
+            // The commands touch view-model state, the engine and the session store, all of
+            // which expect the UI thread; never invoke them from the HTTP background thread.
+            var operation = dispatcher.InvokeAsync(async () =>
+            {
+                if (start) await _monitoring.StartCommand.ExecuteAsync(null);
+                else await _monitoring.StopAsync();
+            });
+            await operation.Task.Unwrap().WaitAsync(TimeSpan.FromSeconds(15), ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "Monitoring control timed out.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Web dashboard monitoring control failed.");
+            return (false, "Monitoring control failed.");
+        }
+        // StartAsync validates the interval itself and only shows a toast when it is invalid,
+        // so confirm the state actually changed instead of trusting the call to have worked.
+        if (start && !_monitoring.IsRunning)
+            return (false, "Monitoring did not start. Check the interval (1–3600 seconds) in the Windows app.");
+        if (!start && _monitoring.IsRunning)
+            return (false, "Monitoring did not stop.");
+        _ = TriggerBroadcastAsync();
+        return (true, null);
     }
 
     private async Task<object?> BuildSnapshotAsync(CancellationToken ct)
