@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Domain.Models;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
@@ -159,7 +160,7 @@ public partial class TopologyViewModel : ObservableObject
         }
         try
         {
-            var run = OutputPaths.NewRunFolder();
+            var run = OutputPaths.NewRunFolder(configuredRoot: _settings.Current.ReportDirectory);
             var section = OutputPaths.EnsureSection(run, ExportSection.Topology);
             var file = Path.Combine(section, $"topology_{DateTime.Now:yyyyMMdd_HHmmss}.json");
             var payload = new
@@ -177,7 +178,7 @@ public partial class TopologyViewModel : ObservableObject
             await File.WriteAllTextAsync(file, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
             OutputPaths.WriteRunManifest(run, "Network topology (Topology section)", AppVersion.Value);
             TopologyExportRequested?.Invoke(this, run);
-            _notifier.ShowToast($"Topology exported:\n{OutputPaths.RelativeToExportsRoot(run)}", "Good");
+            _notifier.ShowToast($"Topology exported:\n{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
         }
         catch (Exception ex)
         {

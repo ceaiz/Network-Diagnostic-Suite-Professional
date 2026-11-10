@@ -26,9 +26,9 @@
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding QualityColor}" Value="#37B26C"><Setter Property="Foreground" Value="#37B26C"/></DataTrigger>
-                                            <DataTrigger Binding="{Binding QualityColor}" Value="#D9A13B"><Setter Property="Foreground" Value="#D9A13B"/></DataTrigger>
-                                            <DataTrigger Binding="{Binding QualityColor}" Value="#D95757"><Setter Property="Foreground" Value="#D95757"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding QualityColor}" Value="Good"><Setter Property="Foreground" Value="{DynamicResource Brush.Good}"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding QualityColor}" Value="Warning"><Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding QualityColor}" Value="Critical"><Setter Property="Foreground" Value="{DynamicResource Brush.Critical}"/></DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>

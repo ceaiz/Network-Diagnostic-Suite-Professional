@@ -24,6 +24,8 @@ public partial class App : Application
 {
     private ServiceProvider? _services;
     private bool _exitStarted;
+    private Mutex? _singleInstanceMutex;
+    private EventWaitHandle? _activateSignal;
 
     /// <summary>True once a real exit has begun (used by MainWindow to skip hide-to-tray).</summary>
     public bool ExitStarted => _exitStarted;
@@ -38,6 +40,28 @@ public partial class App : Application
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
+        // Single-instance guard: a second instance signals the first one, shows a clear
+        // message and exits. The first instance listens for the signal and comes to front.
+        _singleInstanceMutex = new Mutex(initiallyOwned: true,
+            "Local\\NetworkDiagnosticSuiteProfessional.SingleInstance", out var createdNew);
+        if (!createdNew)
+        {
+            try
+            {
+                if (EventWaitHandle.TryOpenExisting(ActivateSignalName, out var signal))
+                {
+                    signal.Set();
+                    signal.Dispose();
+                }
+            }
+            catch (Exception) { /* signaling is best-effort */ }
+            MessageBox.Show("Network Diagnostic Suite Professional is already running.",
+                "Already running", MessageBoxButton.OK, MessageBoxImage.Information);
+            Shutdown(0);
+            return;
+        }
+        StartActivationListener();
+
         var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetworkDiagnosticSuiteProfessional");
         var services = new ServiceCollection();
         services.AddLogging(builder =>
@@ -48,24 +72,27 @@ public partial class App : Application
         services.AddSingleton<IDatabase>(sp => new Database(Path.Combine(appData, "data.db"),
             sp.GetRequiredService<ILogger<Database>>()));
         services.AddSingleton<ISessionStore, SessionRepository>();
-        services.AddSingleton<IMeasurementPersistence, MeasurementWriter>();
+        // Interface registrations forward to the single concrete singleton instance so that
+        // every consumer (GUI and engine) shares exactly one repository per store.
         services.AddSingleton<MeasurementWriter>();
-        services.AddSingleton<IEventRecorder, EventRepository>();
+        services.AddSingleton<IMeasurementPersistence>(sp => sp.GetRequiredService<MeasurementWriter>());
         services.AddSingleton<EventRepository>();
+        services.AddSingleton<IEventRecorder>(sp => sp.GetRequiredService<EventRepository>());
         services.AddSingleton<ISettingsService, JsonSettingsService>();
 
         services.AddSingleton<IPingService, PingService>();
-        services.AddSingleton<IDnsService, DnsService>();
-        services.AddSingleton<ITracerouteService, TracerouteService>();
+        services.AddSingleton<DnsCache>();
+        services.AddSingleton<DnsService>();
+        services.AddSingleton<IDnsService>(sp => sp.GetRequiredService<DnsService>());
+        services.AddSingleton<ITracerouteService>(sp => new TracerouteService(sp.GetRequiredService<DnsService>()));
         services.AddSingleton<ITcpPortService, TcpPortService>();
         services.AddSingleton<IHttpProbeService, HttpProbeService>();
         services.AddSingleton<IBandwidthTestService, BandwidthTestService>();
         services.AddSingleton<IPathMtuService, PathMtuService>();
         services.AddSingleton<NetworkInventoryService>();
         services.AddSingleton<INetworkInventoryService>(sp => sp.GetRequiredService<NetworkInventoryService>());
-        services.AddSingleton<ILanDiscoveryService>(sp => new LanDiscoveryService(sp.GetRequiredService<INetworkInventoryService>(),
-            new DnsService(sp.GetRequiredService<INetworkInventoryService>())));
-        services.AddSingleton<DnsCache>();
+        services.AddSingleton<ILanDiscoveryService>(sp => new LanDiscoveryService(
+            sp.GetRequiredService<INetworkInventoryService>(), sp.GetRequiredService<DnsService>()));
         services.AddSingleton<GeoIpService>();
         services.AddSingleton<WhoisService>();
         services.AddSingleton<WiFiSurveyService>();
@@ -161,14 +188,19 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Real exit: disposes the tray icon first (no ghost tray/taskbar icons), stops the
-    /// web dashboard and monitoring engine, then shuts the application down. WPF keeps no
-    /// background threads alive afterwards because every service owns only background work.
+    /// Real exit: disposes the tray icon first (no ghost tray/taskbar icons), then stops the
+    /// web dashboard and the monitoring engine asynchronously with an overall timeout, and
+    /// finally shuts the application down. Nothing blocks the UI thread on a service task.
     /// </summary>
     public void RequestFullExit()
     {
         if (_exitStarted) return;
         _exitStarted = true;
+        _ = ExitCleanupAsync();
+    }
+
+    private async Task ExitCleanupAsync()
+    {
         try
         {
             var logger = _services?.GetService<ILogger<App>>();
@@ -176,12 +208,11 @@ public partial class App : Application
 
             (_services?.GetService<MainWindow>())?.PrepareRealExit();
             _services?.GetService<TrayService>()?.Dispose();
-            var dashboard = _services?.GetService<WebDashboardService>();
-            if (dashboard is not null && dashboard.IsRunning)
-                dashboard.StopAsync().GetAwaiter().GetResult();
-            var monitor = _services?.GetService<MonitoringEngine>();
-            if (monitor is not null && monitor.State != MonitoringState.Stopped)
-                monitor.StopAsync().GetAwaiter().GetResult();
+            var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger));
+            var finished = await Task.WhenAny(cleanup, Task.Delay(TimeSpan.FromSeconds(5)));
+            if (finished != cleanup)
+                logger?.LogWarning("Exit cleanup timed out after 5 s — continuing shutdown.");
+            await cleanup; // observe aggregate exceptions from either stop
         }
         catch (Exception)
         {
@@ -190,11 +221,55 @@ public partial class App : Application
         Shutdown(0);
     }
 
+    private async Task StopDashboardSafeAsync(ILogger<App>? logger)
+    {
+        try
+        {
+            var dashboard = _services?.GetService<WebDashboardService>();
+            if (dashboard is { IsRunning: true }) await dashboard.StopAsync();
+        }
+        catch (Exception ex) { logger?.LogWarning(ex, "Dashboard stop failed during exit"); }
+    }
+
+    private async Task StopMonitorSafeAsync(ILogger<App>? logger)
+    {
+        try
+        {
+            var monitor = _services?.GetService<MonitoringEngine>();
+            if (monitor is not null && monitor.State != MonitoringState.Stopped) await monitor.StopAsync();
+        }
+        catch (Exception ex) { logger?.LogWarning(ex, "Monitoring stop failed during exit"); }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
-        if (!_exitStarted) RequestFullExit();
+        // RequestFullExit performs the async cleanup BEFORE calling Shutdown(), so by the time
+        // OnExit runs there is nothing left to stop. Any other path (e.g. a failed startup)
+        // never started the dashboard/monitor. The activation listener dies with the process.
+        _singleInstanceMutex?.ReleaseMutex();
+        _singleInstanceMutex?.Dispose();
+        _activateSignal?.Dispose();
         _services?.Dispose();
         base.OnExit(e);
+    }
+
+    private const string ActivateSignalName = "Local\\NetworkDiagnosticSuiteProfessional.Activate";
+
+    private void StartActivationListener()
+    {
+        try
+        {
+            _activateSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateSignalName, out _);
+            var dispatcher = Dispatcher;
+            Task.Run(async () =>
+            {
+                while (_activateSignal.WaitOne())
+                {
+                    dispatcher.Invoke(ShowMainWindow);
+                }
+            });
+        }
+        catch (Exception) { /* activation forwarding is best-effort */ }
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

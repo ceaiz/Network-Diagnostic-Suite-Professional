@@ -28,7 +28,7 @@ public sealed class UpdateService
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, ReleasesApi);
-            request.Headers.UserAgent.ParseAdd("NetworkDiagnosticSuiteProfessional/1.4.0 (release check)");
+            request.Headers.UserAgent.ParseAdd($"NetworkDiagnosticSuiteProfessional/{CurrentVersion} (release check)");
             using var response = await _http.SendAsync(request, ct);
             response.EnsureSuccessStatusCode();
             await using var stream = await response.Content.ReadAsStreamAsync(ct);

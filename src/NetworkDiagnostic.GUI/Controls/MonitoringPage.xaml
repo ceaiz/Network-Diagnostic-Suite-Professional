@@ -12,7 +12,7 @@
             <TextBlock Text="Live Monitoring" Style="{StaticResource PageTitle}"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                 <TextBlock Text="Interval (s):" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox Text="{Binding IntervalText, UpdateSourceTrigger=PropertyChanged}" Width="56"
+                <TextBox Text="{Binding IntervalText, UpdateSourceTrigger=PropertyChanged}" Width="56" AutomationProperties.Name="Monitoring interval in seconds"
                          VerticalContentAlignment="Center" MaxLength="4"
                          ToolTip="Seconds between samples (1-3600). The value stays as you type; it is validated when you press Start."/>
                 <Button Command="{Binding StartCommand}" Content="Start" Margin="10,0,4,0"/>
@@ -30,7 +30,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="Gateway target (optional):" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBox Text="{Binding GatewayTarget, UpdateSourceTrigger=PropertyChanged}" Width="180" VerticalAlignment="Center"
+                    <TextBox Text="{Binding GatewayTarget, UpdateSourceTrigger=PropertyChanged}" Width="180" VerticalAlignment="Center" AutomationProperties.Name="Gateway target (leave empty for automatic detection)"
                              ToolTip="Leave empty to auto-detect. The Internet target is always 1.1.1.1."/>
                     <TextBlock Text="   State:" VerticalAlignment="Center" Margin="14,0,4,0"/>
                     <TextBlock Text="{Binding State}" FontWeight="Bold" VerticalAlignment="Center"

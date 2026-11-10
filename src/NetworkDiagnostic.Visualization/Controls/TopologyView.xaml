@@ -17,7 +17,7 @@
             <TextBlock x:Name="HintText" VerticalAlignment="Center" Opacity="0.75" Margin="12,0,0,0"
                        Text="Drag nodes · wheel to zoom · drag the background to pan · click a node for details."/>
         </DockPanel>
-        <Border Grid.Row="1" Background="#141A24" CornerRadius="8" ClipToBounds="True">
+        <Border Grid.Row="1" Background="{DynamicResource Brush.PlotSurface}" CornerRadius="8" ClipToBounds="True">
             <Canvas x:Name="Surface" MinHeight="260" Background="Transparent"
                     MouseLeftButtonDown="Surface_MouseLeftButtonDown"
                     MouseMove="Surface_MouseMove"

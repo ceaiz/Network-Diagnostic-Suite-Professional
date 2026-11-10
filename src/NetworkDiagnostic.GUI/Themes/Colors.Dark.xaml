@@ -10,7 +10,7 @@
     <Color x:Key="Color.AccentHover">#FF5CA9EC</Color>
     <Color x:Key="Color.Good">#FF37B26C</Color>
     <Color x:Key="Color.Warning">#FFD9A13B</Color>
-    <Color x:Key="Color.Critical">#FFD95757</Color>
+    <Color x:Key="Color.Critical">#FFE26666</Color>
     <Color x:Key="Color.Info">#FF5B9BD5</Color>
     <Color x:Key="Color.InputBg">#FF131C29</Color>
     <Color x:Key="Color.TitleBar">#FF0B1017</Color>
@@ -27,6 +27,8 @@
     <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}"/>
     <SolidColorBrush x:Key="Brush.AccentHover" Color="{StaticResource Color.AccentHover}"/>
     <SolidColorBrush x:Key="Brush.AccentText" Color="#FFFFFFFF"/>
+    <!-- Text-variant brushes: every one passes WCAG AA (>=4.5:1) on Window/Card/InputBg/PlotSurface.
+         Badge backgrounds use the badge-tuned hex values in the view models (white text >=4.5:1). -->
     <SolidColorBrush x:Key="Brush.Good" Color="{StaticResource Color.Good}"/>
     <SolidColorBrush x:Key="Brush.Warning" Color="{StaticResource Color.Warning}"/>
     <SolidColorBrush x:Key="Brush.Critical" Color="{StaticResource Color.Critical}"/>
@@ -38,4 +40,6 @@
     <SolidColorBrush x:Key="Brush.RowHover" Color="#FF1D2A3B"/>
     <SolidColorBrush x:Key="Brush.RowAlt" Color="#FF141D2A"/>
     <SolidColorBrush x:Key="Brush.GridLine" Color="#FF223046"/>
+    <!-- Surface behind ScottPlot canvases (TopologyView) — WCAG AA with Brush.TextPrimary. -->
+    <SolidColorBrush x:Key="Brush.PlotSurface" Color="#FF141A24"/>
 </ResourceDictionary>

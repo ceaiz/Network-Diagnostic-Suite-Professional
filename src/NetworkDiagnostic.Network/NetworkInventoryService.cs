@@ -126,7 +126,7 @@ public sealed class NetworkInventoryService : INetworkInventoryService
 
     private static IReadOnlyList<RouteModel> ParseRoutes()
     {
-        var output = OperatingSystem.IsWindows() ? CommandLineRunner.Run("route.exe", "print -4", 5000) : CommandLineRunner.Run("ip", "route", 5000);
+        var output = (OperatingSystem.IsWindows() ? CommandLineRunner.Run("route.exe", "print -4", 5000) : CommandLineRunner.Run("ip", "route", 5000)).Output;
         var routes = new List<RouteModel>();
         foreach (var line in output.Split('\n'))
         {
@@ -148,7 +148,7 @@ public sealed class NetworkInventoryService : INetworkInventoryService
 
     private static IReadOnlyList<NeighborModel> ParseNeighbors()
     {
-        var output = OperatingSystem.IsWindows() ? CommandLineRunner.Run("arp.exe", "-a", 5000) : CommandLineRunner.Run("ip", "neigh", 5000);
+        var output = (OperatingSystem.IsWindows() ? CommandLineRunner.Run("arp.exe", "-a", 5000) : CommandLineRunner.Run("ip", "neigh", 5000)).Output;
         var neighbors = new List<NeighborModel>();
         foreach (var line in output.Split('\n'))
         {
@@ -167,9 +167,11 @@ public sealed class NetworkInventoryService : INetworkInventoryService
     {
         if (!OperatingSystem.IsWindows())
             return new WiFiInfoModel(null, null, null, null, null, null, "Not Available", null, null);
-        var output = CommandLineRunner.Run("netsh.exe", "wlan show interfaces", 4000);
+        var run = CommandLineRunner.Run("netsh.exe", "wlan show interfaces", 4000);
+        var output = run.Output;
         if (string.IsNullOrWhiteSpace(output))
-            return new WiFiInfoModel(null, null, null, null, null, null, "Not Available", null, null);
+            return new WiFiInfoModel(null, null, null, null, null, null,
+                run.TimedOut ? "Timed out" : "Not Available", null, null);
         string? Value(string key)
         {
             var match = Regex.Match(output, $@"(?im)^\s*{Regex.Escape(key)}\s*:\s*(.*?)\s*$");

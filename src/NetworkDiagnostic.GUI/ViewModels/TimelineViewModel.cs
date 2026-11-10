@@ -3,6 +3,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Domain.Models;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.Infrastructure.Repositories;
 
@@ -12,10 +13,11 @@ public partial class TimelineViewModel : ObservableObject
 {
     private readonly EventRepository _events;
     private readonly IUiNotifier _notifier;
+    private readonly Core.Abstractions.ISettingsService _settings;
 
-    public TimelineViewModel(EventRepository events, IUiNotifier notifier)
+    public TimelineViewModel(EventRepository events, IUiNotifier notifier, Core.Abstractions.ISettingsService settings)
     {
-        _events = events; _notifier = notifier;
+        _events = events; _notifier = notifier; _settings = settings;
     }
 
     [ObservableProperty] private string _searchText = "";
@@ -59,7 +61,7 @@ public partial class TimelineViewModel : ObservableObject
         if (Events.Count == 0) { _notifier.ShowToast("No events to export.", "Warning"); return; }
         try
         {
-            var run = OutputPaths.NewRunFolder();
+            var run = OutputPaths.NewRunFolder(configuredRoot: _settings.Current.ReportDirectory);
             var file = Path.Combine(OutputPaths.EnsureSection(run, ExportSection.Logs),
                 $"events_{DateTime.Now:yyyyMMdd_HHmmss}.json");
             var payload = Events.Select(e => new
@@ -71,7 +73,7 @@ public partial class TimelineViewModel : ObservableObject
                 System.Text.Json.JsonSerializer.Serialize(payload,
                     new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             OutputPaths.WriteRunManifest(run, $"Event log export ({Events.Count} events, Logs section)", AppVersion.Value);
-            _notifier.ShowToast($"Exported {Events.Count} events to Exports/{OutputPaths.RelativeToExportsRoot(run)}", "Good");
+            _notifier.ShowToast($"Exported {Events.Count} events to Exports/{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
             OutputPaths.Reveal(run);
         }
         catch (Exception ex)
@@ -86,7 +88,7 @@ public sealed record TimelineEvent(DateTimeOffset Timestamp, string Category, st
     public string TimeText => Timestamp.ToString("yyyy-MM-dd HH:mm:ss");
     public string SeverityColor => Severity switch
     {
-        "Critical" => "#D95757",
+        "Critical" => "#E26666",
         "Warning" => "#D9A13B",
         "Informational" => "#5B9BD5",
         _ => "#37B26C"

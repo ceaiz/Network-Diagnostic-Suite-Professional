@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Time;
 using NetworkDiagnostic.Domain.Models;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.Monitoring;
 
@@ -23,6 +24,9 @@ public partial class MonitoringViewModel : ObservableObject
         _engine = engine; _sessions = sessions; _settings = settings; _notifier = notifier;
         _engine.SampleCollected += OnSample;
         _engine.AlertRaised += OnAlert;
+        // Engine faults (persistence/subscriber failures) never kill the loop; surface them.
+        _engine.Faulted += (_, ex) => App.Current.Dispatcher.Invoke(() =>
+            _notifier.SetStatus($"Monitoring warning: {ex.GetType().Name} — the loop continues."));
         _engine.StateChanged += (_, state) => App.Current.Dispatcher.Invoke(() =>
         {
             State = state.ToString();
@@ -104,7 +108,13 @@ public partial class MonitoringViewModel : ObservableObject
         {
             await _engine.StartAsync(string.IsNullOrWhiteSpace(GatewayTarget) ? null : GatewayTarget.Trim(),
                 interval, _settings.Current.LatencyWarningMs, _settings.Current.LossWarningPercent,
-                _settings.Current.JitterWarningMs, _sessionId);
+                _settings.Current.JitterWarningMs, _sessionId,
+                new ProbeTargets
+                {
+                    InternetHost = _settings.Current.InternetProbeHost,
+                    DnsName = _settings.Current.DnsProbeHost,
+                    HttpUrl = _settings.Current.HttpProbeUrl
+                });
             _notifier.ShowToast($"Monitoring started (interval {interval} s).", "Good");
         }
         catch (InvalidOperationException ex)
@@ -133,7 +143,7 @@ public partial class MonitoringViewModel : ObservableObject
     {
         try
         {
-            var run = OutputPaths.NewRunFolder();
+            var run = OutputPaths.NewRunFolder(configuredRoot: _settings.Current.ReportDirectory);
             var file = Path.Combine(OutputPaths.EnsureSection(run, ExportSection.Monitoring),
                 $"monitoring_{DateTime.Now:yyyyMMdd_HHmmss}.json");
             var snapshot = new
@@ -157,7 +167,7 @@ public partial class MonitoringViewModel : ObservableObject
             };
             await System.IO.File.WriteAllTextAsync(file, System.Text.Json.JsonSerializer.Serialize(snapshot,
                 new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-            _notifier.ShowToast($"Monitoring snapshot exported:\n{OutputPaths.RelativeToExportsRoot(run)}", "Good");
+            _notifier.ShowToast($"Monitoring snapshot exported:\n{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
             OutputPaths.Reveal(run);
         }
         catch (Exception ex)

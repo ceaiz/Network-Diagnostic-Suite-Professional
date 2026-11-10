@@ -10,7 +10,7 @@ public sealed record StatItem(string Title, string Value, string Status, string?
     {
         "Good" => "#37B26C",
         "Warning" => "#D9A13B",
-        "Critical" => "#D95757",
+        "Critical" => "#E26666",
         "Info" => "#5B9BD5",
         _ => "#93A5BC"
     };

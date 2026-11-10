@@ -111,7 +111,7 @@ public sealed record EventRow(string Time, string Severity, string Category, str
 {
     public string SeverityColor => Severity switch
     {
-        "Critical" => "#D95757",
+        "Critical" => "#E26666",
         "Warning" => "#D9A13B",
         "Informational" => "#5B9BD5",
         _ => "#37B26C"

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 
-namespace NetworkDiagnostic.GUI.Services;
+namespace NetworkDiagnostic.Core.Services;
 
 /// <summary>Output category — one subfolder per export run.</summary>
 public enum ExportSection
@@ -40,7 +40,8 @@ public static class OutputPaths
 
     /// <summary>
     /// Creates a fresh run folder <c>Test_yyyy-MM-dd_HH-mm-ss</c> (with a numeric suffix when
-    /// two runs start within the same second) and returns its full path.
+    /// two runs start within the same second or a parallel run wins the race) and returns its
+    /// full path. Creation itself is the point of synchronization — no check-then-create gap.
     /// </summary>
     public static string NewRunFolder(DateTimeOffset? stamp = null, string? configuredRoot = null)
     {
@@ -49,13 +50,23 @@ public static class OutputPaths
         var name = RunPrefix + time.ToString("yyyy-MM-dd_HH-mm-ss");
         var path = Path.Combine(root, name);
         var suffix = 1;
-        while (Directory.Exists(path))
+        while (true)
         {
+            if (!Directory.Exists(path))
+            {
+                try
+                {
+                    Directory.CreateDirectory(path);
+                    return path;
+                }
+                catch (IOException)
+                {
+                    // A parallel run created the folder first — fall through and retry with a suffix.
+                }
+            }
             suffix++;
             path = Path.Combine(root, $"{name}_{suffix}");
         }
-        Directory.CreateDirectory(path);
-        return path;
     }
 
     /// <summary>Creates (if needed) and returns the subfolder of a section inside a run folder.</summary>
@@ -76,14 +87,17 @@ public static class OutputPaths
             .FirstOrDefault();
     }
 
-    /// <summary>Path relative to the exports root — for compact user messages.</summary>
-    public static string RelativeToExportsRoot(string runFolder)
+    /// <summary>Path relative to the exports root — for compact user messages. Honors the
+    /// configured root and compares on a path-boundary so sibling folders cannot false-match.</summary>
+    public static string RelativeToExportsRoot(string runFolder, string? configuredRoot = null)
     {
         try
         {
-            var root = ExportsRoot();
+            var root = Path.GetFullPath(ExportsRoot(configuredRoot));
+            if (!root.EndsWith(Path.DirectorySeparatorChar) && !root.EndsWith(Path.AltDirectorySeparatorChar))
+                root += Path.DirectorySeparatorChar;
             var full = Path.GetFullPath(runFolder);
-            return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full[(root.Length + 1)..] : full;
+            return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full[root.Length..] : full;
         }
         catch (Exception)
         {

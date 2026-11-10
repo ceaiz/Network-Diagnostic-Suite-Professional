@@ -11,7 +11,9 @@ public interface IDatabase
     Task BackupAsync(string destinationPath);
 }
 
-/// <summary>SQLite access with versioned migrations. Uses WAL journaling and foreign keys.</summary>
+/// <summary>SQLite access with versioned migrations. Enables WAL journaling once at
+/// initialization (persistent property of the database file) plus per-connection foreign keys
+/// and a busy timeout.</summary>
 public sealed class Database : IDatabase
 {
     private readonly string _connectionString;
@@ -40,6 +42,13 @@ public sealed class Database : IDatabase
     public async Task InitializeAsync()
     {
         await using var connection = OpenConnection();
+        // WAL journaling is a persistent database property: set it once at initialization so
+        // readers and writers stop blocking each other. busy_timeout is re-applied per connection.
+        await using (var wal = connection.CreateCommand())
+        {
+            wal.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;";
+            await wal.ExecuteNonQueryAsync();
+        }
         var version = GetVersion(connection);
         foreach (var migration in Migrations.All)
         {

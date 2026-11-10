@@ -10,6 +10,7 @@ using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Utils;
 using NetworkDiagnostic.Core.Validation;
 using NetworkDiagnostic.Domain.Models;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.Network;
 
@@ -44,15 +45,14 @@ public partial class ToolsViewModel : ObservableObject
     private readonly IUiNotifier _notifier;
     private CancellationTokenSource? _cancellation;
 
-    public ToolsViewModel(IPingService ping, ITracerouteService trace, IDnsService dns, ITcpPortService ports,
-        ILanDiscoveryService lan, IHttpProbeService http, IBandwidthTestService bandwidth,
+    public ToolsViewModel(IPingService ping, ITracerouteService trace, IDnsService dns, DnsCache dnsCache,
+        ITcpPortService ports, ILanDiscoveryService lan, IHttpProbeService http, IBandwidthTestService bandwidth,
         NetworkInventoryService inventory, GeoIpService geoIp, WhoisService whois,
         WiFiSurveyService wifiSurvey, ISettingsService settings, IUiNotifier notifier)
     {
-        _ping = ping; _trace = trace; _dns = dns; _ports = ports; _lan = lan; _http = http;
+        _ping = ping; _trace = trace; _dns = dns; _dnsCache = dnsCache; _ports = ports; _lan = lan; _http = http;
         _bandwidth = bandwidth; _inventory = inventory; _geoIp = geoIp; _whois = whois;
         _wifiSurvey = wifiSurvey; _settings = settings; _notifier = notifier;
-        _dnsCache = new DnsCache();
         Tools =
         [
             new(ToolKind.Ping, "Ping Test", "\uE721", "ICMP echo to a host with per-packet results and statistics.",
@@ -497,7 +497,7 @@ public partial class ToolsViewModel : ObservableObject
         }
         try
         {
-            var run = OutputPaths.NewRunFolder();
+            var run = OutputPaths.NewRunFolder(configuredRoot: _settings.Current.ReportDirectory);
             var section = OutputPaths.EnsureSection(run, ExportSection.Network);
             var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
             var name = $"{SelectedTool.Kind}_{stamp}";
@@ -510,7 +510,7 @@ public partial class ToolsViewModel : ObservableObject
                 detail = DetailInput, resultHeader = ResultHeader, lines = Output
             }, new JsonSerializerOptions { WriteIndented = true }));
             OutputPaths.WriteRunManifest(run, $"Tools output: {SelectedTool.Name} (Network section)", AppVersion.Value);
-            _notifier.ShowToast($"Tool output exported:\n{OutputPaths.RelativeToExportsRoot(run)}", "Good");
+            _notifier.ShowToast($"Tool output exported:\n{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
             OutputPaths.Reveal(run);
         }
         catch (Exception ex)

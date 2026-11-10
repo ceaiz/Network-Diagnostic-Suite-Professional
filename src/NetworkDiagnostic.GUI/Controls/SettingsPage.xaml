@@ -20,23 +20,23 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock Text="Ping count (1-1000)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding PingCount}"/>
+                            <TextBox Text="{Binding PingCount}" AutomationProperties.Name="Ping count"/>
                             <TextBlock Text="Ping timeout (ms, 100-120000)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding PingTimeoutMs}"/>
+                            <TextBox Text="{Binding PingTimeoutMs}" AutomationProperties.Name="Ping timeout in milliseconds"/>
                             <TextBlock Text="Ping interval (ms, 10-10000)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding PingIntervalMs}"/>
+                            <TextBox Text="{Binding PingIntervalMs}" AutomationProperties.Name="Ping interval in milliseconds"/>
                             <TextBlock Text="Trace max hops (1-64)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding TraceMaxHops}"/>
+                            <TextBox Text="{Binding TraceMaxHops}" AutomationProperties.Name="Traceroute maximum hops"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="14,0,0,0">
                             <TextBlock Text="DNS timeout (ms, 100-30000)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding DnsTimeoutMs}"/>
+                            <TextBox Text="{Binding DnsTimeoutMs}" AutomationProperties.Name="DNS timeout in milliseconds"/>
                             <TextBlock Text="HTTP timeout (ms, 500-120000)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding HttpTimeoutMs}"/>
+                            <TextBox Text="{Binding HttpTimeoutMs}" AutomationProperties.Name="HTTP timeout in milliseconds"/>
                             <TextBlock Text="Monitoring interval (s, 1-3600)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding MonitorIntervalSeconds}"/>
+                            <TextBox Text="{Binding MonitorIntervalSeconds}" AutomationProperties.Name="Monitoring interval in seconds"/>
                             <TextBlock Text="Bandwidth test size (MB/direction, 1-100)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding BandwidthMb}"/>
+                            <TextBox Text="{Binding BandwidthMb}" AutomationProperties.Name="Bandwidth test size in megabytes"/>
                         </StackPanel>
                     </Grid>
                 </GroupBox>
@@ -45,17 +45,34 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock Text="Latency warning (ms)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding LatencyWarningMs}"/>
+                            <TextBox Text="{Binding LatencyWarningMs}" AutomationProperties.Name="Latency warning threshold in milliseconds"/>
                             <TextBlock Text="Packet loss warning (%)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding LossWarningPercent}"/>
+                            <TextBox Text="{Binding LossWarningPercent}" AutomationProperties.Name="Packet loss warning threshold in percent"/>
                             <TextBlock Text="Jitter warning (ms)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding JitterWarningMs}"/>
+                            <TextBox Text="{Binding JitterWarningMs}" AutomationProperties.Name="Jitter warning threshold in milliseconds"/>
                             <TextBlock Text="Certificate expiry warning (days)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding CertExpiryWarningDays}"/>
+                            <TextBox Text="{Binding CertExpiryWarningDays}" AutomationProperties.Name="Certificate expiry warning in days"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="14,0,0,0">
                             <TextBlock Text="DNS resolvers (comma separated; 'System' uses the OS resolver)" Style="{StaticResource SectionLabel}"/>
-                            <TextBox Text="{Binding DnsResolversText}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="60"/>
+                            <TextBox Text="{Binding DnsResolversText}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="60" AutomationProperties.Name="DNS resolvers, comma separated"/>
+                        </StackPanel>
+                    </Grid>
+                </GroupBox>
+                <GroupBox Header="Monitoring probe targets">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Internet probe host (IP or hostname)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding InternetProbeHost}" AutomationProperties.Name="Internet probe host"/>
+                            <TextBlock Text="DNS probe name (hostname resolved every sample)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding DnsProbeHost}" AutomationProperties.Name="DNS probe name"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                            <TextBlock Text="HTTP probe URL (absolute http/https URL)" Style="{StaticResource SectionLabel}"/>
+                            <TextBox Text="{Binding HttpProbeUrl}" AutomationProperties.Name="HTTP probe URL"/>
+                            <TextBlock Text="Blank or invalid values fall back to the safe defaults at runtime."
+                                       FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Grid>
                 </GroupBox>
@@ -71,9 +88,11 @@
                     <StackPanel>
                         <CheckBox Content="Start the web dashboard automatically with the app"
                                   IsChecked="{Binding DashboardEnabled}" Margin="0,2"/>
+                        <CheckBox Content="Require an access token for the dashboard API (recommended; the app opens the browser with the token included)"
+                                  IsChecked="{Binding RequireDashboardToken}" Margin="0,8,0,2"/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock Text="Port:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox Text="{Binding DashboardPort}" Width="80" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding DashboardPort}" Width="80" VerticalAlignment="Center" AutomationProperties.Name="Dashboard port"/>
                             <TextBlock Text="{Binding DashboardStatus}" VerticalAlignment="Center" Margin="14,0,0,0"
                                        Foreground="{DynamicResource Brush.TextSecondary}"/>
                         </StackPanel>
@@ -93,7 +112,7 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBox Text="{Binding ReportDirectory}"/>
+                            <TextBox Text="{Binding ReportDirectory}" AutomationProperties.Name="Report output directory"/>
                             <Button Grid.Column="1" Command="{Binding PickReportFolderCommand}" Content="Browse…" Margin="8,0,0,0"/>
                         </Grid>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -104,7 +123,7 @@
                                   IsChecked="{Binding EnableDemoData}" Margin="0,12,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                             <Button Command="{Binding BackupDatabaseCommand}" Content="Backup database" Margin="0,0,8,0"/>
-                            <TextBox Text="{Binding PurgeDays}" Width="50" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding PurgeDays}" Width="50" VerticalAlignment="Center" AutomationProperties.Name="Purge sessions older than this many days"/>
                             <TextBlock Text="days" VerticalAlignment="Center" Margin="6,0,8,0"/>
                             <Button Command="{Binding PurgeOldCommand}" Content="Purge sessions older than…"/>
                         </StackPanel>

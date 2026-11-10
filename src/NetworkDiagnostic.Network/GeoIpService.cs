@@ -10,10 +10,13 @@ public sealed record GeoIpInfo(
 
 /// <summary>
 /// Resolves the geographic location and network owner of public IPs via the free
-/// ip-api.com endpoint (no API key required). Fails gracefully when offline.
+/// <c>https://ipwho.is</c> endpoint (no API key required). All traffic is HTTPS; the plain-HTTP
+/// ip-api.com endpoint was replaced in v1.5.1 for privacy. Fails gracefully — callers receive
+/// a result with a non-empty <see cref="GeoIpInfo.Error"/> instead of an exception.
 /// </summary>
 public sealed class GeoIpService
 {
+    private const string Endpoint = "https://ipwho.is/";
     private readonly HttpClient _http;
 
     public GeoIpService() => _http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
@@ -25,32 +28,59 @@ public sealed class GeoIpService
         try
         {
             var url = string.IsNullOrEmpty(target)
-                ? "http://ip-api.com/json/?fields=status,message,country,countryCode,regionName,city,timezone,isp,org,as,lat,lon,query"
-                : $"http://ip-api.com/json/{Uri.EscapeDataString(target)}?fields=status,message,country,countryCode,regionName,city,timezone,isp,org,as,lat,lon,query";
+                ? Endpoint
+                : $"{Endpoint}{Uri.EscapeDataString(target)}";
             using var response = await _http.GetAsync(url, ct);
             response.EnsureSuccessStatusCode();
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-            var root = doc.RootElement;
-            if (root.TryGetProperty("status", out var status) && status.GetString() == "fail")
-                return new GeoIpInfo(target, null, null, null, null, null, null, null, null, null, null,
-                    root.TryGetProperty("message", out var msg) ? msg.GetString() : "Lookup failed.");
-            return new GeoIpInfo(
-                root.TryGetProperty("query", out var q) ? q.GetString() : target,
-                Str(root, "country"), Str(root, "countryCode"), Str(root, "regionName"), Str(root, "city"),
-                Str(root, "timezone"), Str(root, "isp"), Str(root, "org"), Str(root, "as"),
-                Num(root, "lat"), Num(root, "lon"), null);
+            return Parse(target, doc.RootElement);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException
             or JsonException or InvalidOperationException or TimeoutException)
         {
             return new GeoIpInfo(target, null, null, null, null, null, null, null, null, null, null,
-                "Geolocation lookup failed: " + ex.Message);
+                "Geolocation lookup failed (unavailable): " + ex.Message);
         }
+    }
+
+    /// <summary>Maps an ipwho.is JSON payload to <see cref="GeoIpInfo"/>. Public and side-effect
+    /// free so the mapping can be unit-tested without network access.</summary>
+    public static GeoIpInfo Parse(string target, JsonElement root)
+    {
+        if (root.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.False)
+            return new GeoIpInfo(target, null, null, null, null, null, null, null, null, null, null,
+                root.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String
+                    ? msg.GetString()
+                    : "Lookup failed for this address.");
+        var timezone = Str(root, "timezone") ?? ObjStr(root, "timezone", "id");
+        var asn = ObjStr(root, "connection", "asn");
+        var asNumber = string.IsNullOrEmpty(asn) ? null : (asn.StartsWith("AS", StringComparison.OrdinalIgnoreCase) ? asn : "AS" + asn);
+        return new GeoIpInfo(
+            Str(root, "ip") ?? target,
+            Str(root, "country"), Str(root, "country_code"), Str(root, "region"), Str(root, "city"),
+            timezone,
+            ObjStr(root, "connection", "isp"), ObjStr(root, "connection", "org"), asNumber,
+            Num(root, "latitude"), Num(root, "longitude"), null);
     }
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static string? ObjStr(JsonElement e, string parent, string name)
+    {
+        if (!e.TryGetProperty(parent, out var p) || p.ValueKind != JsonValueKind.Object) return null;
+        if (p.TryGetProperty(name, out var v))
+        {
+            return v.ValueKind switch
+            {
+                JsonValueKind.String => v.GetString(),
+                JsonValueKind.Number => v.GetRawText(),
+                _ => null
+            };
+        }
+        return null;
+    }
 
     private static double? Num(JsonElement e, string name)
     {

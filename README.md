@@ -4,15 +4,47 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 1.4.1** · Developed by **Amir Reza Jafari** ·
+**Version 1.5.1** · Developed by **Amir Reza Jafari** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
-> **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build` —
-> 0 errors / 0 warnings) and passes the full test suite (`dotnet test` — 92 tests across unit,
-> integration and performance projects). The WPF GUI itself
-> can only *run* on Windows 10/11. See `docs/LIMITATIONS.md`.
+> **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
+> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **147 tests**: 122 unit,
+> 23 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
+> See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 1.5.1
+
+- **Version single source of truth** — the version lives only in `Directory.Build.props`. The
+  installer workflow derives it from the pushed tag and **fails on mismatch**; `setup.nsi`
+  receives it via `-DAPPVERSION`; the installer file name is versioned consistently
+  (`NetworkDiagnosticSuite-Setup-<version>.exe`) and a **SHA-256 checksum** ships with every release.
+- **Web dashboard hardened** — per-client bounded channels (no socket I/O on the UI thread or
+  under a lock), dead-client removal by key, non-blocking dispatcher access, generic error
+  responses and an **access token** for `/api/*` and `/events` (Settings switch, default on; the
+  app opens the browser with the token included). The HTTP/SSE core now lives in a UI-free class
+  (`DashboardHttpServer`) covered by integration tests.
+- **Monitoring loop is fault-tolerant by construction** — persistence and subscriber calls are
+  isolated; failures surface through a new `Faulted` event and the loop continues. Probe targets
+  (Internet IP, DNS name, HTTP URL) are now configurable in Settings and validated.
+- **App shell robustness** — single-instance guard (second instance brings the first to front),
+  atomic settings saves (temp file + replace), corrupt/unreadable settings fall back to defaults,
+  real WAL journaling for SQLite, async exit path with an overall timeout, and DI now forwards
+  interfaces to their single concrete singletons (one shared DnsCache/DnsService everywhere).
+- **Privacy and robustness** — GeoIP moved to **HTTPS** (`ipwho.is`), WHOIS query and referral-host
+  validation (IDN, no control characters, no private/loopback targets), `CommandLineRunner` now
+  distinguishes *timeout* from *empty output*, exports honor the configured report directory with
+  boundary-safe relative paths, and a new README section lists **every external endpoint**.
+- **CI/CD** — new `ci.yml` (Windows build+test plus Linux non-GUI tests, NuGet cache, TRX upload,
+  vulnerable/deprecated package audit that fails on High/Critical), Dependabot (weekly), release
+  checksums, pinned action versions, optional (commented) code-signing step and `docs/RELEASING.md`.
+- **UI accessibility** — `AutomationProperties.Name` on every interactive control, a visible
+  keyboard focus indicator for buttons/inputs/lists/nav items, and all hard-coded XAML colors
+  moved into the dark theme dictionary with **WCAG AA**-verified contrast.
+- **Cleanup** — stale `installer/windows/setup.nsi` (v1.2.0), leftover `.bat`/PDF-guide scripts and
+  the dead `Colors.Light.xaml`/duplicate LTTB implementation are gone; `Microsoft.Extensions.Hosting`
+  was replaced by the two packages actually used. Build: 0 errors; tests: 147 passing.
 
 ## What's new in 1.4.1
 
@@ -69,7 +101,7 @@ Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessiona
 | **Event Timeline** | All network events with search, severity/category filters, JSON export |
 | **History** | SQLite-backed session history: search, details, JSON export/import, DB backup |
 | **Reports** | Executive / Technical / Monitoring / Comparison reports in **JSON, TXT, XLSX** |
-| **Settings** | Theme switching, probe defaults, alert thresholds, tray behaviour, web dashboard (port/on-off), update checks, data retention |
+| **Settings** | Dark-only UI, probe targets, probe defaults, alert thresholds, tray behaviour, web dashboard (port/token/on-off), update checks, data retention |
 | **Web dashboard** | Browser view of live monitoring, topology and events at `http://localhost:8787` (configurable) |
 
 The application **never fabricates measurements**: every number shown comes from a probe run
@@ -79,8 +111,25 @@ on your machine. Demo data exists only behind an explicit, labeled setting (off 
 
 - Windows 10 or 11 (WPF GUI; Windows-only APIs are guarded at runtime)
 - .NET 10 SDK to build (`dotnet --list-sdks` should show 10.x)
-- Internet access only for: public-IP lookup (api.ipify.org), GeoIP (ip-api.com), WHOIS
+- Internet access only for: public-IP lookup (api.ipify.org), GeoIP (ipwho.is, HTTPS), WHOIS
   (TCP/43), public DNS comparisons, HTTP checks and the optional Cloudflare speed endpoint
+
+## Network traffic made by the app
+
+Every external endpoint, why it is contacted and how to avoid it:
+
+| Endpoint | Purpose | How to disable / avoid |
+| --- | --- | --- |
+| `api.ipify.org` | Show your public IP on the Dashboard | Offline — the field stays empty; no setting needed |
+| `ipwho.is` (HTTPS) | GeoIP lookup in Tools → Public IP + GeoIP | Don't run the tool; no background calls |
+| `whois.iana.org` + referral WHOIS servers (TCP/43) | WHOIS tool | Don't run the tool; referral targets are validated |
+| `1.1.1.1`, `8.8.8.8`, `9.9.9.9` / your Settings list | DNS probes, benchmark, monitoring | Remove them from Settings → DNS resolvers or use `System` only |
+| `cloudflare.com` (DNS + HTTPS), `1.1.1.1` (ICMP) | Monitoring probe targets | Change/clear them in Settings → Monitoring probe targets |
+| `speed.cloudflare.com` | Bandwidth test (size disclosed up front) | Don't run the bandwidth test |
+| `api.github.com` | Optional update check (startup, off-switch in Settings) | Settings → uncheck "Check GitHub Releases at startup" |
+| `http://localhost:8787` (loopback only) | Local web dashboard | Settings → dashboard off; token-protected by default |
+
+Nothing else is contacted; the app never telemetry-collects and never uploads your data.
 
 ## Build and run (command line)
 
@@ -102,16 +151,18 @@ dotnet publish src\NetworkDiagnostic.GUI\NetworkDiagnostic.GUI.csproj ^
 
 Produces `publish\NetworkDiagnosticSuiteProfessional.exe` (self-contained single file — no
 runtime installation needed on target machines). The same steps run automatically in
-**GitHub Actions** (`.github/workflows/installer.yml`): pushing a tag like `v1.4.1` builds the
-app, tests it, compiles the NSIS installer and attaches `NetworkDiagnosticSuite-Setup-1.4.1.exe`
-to the GitHub Release.
+**GitHub Actions** (`.github/workflows/installer.yml`): pushing a tag like `v1.5.1` builds the
+app, tests it, compiles the NSIS installer and attaches `NetworkDiagnosticSuite-Setup-1.5.1.exe`
+plus its `.sha256` checksum to the GitHub Release. The tag must match `Directory.Build.props`
+(see `docs/RELEASING.md`). A separate `ci.yml` runs build + tests on every push and pull request.
 
 ## Web dashboard
 
 Enable it in **Settings → Web dashboard** (on by default, port 8787). Open
-<http://localhost:8787> in any browser on the same machine. The page connects over
-Server-Sent Events and updates continuously — it never reloads. It is read-only and binds to
-`127.0.0.1` only.
+<http://localhost:8787> in any browser on the same machine — the app opens it with the access
+token included (`?t=…`, or disable the token in Settings). The page connects over
+Server-Sent Events and updates continuously — it never reloads. It is read-only, binds to
+`127.0.0.1` only, and every API/SSE request requires the token unless you disable that switch.
 
 ## Structured exports
 
@@ -150,9 +201,11 @@ NetworkDiagnosticSuiteProfessional/
 │   ├── UnitTests/                         Scoring, statistics, validation, analytics, alert rules, subnet math, DNS cache, MAC vendor, WiFi parsing
 │   ├── IntegrationTests/                  Real SQLite, session lifecycle, all report formats, orchestrator E2E
 │   └── PerformanceTests/                  Buffer + bulk persistence sanity gates
-├── installer/                             NSIS installer script + Persian guide (used by GitHub Actions)
-├── .github/workflows/installer.yml        CI: build → test → publish → NSIS → Release
-├── docs/                                  ARCHITECTURE, LIMITATIONS, TESTING
+├── installer/                             NSIS installer script + Persian installer notes (used by GitHub Actions)
+├── .github/workflows/installer.yml        Release CI: build → test → publish → NSIS → SHA-256 → Release
+├── .github/workflows/ci.yml              Push/PR CI: Windows build+test, Linux non-GUI tests, package audit
+├── .github/dependabot.yml                 Weekly NuGet + GitHub-Actions update PRs
+├── docs/                                  ARCHITECTURE, LIMITATIONS, TESTING, RELEASING
 ├── assets/                                Application icon
 └── config/config.example.json             Example settings file
 ```
@@ -173,7 +226,8 @@ explicit and confirmed.
 - LAN discovery is bounded to the local /24 with capped concurrency and ICMP-only probing
 - Bandwidth tests disclose transfer size in advance (1–100 MB per direction, user-configured)
 - Only whitelisted system commands run (`netsh`, `route`, `arp`, `ip`), never with user input
-- The web dashboard is local-only (127.0.0.1) and read-only
+- The web dashboard is local-only (127.0.0.1), read-only and token-protected by default
+- All geolocation traffic is HTTPS (ipwho.is); the plain-HTTP endpoint was removed in v1.5.1
 - A failed ICMP probe is treated as inconclusive, never as proof that a host is offline
 
 See `docs/LIMITATIONS.md` for honest, module-by-module limitations.

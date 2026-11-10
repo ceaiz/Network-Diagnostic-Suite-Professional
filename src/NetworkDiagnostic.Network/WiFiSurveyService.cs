@@ -16,9 +16,9 @@ public sealed class WiFiSurveyService
     public IReadOnlyList<WiFiSurveyNetwork> Survey()
     {
         if (!OperatingSystem.IsWindows()) return [];
-        var output = CommandLineRunner.Run("netsh.exe", "wlan show networks mode=bssid", 6000);
-        if (string.IsNullOrWhiteSpace(output)) return [];
-        return Parse(output);
+        var run = CommandLineRunner.Run("netsh.exe", "wlan show networks mode=bssid", 6000);
+        if (run.TimedOut || string.IsNullOrWhiteSpace(run.Output)) return [];
+        return Parse(run.Output);
     }
 
     public IReadOnlyList<WiFiSurveyNetwork> Parse(string netshOutput)
