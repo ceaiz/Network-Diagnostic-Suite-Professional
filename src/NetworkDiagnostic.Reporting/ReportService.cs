@@ -12,12 +12,10 @@ public sealed record GeneratedReport(string Format, string FilePath);
 public sealed class ReportService
 {
     private readonly ISessionStore _sessions;
-    private readonly IEventRecorder _events;
 
-    public ReportService(ISessionStore sessions, IEventRecorder events)
+    public ReportService(ISessionStore sessions)
     {
         _sessions = sessions;
-        _events = events;
     }
 
     public async Task<IReadOnlyList<GeneratedReport>> GenerateAsync(ReportRequest request, CancellationToken ct = default)
@@ -163,8 +161,6 @@ public sealed class ReportService
         return doc;
     }
 
-    private static bool sections_enabled(ReportSection enabled, ReportSection flag) => enabled.HasFlag(flag);
-
     private static void FillSessionHeader(ReportDocument doc, SessionDetail detail)
     {
         doc.HeaderFields.Add(("Session", detail.Session.Name));
@@ -213,7 +209,7 @@ public sealed class ReportService
         var baseName = Sanitize($"{stamp}_report_{document.GeneratedAt:yyyyMMdd_HHmmss}");
         IReportWriter[] writers =
         [
-            new JsonReportWriter(), new TxtReportWriter(), new XlsxReportWriter()
+            new JsonReportWriter(), new TxtReportWriter(), new HtmlReportWriter(), new XlsxReportWriter()
         ];
         var generated = new List<GeneratedReport>();
         foreach (var writer in writers)
