@@ -22,8 +22,9 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
-          cache: true
-          cache-dependency-path: '**/packages.lock.json'
+          # NOTE: no NuGet cache — the repo has no packages.lock.json files,
+          # and setup-dotnet fails with "Some specified paths were not resolved"
+          # when the cache-dependency-path glob matches nothing.
 
       - name: Restore
         run: dotnet restore
@@ -85,8 +86,9 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
-          cache: true
-          cache-dependency-path: '**/packages.lock.json'
+          # NOTE: no NuGet cache — the repo has no packages.lock.json files,
+          # and setup-dotnet fails with "Some specified paths were not resolved"
+          # when the cache-dependency-path glob matches nothing.
 
       - name: Restore (non-GUI test projects)
         run: |
