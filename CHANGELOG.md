@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.2 — 2026-11-10
+
+### Fixed
+
+- **CI** — `ci.yml` no longer enables NuGet caching against `**/packages.lock.json`: the repo has no lock files, so `actions/setup-dotnet` failed every run with "Some specified paths were not resolved, unable to cache dependencies" before Restore/Build/Test ever ran. Caching is off until lock files are adopted.
+- **Installer** — `installer/setup.nsi` `OutFile` was `installer/NetworkDiagnosticSuite-Setup-<version>.exe`, which makensis resolved relative to the script folder as `installer/installer/...` and failed with "Can't open output file". The output name is now just the file name, so the installer lands in `installer/` as the workflow expects.
+
 ## 1.5.1 — 2026-11-10
 
 ### Changed

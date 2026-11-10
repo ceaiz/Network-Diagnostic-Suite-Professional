@@ -4,7 +4,7 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 1.5.1** · Developed by **Amir Reza Jafari** ·
+**Version 1.5.2** · Developed by **Amir Reza Jafari** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
@@ -13,6 +13,11 @@ Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessiona
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 1.5.2
+
+- **CI fixed** — the `Set up .NET` step failed on every run because NuGet caching pointed at `**/packages.lock.json`, which doesn't exist in the repo. Caching is disabled until lock files are adopted, so Restore/Build/Test run again.
+- **Installer fixed** — the NSIS `OutFile` path duplicated the `installer` folder (`installer/installer/...`), so makensis failed with "Can't open output file". The installer is now written to `installer/NetworkDiagnosticSuite-Setup-1.5.2.exe` as expected.
 
 ## What's new in 1.5.1
 
