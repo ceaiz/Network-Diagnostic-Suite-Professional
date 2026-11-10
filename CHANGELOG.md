@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.0 — 2026-11-10
+
+### Changed
+
+- **Performance — UI marshaling** — the remaining synchronous `Dispatcher.Invoke` calls are now `InvokeAsync`: monitoring samples/alerts/state, diagnostic stage progress, toasts (including delayed dismissal), tray menu labels and the app-shell show/exit/activation paths. The engine loop no longer blocks on the UI queue; `InvokeAsync` keeps FIFO order, so updates still apply in order.
+- **Performance — tool output** — `ToolsViewModel.Append` now buffers lines and flushes them in one `InvokeAsync` hop, so chatty tools (WHOIS, IP scan, port sweep) no longer pay one synchronous dispatcher round-trip — and one full output-text rebuild — per line.
+- **Performance — topology** — a live probe cycle pings all nodes first and applies a single batched UI update (node colors, summaries, status line) instead of one synchronous `Invoke` per node.
+- **Performance — monitoring persistence** — samples are buffered and written in one SQLite transaction every 10 samples, after 5 s at the latest, and on stop (worst-case durability delay 5 s). `IMeasurementPersistence` gained a `SaveSamplesAsync` batch method with a default implementation, so existing implementations keep compiling; the writer's single-transaction batch is used in production. The UI still receives every sample immediately.
+- **Performance — charts** — `ChartView` coalesces render bursts to at most one render per 100 ms (latest data wins); pages already throttled to 2 renders/s, so this is defense-in-depth for any per-sample caller.
+- **Startup** — verified, no change needed: the installer publish already passes `-p:PublishReadyToRun=true`, the web dashboard only starts when enabled, and the update check is already delayed 15 s.
+- **UI polish** — dashboard stat cards have a clearer hierarchy (larger value, stronger status stripe); chart and topology controls show a "No data yet" empty state; tooltips on the chart/topology buttons and on Quick test / Reset to defaults; a hint line under the monitoring events list; list and grid virtualization is now explicit (recycling) in the shared styles.
+
+### Tests
+
+- Two monitoring-engine tests were updated for the batched persistence contract (faults/saves now surface at flush time: 10 samples / 5 s / on stop) and a new test proves samples are written in a single batch flushed on stop.
+
 ## 1.5.2 — 2026-11-10
 
 ### Fixed

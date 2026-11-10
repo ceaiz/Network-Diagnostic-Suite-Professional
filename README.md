@@ -4,7 +4,7 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 1.5.2** · Developed by **Amir Reza Jafari** ·
+**Version 1.6.0** · Developed by **Amir Reza Jafari** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
@@ -13,6 +13,12 @@ Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessiona
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 1.6.0
+
+- **Performance** — async UI marshaling everywhere (no more synchronous `Dispatcher.Invoke` on the monitoring loop), batched tool output, one batched UI update per topology probe cycle, and monitoring samples persisted in batches (one SQLite transaction per 10 samples, 5 s at the latest, flushed on stop).
+- **Charts** — renders are coalesced to at most 10 per second, and empty charts now say so instead of showing a blank plot.
+- **UI polish** — clearer dashboard stat cards, tooltips on chart/topology buttons, and explicit list/grid virtualization in the shared styles.
 
 ## What's new in 1.5.2
 
@@ -151,7 +157,7 @@ dotnet run --project src\NetworkDiagnostic.GUI -c Release
 dotnet publish src\NetworkDiagnostic.GUI\NetworkDiagnostic.GUI.csproj ^
   -c Release -r win-x64 --self-contained true ^
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true ^
-  -p:EnableCompressionInSingleFile=true --output publish
+  -p:EnableCompressionInSingleFile=true -p:PublishReadyToRun=true --output publish
 ```
 
 Produces `publish\NetworkDiagnosticSuiteProfessional.exe` (self-contained single file — no
