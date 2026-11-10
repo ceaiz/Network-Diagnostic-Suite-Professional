@@ -251,6 +251,11 @@
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+        <!-- Explicit virtualization (recycling): long lists (timeline, findings,
+             stage status) only realize visible rows. -->
+        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+        <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+        <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
     </Style>
 
     <Style TargetType="ListBoxItem">
@@ -292,6 +297,11 @@
         <Setter Property="SelectionUnit" Value="FullRow"/>
         <Setter Property="ColumnHeaderHeight" Value="32"/>
         <Setter Property="RowHeight" Value="30"/>
+        <!-- Explicit virtualization (recycling): matches the documented behavior. -->
+        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+        <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+        <Setter Property="EnableRowVirtualization" Value="True"/>
+        <Setter Property="EnableColumnVirtualization" Value="True"/>
     </Style>
 
     <Style TargetType="DataGridColumnHeader">
