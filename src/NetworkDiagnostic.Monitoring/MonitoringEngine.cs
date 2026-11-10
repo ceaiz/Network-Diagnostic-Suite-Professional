@@ -89,6 +89,16 @@ public sealed class MonitoringEngine
     private volatile bool _paused;
     private ProbeTargets _targets = ProbeTargets.Defaults;
 
+    // Sample write batching: samples accumulate here and are flushed in one
+    // transaction every 10 samples, after 5 s at the latest, and when the loop
+    // exits. Worst-case durability delay is 5 s; the UI still receives every
+    // sample immediately through SampleCollected. Only the loop task touches
+    // these fields, so no locking is needed.
+    private const int SampleBatchSize = 10;
+    private static readonly TimeSpan SampleBatchMaxAge = TimeSpan.FromSeconds(5);
+    private readonly List<MonitorSampleModel> _pendingSamples = [];
+    private DateTimeOffset _oldestPendingSample = DateTimeOffset.MinValue;
+
     public MonitoringEngine(IPingService ping, IDnsService dns, IHttpProbeService http,
         IEventRecorder events, IMeasurementPersistence persister)
     {
@@ -119,6 +129,8 @@ public sealed class MonitoringEngine
                 throw new InvalidOperationException("A monitoring loop is already running. Stop it before starting a new one.");
             _paused = false;
             _targets = ProbeTargets.Normalized(targets);
+            _pendingSamples.Clear();
+            _oldestPendingSample = DateTimeOffset.MinValue;
             _cts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
             loop = _loop = RunLoopAsync(gateway, Math.Clamp(intervalSeconds, 1, 3600), latencyWarningMs,
                 lossWarningPercent, jitterWarningMs, sessionId, _cts.Token);
@@ -192,74 +204,100 @@ public sealed class MonitoringEngine
         double? previousLoss = null;
         double? previousLatency = null;
         var targets = _targets;
-        while (!ct.IsCancellationRequested)
+        try
         {
-            try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
-            if (_paused) continue;
-            var started = DateTimeOffset.UtcNow;
-            var gatewayTask = gateway is null ? Task.FromResult<PingResult?>(null) : TryPingAsync(gateway, ct);
-            var internetTask = TryPingAsync(targets.InternetHost, ct);
-            var dnsTask = TryDnsAsync(targets.DnsName, ct);
-            var httpTask = TryHttpAsync(targets.HttpUrl, ct);
-            try { await Task.WhenAll(gatewayTask, internetTask, dnsTask, httpTask); }
-            catch (OperationCanceledException) { break; }
-            catch (Exception ex)
+            while (!ct.IsCancellationRequested)
             {
-                // Probe collection itself failed (e.g. a misbehaving service): report, skip, keep looping.
-                RaiseFault(ex);
-                continue;
-            }
-            var gatewayPing = gatewayTask.Result;
-            var internetPing = internetTask.Result;
-            var dnsResult = dnsTask.Result;
-            var httpResult = httpTask.Result;
+                try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
+                if (_paused) continue;
+                var started = DateTimeOffset.UtcNow;
+                var gatewayTask = gateway is null ? Task.FromResult<PingResult?>(null) : TryPingAsync(gateway, ct);
+                var internetTask = TryPingAsync(targets.InternetHost, ct);
+                var dnsTask = TryDnsAsync(targets.DnsName, ct);
+                var httpTask = TryHttpAsync(targets.HttpUrl, ct);
+                try { await Task.WhenAll(gatewayTask, internetTask, dnsTask, httpTask); }
+                catch (OperationCanceledException) { break; }
+                catch (Exception ex)
+                {
+                    // Probe collection itself failed (e.g. a misbehaving service): report, skip, keep looping.
+                    RaiseFault(ex);
+                    continue;
+                }
+                var gatewayPing = gatewayTask.Result;
+                var internetPing = internetTask.Result;
+                var dnsResult = dnsTask.Result;
+                var httpResult = httpTask.Result;
 
-            var latency = internetPing?.Statistics.AverageMs;
-            var jitter = latency.HasValue && previousLatency.HasValue ? Math.Abs(latency.Value - previousLatency.Value) : (double?)null;
-            previousLatency = latency;
-            var loss = internetPing?.Statistics.PacketLossPercent;
-            var sample = new MonitorSampleModel(
-                started, gatewayPing?.Statistics.AverageMs, latency, loss, jitter,
-                dnsResult?.ElapsedMs, httpResult?.TotalMs,
-                gatewayPing?.Statistics.Received > 0, internetPing?.Statistics.Received > 0,
-                dnsResult?.Success == true, httpResult?.Success == true);
+                var latency = internetPing?.Statistics.AverageMs;
+                var jitter = latency.HasValue && previousLatency.HasValue ? Math.Abs(latency.Value - previousLatency.Value) : (double?)null;
+                previousLatency = latency;
+                var loss = internetPing?.Statistics.PacketLossPercent;
+                var sample = new MonitorSampleModel(
+                    started, gatewayPing?.Statistics.AverageMs, latency, loss, jitter,
+                    dnsResult?.ElapsedMs, httpResult?.TotalMs,
+                    gatewayPing?.Statistics.Received > 0, internetPing?.Statistics.Received > 0,
+                    dnsResult?.Success == true, httpResult?.Success == true);
 
-            var alerts = AlertRules.Evaluate(sample, latencyWarningMs, lossWarningPercent, jitterWarningMs,
-                previousInternetUp, previousGatewayUp, previousLoss, latency, jitter);
-            previousInternetUp = sample.InternetUp;
-            previousGatewayUp = sample.GatewayUp;
-            previousLoss = loss;
+                var alerts = AlertRules.Evaluate(sample, latencyWarningMs, lossWarningPercent, jitterWarningMs,
+                    previousInternetUp, previousGatewayUp, previousLoss, latency, jitter);
+                previousInternetUp = sample.InternetUp;
+                previousGatewayUp = sample.GatewayUp;
+                previousLoss = loss;
 
-            try
-            {
-                SampleCollected?.Invoke(this, sample);
-                await _persister.SaveMonitorSampleAsync(sessionId, sample);
-            }
-            catch (Exception ex)
-            {
-                // Persistence/subscriber faults must not kill the loop; surface and continue.
-                RaiseFault(ex);
-            }
-            foreach (var alert in alerts)
-            {
                 try
                 {
-                    AlertRaised?.Invoke(this, alert);
-                    await _events.RecordAsync(alert with { SessionId = sessionId });
+                    SampleCollected?.Invoke(this, sample);
+                    _pendingSamples.Add(sample);
+                    if (_oldestPendingSample == DateTimeOffset.MinValue)
+                        _oldestPendingSample = sample.Timestamp;
+                    if (_pendingSamples.Count >= SampleBatchSize
+                        || DateTimeOffset.UtcNow - _oldestPendingSample >= SampleBatchMaxAge)
+                        await FlushSamplesAsync(sessionId);
                 }
                 catch (Exception ex)
                 {
+                    // Persistence/subscriber faults must not kill the loop; surface and continue.
                     RaiseFault(ex);
                 }
-            }
-            var elapsed = DateTimeOffset.UtcNow - started;
-            var remaining = TimeSpan.FromSeconds(intervalSeconds) - elapsed;
-            if (remaining > TimeSpan.Zero)
-            {
-                try { await Task.Delay(remaining, ct); }
-                catch (OperationCanceledException) { break; }
+                foreach (var alert in alerts)
+                {
+                    try
+                    {
+                        AlertRaised?.Invoke(this, alert);
+                        await _events.RecordAsync(alert with { SessionId = sessionId });
+                    }
+                    catch (Exception ex)
+                    {
+                        RaiseFault(ex);
+                    }
+                }
+                var elapsed = DateTimeOffset.UtcNow - started;
+                var remaining = TimeSpan.FromSeconds(intervalSeconds) - elapsed;
+                if (remaining > TimeSpan.Zero)
+                {
+                    try { await Task.Delay(remaining, ct); }
+                    catch (OperationCanceledException) { break; }
+                }
             }
         }
+        finally
+        {
+            // Flush whatever is left so stopping never loses the tail of the session.
+            try { await FlushSamplesAsync(sessionId); }
+            catch (Exception ex) { RaiseFault(ex); }
+        }
+    }
+
+    /// <summary>Writes the buffered samples in one batch. The batch is moved out of the
+    /// buffer before the write, so a failing flush loses only that batch (as before, a
+    /// failing single write lost that sample) and never blocks later samples.</summary>
+    private async Task FlushSamplesAsync(long sessionId)
+    {
+        if (_pendingSamples.Count == 0) return;
+        var batch = _pendingSamples.ToArray();
+        _pendingSamples.Clear();
+        _oldestPendingSample = DateTimeOffset.MinValue;
+        await _persister.SaveSamplesAsync(sessionId, batch);
     }
 
     private void RaiseFault(Exception ex)
