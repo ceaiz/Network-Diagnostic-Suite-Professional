@@ -102,22 +102,26 @@ public partial class TopologyViewModel : ObservableObject
         try
         {
             var timeout = Math.Max(_settings.Current.PingTimeoutMs, 800);
+            // Probe first, update the UI once: a single batched dispatcher hop per
+            // cycle instead of one synchronous Invoke per node. (The per-node
+            // "Probing …" status line goes away; the final summary line is kept.)
+            var results = new List<(TopologyNode Node, double? Ms)>();
             foreach (var node in _graph.Nodes.Where(n => n.Kind != "Local"))
             {
                 var ms = await PingLatencyAsync(node.IpAddress, timeout);
-                App.Current.Dispatcher.Invoke(() =>
+                results.Add((node, ms));
+            }
+            _ = App.Current.Dispatcher.InvokeAsync(() =>
+            {
+                foreach (var (node, ms) in results)
                 {
-                    StatusText = $"Probing {node.IpAddress} — {(ms is null ? "no answer (offline)" : $"{ms:F0} ms")}";
                     NodeLiveStatus?.Invoke(this, (node.Id, ms is not null, ms));
-                    var summaryIndex = NodeSummaries.Count;
                     for (var i = 0; i < NodeSummaries.Count; i++)
                         if (NodeSummaries[i].Contains(node.IpAddress, StringComparison.Ordinal))
                             NodeSummaries[i] = $"{node.Kind,-10} {node.IpAddress,-16} {(ms is not null ? "online" : "offline")} {node.Label}";
-                    _ = summaryIndex;
-                });
-            }
-            App.Current.Dispatcher.Invoke(() =>
-                StatusText = $"Live status updated at {DateTime.Now:HH:mm:ss} — colors reflect the latest probe.");
+                }
+                StatusText = $"Live status updated at {DateTime.Now:HH:mm:ss} — colors reflect the latest probe.";
+            });
         }
         catch (Exception)
         {

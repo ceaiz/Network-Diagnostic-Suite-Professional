@@ -22,7 +22,7 @@ public partial class DiagnosticsViewModel : ObservableObject
     public DiagnosticsViewModel(DiagnosticOrchestrator orchestrator, ISettingsService settings, IUiNotifier notifier)
     {
         _orchestrator = orchestrator; _settings = settings; _notifier = notifier;
-        _orchestrator.StageProgress += (_, update) => App.Current.Dispatcher.Invoke(() => OnStageUpdate(update));
+        _orchestrator.StageProgress += (_, update) => _ = App.Current.Dispatcher.InvokeAsync(() => OnStageUpdate(update));
         Target = "1.1.1.1";
         StageStatus.Add(new StageRow("Network inventory", TestStatus.Pending, "", null));
         foreach (var name in new[] { "Ping", "DNS benchmark", "Traceroute", "HTTP probe", "TLS certificate", "TCP port scan", "LAN discovery", "Bandwidth test", "Path MTU", "Analysis" })

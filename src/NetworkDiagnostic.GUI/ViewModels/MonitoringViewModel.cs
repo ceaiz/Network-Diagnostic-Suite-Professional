@@ -25,9 +25,10 @@ public partial class MonitoringViewModel : ObservableObject
         _engine.SampleCollected += OnSample;
         _engine.AlertRaised += OnAlert;
         // Engine faults (persistence/subscriber failures) never kill the loop; surface them.
-        _engine.Faulted += (_, ex) => App.Current.Dispatcher.Invoke(() =>
+        // Async marshaling: the engine loop never blocks waiting on the UI queue.
+        _engine.Faulted += (_, ex) => _ = App.Current.Dispatcher.InvokeAsync(() =>
             _notifier.SetStatus($"Monitoring warning: {ex.GetType().Name} — the loop continues."));
-        _engine.StateChanged += (_, state) => App.Current.Dispatcher.Invoke(() =>
+        _engine.StateChanged += (_, state) => _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
             State = state.ToString();
             IsRunning = state != MonitoringState.Stopped;
@@ -184,7 +185,10 @@ public partial class MonitoringViewModel : ObservableObject
 
     private void OnSample(object? sender, MonitorSampleModel sample)
     {
-        App.Current.Dispatcher.Invoke(() =>
+        // Samples arrive at most once per second (the minimum interval is 1 s), so one
+        // async UI update per sample is already the coalesced rate; InvokeAsync only
+        // removes the block on the engine loop (FIFO order per priority is preserved).
+        _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
             SampleCount++;
             LatencySeries.Add(sample.Timestamp, sample.InternetMs ?? 0);
@@ -205,7 +209,7 @@ public partial class MonitoringViewModel : ObservableObject
 
     private void OnAlert(object? sender, NetworkEvent e)
     {
-        App.Current.Dispatcher.Invoke(() =>
+        _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
             Events.Insert(0, new EventRow(e.Timestamp.ToLocalTime().ToString("HH:mm:ss"), e.SeverityName, e.CategoryName, e.Message));
             while (Events.Count > 100) Events.RemoveAt(Events.Count - 1);

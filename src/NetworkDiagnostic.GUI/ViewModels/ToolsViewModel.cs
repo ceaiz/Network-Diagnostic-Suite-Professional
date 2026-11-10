@@ -120,11 +120,55 @@ public partial class ToolsViewModel : ObservableObject
         };
         DetailInput = value.DetailDefault ?? "";
         ResultHeader = "";
-        Output.Clear();
+        ClearOutput();
         StatusText = value.Description;
     }
 
-    private void Append(string line) => App.Current.Dispatcher.Invoke(() => Output.Add(line));
+    // Appends are coalesced: lines are buffered under a lock and flushed to the UI
+    // collection in a single InvokeAsync hop, so a chatty tool (WHOIS, IP scan, port
+    // sweep) no longer pays one synchronous dispatcher round-trip — and one full
+    // ToolsPage text rebuild — per line. Output is only ever touched on the
+    // dispatcher. A generation counter drops flushes queued before Output.Clear().
+    private readonly List<string> _pendingLines = [];
+    private readonly object _pendingLinesLock = new();
+    private bool _flushScheduled;
+    private int _outputGeneration;
+
+    private void Append(string line)
+    {
+        int generation;
+        lock (_pendingLinesLock)
+        {
+            generation = _outputGeneration;
+            _pendingLines.Add(line);
+            if (_flushScheduled) return;
+            _flushScheduled = true;
+        }
+        _ = App.Current.Dispatcher.InvokeAsync(() => FlushPendingLines(generation));
+    }
+
+    private void FlushPendingLines(int generation)
+    {
+        List<string> lines;
+        lock (_pendingLinesLock)
+        {
+            lines = [.. _pendingLines];
+            _pendingLines.Clear();
+            _flushScheduled = false;
+        }
+        if (generation != _outputGeneration) return; // output was cleared since these lines were queued
+        foreach (var line in lines) Output.Add(line);
+    }
+
+    private void ClearOutput()
+    {
+        Output.Clear();
+        lock (_pendingLinesLock)
+        {
+            _pendingLines.Clear();
+            _outputGeneration++;
+        }
+    }
 
     [RelayCommand]
     private async Task RunAsync()
@@ -135,7 +179,7 @@ public partial class ToolsViewModel : ObservableObject
         IsBusy = true;
         _cancellation = new CancellationTokenSource();
         var ct = _cancellation.Token;
-        Output.Clear();
+        ClearOutput();
         _notifier.SetStatus($"Tool running: {tool.Name}…");
         StatusText = $"Running {tool.Name}…";
         try

@@ -19,7 +19,7 @@ public partial class MainViewModel : ObservableObject
     {
         _notifier = notifier;
         _notifier.StatusRequested += message => App.Current.Dispatcher.InvokeAsync(() => StatusText = message);
-        _notifier.ToastRequested += (message, severity) => App.Current.Dispatcher.Invoke(() => ShowToastInternal(message, severity));
+        _notifier.ToastRequested += (message, severity) => _ = App.Current.Dispatcher.InvokeAsync(() => ShowToastInternal(message, severity));
         NavigationItems =
         [
             new NavItem("Dashboard", "\uE80F", 0),
@@ -97,7 +97,7 @@ public partial class MainViewModel : ObservableObject
     private static async Task DismissLater(ToastMessage toast)
     {
         await Task.Delay(6000);
-        App.Current.Dispatcher.Invoke(() =>
+        _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
             var main = App.GetService<MainViewModel>();
             if (main.Toasts.Contains(toast)) main.Toasts.Remove(toast);
