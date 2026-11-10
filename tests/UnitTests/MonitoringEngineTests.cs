@@ -69,6 +69,24 @@ public sealed class MonitoringEngineTests
             Task.FromResult(Interlocked.Increment(ref Saved));
     }
 
+    /// <summary>Counts batch calls as well as samples: proves the engine flushes in batches.</summary>
+    private sealed class BatchCountingPersistence : IMeasurementPersistence
+    {
+        public int Saved;
+        public int Batches;
+        public Task SaveMonitorSampleAsync(long sessionId, MonitorSampleModel sample)
+        {
+            Interlocked.Increment(ref Saved);
+            return Task.CompletedTask;
+        }
+        public Task SaveSamplesAsync(long sessionId, IEnumerable<MonitorSampleModel> samples)
+        {
+            Interlocked.Increment(ref Batches);
+            Interlocked.Add(ref Saved, samples.Count());
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class ThrowingPersistence : IMeasurementPersistence
     {
         public int Attempts;
@@ -116,15 +134,17 @@ public sealed class MonitoringEngineTests
         {
             await Task.Delay(2800);
             Assert.Equal(MonitoringState.Running, engine.State);   // loop is alive
-            Assert.True(persistence.Attempts >= 2, "loop retried persistence");
-            Assert.True(faults.Count >= 1, "fault surfaced");
-            Assert.All(faults, f => Assert.IsType<InvalidOperationException>(f));
             Assert.True(samples.Count >= 2, "samples keep flowing despite persistence failure");
         }
         finally
         {
             await engine.StopAsync();
         }
+        // Samples are buffered and flushed in batches (10 samples / 5 s / on stop),
+        // so the persistence failure only surfaces when the buffered batch flushes.
+        Assert.True(persistence.Attempts >= 1, "loop attempted persistence");
+        Assert.True(faults.Count >= 1, "fault surfaced");
+        Assert.All(faults, f => Assert.IsType<InvalidOperationException>(f));
         Assert.Equal(MonitoringState.Stopped, engine.State);
     }
 
@@ -157,18 +177,45 @@ public sealed class MonitoringEngineTests
         var persistence = new CountingPersistence();
         var recorder = new CountingRecorder();
         var engine = CreateEngine(new FakePing(), persistence, recorder);
+        var samples = new List<MonitorSampleModel>();
+        engine.SampleCollected += (_, s) => samples.Add(s);
         await engine.StartAsync(null, 1, 5000, 100, 5000, sessionId: 42);
         try
         {
             await Task.Delay(2000);
-            Assert.True(persistence.Saved >= 1, "samples are persisted");
+            Assert.True(samples.Count >= 1, "samples are collected");
         }
         finally
         {
             await engine.StopAsync();
         }
-        Assert.True(persistence.Saved >= 1);
+        // Buffered samples are flushed on stop (10 samples / 5 s / on stop).
+        Assert.True(persistence.Saved >= 1, "samples are persisted");
+        Assert.Equal(samples.Count, persistence.Saved);
         Assert.Equal(MonitoringState.Stopped, engine.State);
+    }
+
+    [Fact]
+    public async Task Samples_are_persisted_in_batches_and_flushed_on_stop()
+    {
+        var persistence = new BatchCountingPersistence();
+        var engine = CreateEngine(new FakePing(), persistence, new CountingRecorder());
+        var samples = new List<MonitorSampleModel>();
+        engine.SampleCollected += (_, s) => samples.Add(s);
+        await engine.StartAsync(null, 1, 5000, 100, 5000, sessionId: 7);
+        try
+        {
+            await Task.Delay(2500);
+            Assert.True(samples.Count >= 2, "several samples were collected");
+            // Fewer than 10 samples and under 5 s: nothing flushed yet.
+            Assert.Equal(0, persistence.Batches);
+        }
+        finally
+        {
+            await engine.StopAsync();
+        }
+        Assert.Equal(1, persistence.Batches);
+        Assert.Equal(samples.Count, persistence.Saved);
     }
 
     [Fact]
