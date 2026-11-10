@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.7.0 — 2026-11-10
+
+### Added
+
+- **Alert notifications (Telegram + email)** — monitoring alerts can now reach you outside the app: a Telegram bot channel and an SMTP email channel, both OFF by default and configured in Settings (bot token + chat id, SMTP host/port/SSL/credentials), with a "Send test notification" button. Sending is fire-and-forget and fault-isolated, so a failed send never disturbs the monitoring loop; credentials are never logged. Note: credentials are stored in plain text in settings.json, like every other setting — encrypting them is a follow-up.
+- **Web dashboard — monitoring control** — new token-authenticated `POST /api/monitoring/start` and `POST /api/monitoring/stop` endpoints (same token check as all other `/api/*` routes) with Start/Stop buttons in the dashboard that reflect the live state.
+- **HTML report writer** — reports now also render as a single self-contained HTML file (inline CSS, severity coloring, all values HTML-escaped), next to JSON/TXT/XLSX. The reporting integration test now expects four formats.
+
+### Changed
+
+- **Web dashboard rebuilt** — all Segoe MDL2 icon glyphs replaced with inline SVG (they rendered as empty boxes on Android and non-Windows browsers); the topology view is now a real SVG map with live status colors, clickable nodes and a detail panel (table kept below as detail); canvas charts have nearest-point hover tooltips (mouse + touch) and a 10 min / 1 h / 6 h window selector; the mobile layout is reworked (2-column cards, shorter charts, full-width buttons); SSE disconnects now show a reconnecting banner with Retry plus a stall watchdog.
+- **WPF appearance** — Segoe MDL2 icon glyphs replaced with inline vector icons throughout the app (including the MainWindow logo, title-bar buttons and all 11 nav icons); title-bar close button gets a red hover like the Windows caption button; pressed/disabled states added where missing; `DataGrid` selection no longer falls back to the default system blue; spacing and margins unified across pages (header gaps, toolbar button rhythm, badge widths).
+- **Empty states** — History, Timeline and Reports lists now show a "no items yet" message when empty (new `Is*Empty` properties on the view models).
+
+### Fixed
+
+- **Page subscription leak** — Monitoring, Tools and Timeline pages subscribed to their (singleton) view models in the constructor and never unsubscribed, leaking one page instance per navigation. Subscriptions now live only while a page is Loaded and are removed on Unloaded; the Monitoring chart-refresh timer and the Tools auto-scroll timer only run while loaded.
+- **Dead code removed** — the unused `ReportService._events` field/constructor parameter (assigned, never read) and a duplicated `sections_enabled` helper in `ReportService`; an orphaned doc comment in `ReportsViewModel`.
+
+### Tests
+
+- 13 new unit tests for the notification service (Telegram POST shape, SMTP call shape, both channels, fault isolation, no credential in error strings); 9 new integration tests for the dashboard start/stop endpoints (401 without/wrong token, 405 on GET, 503 with no handler, 409 on handler failure, no leaked details); 4 new integration tests for the HTML writer (extension, self-contained output, escaping, empty document); the reporting integration test now expects four formats.
+
 ## 1.6.0 — 2026-11-10
 
 ### Changed

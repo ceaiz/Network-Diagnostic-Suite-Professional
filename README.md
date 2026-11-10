@@ -4,15 +4,23 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 1.6.0** · Developed by **Amir Reza Jafari** ·
+**Version 1.7.0** · Developed by **Amir Reza Jafari** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
-> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **147 tests**: 122 unit,
-> 23 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
+> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **173 tests**: 135 unit,
+> 36 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 1.7.0
+
+- **Alert notifications** — monitoring alerts can now notify you by Telegram bot or SMTP email (both off by default, configured in Settings, with a test button). Sending never disturbs the monitoring loop.
+- **Web dashboard rebuilt** — inline SVG icons (no more empty boxes on phones), a real topology map with live status colors, chart hover tooltips, a 10 min / 1 h / 6 h window selector, Start/Stop monitoring from the browser, and a reworked mobile layout.
+- **WPF appearance** — vector icons everywhere instead of the Segoe icon font, a proper red-hover close button, consistent spacing, and `DataGrid` selection in theme colors.
+- **HTML reports** — reports now also export as a single self-contained HTML file.
+- **Fixed** — the Monitoring/Tools/Timeline page subscription leak (one page instance leaked per navigation) and dead code in the reporting service.
 
 ## What's new in 1.6.0
 
