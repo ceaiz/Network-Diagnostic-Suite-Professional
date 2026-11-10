@@ -188,16 +188,16 @@ public sealed class ReportingTests : IDisposable
 
     [Theory]
     [MemberData(nameof(ReportTypes))]
-    public async Task AllReportTypes_ProduceAllThreeFormats(string reportType)
+    public async Task AllReportTypes_ProduceAllFourFormats(string reportType)
     {
         var sessions = await _sessions.ListSessionsAsync(new SessionFilter(null, null, null, null, 5));
         var outDir = Path.Combine(_root, "reports-" + reportType);
-        var service = new ReportService(_sessions, new EventRepository(_db));
+        var service = new ReportService(_sessions);
         var request = new ReportRequest(reportType, $"{reportType} test report", ReportSection.All,
             reportType == "Comparison" ? null : sessions[0].Id, [.. sessions.Select(s => s.Id)], outDir);
         var generated = await service.GenerateAsync(request);
-        Assert.Equal(3, generated.Count);
-        foreach (var format in new[] { "json", "txt", "xlsx" })
+        Assert.Equal(4, generated.Count);
+        foreach (var format in new[] { "json", "txt", "xlsx", "html" })
         {
             var file = Assert.Single(generated, g => g.Format == format);
             Assert.True(new FileInfo(file.FilePath).Length > 150, $"{format} report was empty.");
