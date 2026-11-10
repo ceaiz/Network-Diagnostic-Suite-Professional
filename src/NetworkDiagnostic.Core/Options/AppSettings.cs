@@ -46,6 +46,13 @@ public sealed class AppSettings
     public double WeightConnectivity { get; set; } = 0.14;
     public int MaxChartPoints { get; set; } = 5000;
 
+    /// <summary>Outbound alert notifications (Telegram bot + SMTP email).
+    /// Everything is off by default with empty credentials. A settings file written
+    /// before v1.7.0 has no "Notifications" section and deserializes to these defaults;
+    /// an explicit null in the file is treated as defaults by readers (the
+    /// notification service and SettingsViewModel both null-guard it).</summary>
+    public NotificationSettings Notifications { get; set; } = new();
+
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -60,4 +67,36 @@ public sealed class AppSettings
         EnableDemoData, ReportDirectory);
 
     public ScoringWeights ToWeights() => new(WeightLatency, WeightPacketLoss, WeightJitter, WeightStability, WeightDns, WeightConnectivity);
+}
+
+/// <summary>Alert notification settings. All channels are off by default and all
+/// credentials are empty: enabling a channel without filling in its credentials
+/// simply sends nothing. Credentials are stored in plain text in settings.json
+/// (under %AppData%\NetworkDiagnosticSuiteProfessional), the same as every other
+/// setting — do not reuse a password used anywhere else.</summary>
+public sealed class NotificationSettings
+{
+    /// <summary>Master switch for alert notifications (test messages ignore this
+    /// switch — they are an explicit user action — but still honour the per-channel switches).</summary>
+    public bool Enabled { get; set; } = false;
+
+    public bool TelegramEnabled { get; set; } = false;
+    public string TelegramBotToken { get; set; } = string.Empty;
+    public string TelegramChatId { get; set; } = string.Empty;
+
+    public bool SmtpEnabled { get; set; } = false;
+    public string SmtpHost { get; set; } = string.Empty;
+    public int SmtpPort { get; set; } = 587;
+    public bool SmtpUseSsl { get; set; } = true;
+    public string SmtpUsername { get; set; } = string.Empty;
+    public string SmtpPassword { get; set; } = string.Empty;
+    public string SmtpFrom { get; set; } = string.Empty;
+    public string SmtpTo { get; set; } = string.Empty;
+
+    /// <summary>True when at least one channel is switched on and has its required
+    /// fields filled in (master switch ignored — used by the test path).</summary>
+    public bool HasUsableChannel =>
+        (TelegramEnabled && !string.IsNullOrWhiteSpace(TelegramBotToken) && !string.IsNullOrWhiteSpace(TelegramChatId))
+        || (SmtpEnabled && !string.IsNullOrWhiteSpace(SmtpHost) && SmtpPort is >= 1 and <= 65535
+            && !string.IsNullOrWhiteSpace(SmtpFrom) && !string.IsNullOrWhiteSpace(SmtpTo));
 }
