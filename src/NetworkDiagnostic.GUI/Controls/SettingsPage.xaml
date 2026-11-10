@@ -105,6 +105,49 @@
                                    FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </GroupBox>
+                <GroupBox Header="Alert notifications (Telegram and email)">
+                    <StackPanel>
+                        <CheckBox Content="Send monitoring alerts as notifications"
+                                  IsChecked="{Binding NotificationsEnabled}" Margin="0,2"/>
+                        <TextBlock Text="Telegram" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
+                        <CheckBox Content="Send alerts via a Telegram bot"
+                                  IsChecked="{Binding TelegramEnabled}" Margin="0,2"/>
+                        <TextBlock Text="Bot token (from @BotFather)" Style="{StaticResource SectionLabel}"/>
+                        <TextBox Text="{Binding TelegramBotToken}" AutomationProperties.Name="Telegram bot token"/>
+                        <TextBlock Text="Chat ID (your user/group/channel ID — message @userinfobot to find yours)" Style="{StaticResource SectionLabel}"/>
+                        <TextBox Text="{Binding TelegramChatId}" AutomationProperties.Name="Telegram chat ID"/>
+                        <TextBlock Text="Email (SMTP)" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
+                        <CheckBox Content="Send alerts via email (SMTP)"
+                                  IsChecked="{Binding SmtpEnabled}" Margin="0,2"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="SMTP host" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding SmtpHost}" AutomationProperties.Name="SMTP host"/>
+                                <TextBlock Text="Username (optional — leave blank for servers without authentication)" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding SmtpUsername}" AutomationProperties.Name="SMTP username"/>
+                                <TextBlock Text="From address" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding SmtpFrom}" AutomationProperties.Name="Email from address"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock Text="SMTP port (1-65535, usually 587)" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding SmtpPort}" AutomationProperties.Name="SMTP port"/>
+                                <TextBlock Text="Password" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding SmtpPassword}" AutomationProperties.Name="SMTP password"/>
+                                <TextBlock Text="To address" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding SmtpTo}" AutomationProperties.Name="Email to address"/>
+                            </StackPanel>
+                        </Grid>
+                        <CheckBox Content="Use SSL/TLS"
+                                  IsChecked="{Binding SmtpUseSsl}" Margin="0,8,0,0"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Command="{Binding SendTestNotificationCommand}" Content="Send test notification" Margin="0,0,8,0"
+                                    ToolTip="Sends a test message through the enabled channels using the values on this page (no need to save first)."/>
+                        </StackPanel>
+                        <TextBlock Text="Notifications are off by default. The bot token and email password are stored in plain text in settings.json — do not reuse a password used anywhere else."
+                                   FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </GroupBox>
                 <GroupBox Header="Data and reports">
                     <StackPanel>
                         <TextBlock Text="Report output directory (leave relative to use Documents\NetworkDiagnosticSuite)" Style="{StaticResource SectionLabel}"/>
@@ -136,3 +179,4 @@
         </ScrollViewer>
     </Grid>
 </UserControl>
+

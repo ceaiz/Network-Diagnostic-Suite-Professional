@@ -1,6 +1,9 @@
 <UserControl x:Class="NetworkDiagnostic.GUI.Controls.HistoryPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -11,11 +14,11 @@
             <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Command="{Binding RefreshCommand}" Content="Refresh" Margin="4,0"/>
-                        <Button Command="{Binding ExportSelectedCommand}" Content="Export JSON" Margin="4,0"/>
-                        <Button Command="{Binding ImportCommand}" Content="Import" Margin="4,0"/>
-                        <Button Command="{Binding BackupCommand}" Content="Backup DB" Margin="4,0"/>
-                        <Button Command="{Binding DeleteSelectedCommand}" Content="Delete selected" Margin="4,0,0,0"/>
+                        <Button Command="{Binding RefreshCommand}" Content="Refresh" Margin="0,0,8,0"/>
+                        <Button Command="{Binding ExportSelectedCommand}" Content="Export JSON" Margin="0,0,8,0"/>
+                        <Button Command="{Binding ImportCommand}" Content="Import" Margin="0,0,8,0"/>
+                        <Button Command="{Binding BackupCommand}" Content="Backup DB" Margin="0,0,8,0"/>
+                        <Button Command="{Binding DeleteSelectedCommand}" Content="Delete selected" Margin="0"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="260" VerticalAlignment="Center" AutomationProperties.Name="Search session history"
@@ -52,6 +55,9 @@
                     </ListBox>
                 </DockPanel>
             </Border>
+            <TextBlock Grid.Column="0" Text="No sessions to show." HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="{DynamicResource Brush.TextSecondary}" FontSize="13"
+                       Visibility="{Binding IsSessionsEmpty, Converter={StaticResource BoolToVis}}"/>
         </Grid>
     </Grid>
 </UserControl>

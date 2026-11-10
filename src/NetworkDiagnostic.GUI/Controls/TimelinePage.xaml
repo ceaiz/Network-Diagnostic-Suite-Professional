@@ -1,6 +1,9 @@
 <UserControl x:Class="NetworkDiagnostic.GUI.Controls.TimelinePage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -11,7 +14,7 @@
             <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" Content="Apply filters" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    <Button DockPanel.Dock="Right" Command="{Binding ExportCommand}" Content="Export JSON" Margin="4,0,0,0" VerticalAlignment="Center"
+                    <Button DockPanel.Dock="Right" Command="{Binding ExportCommand}" Content="Export JSON" Margin="8,0,0,0" VerticalAlignment="Center"
                             ToolTip="Saves the filtered events into a new Exports/Test_…/Logs folder"/>
                     <StackPanel Orientation="Horizontal">
                         <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="240" VerticalAlignment="Center" AutomationProperties.Name="Search events"
@@ -46,5 +49,8 @@
                 </ListBox.ItemTemplate>
             </ListBox>
         </Border>
+        <TextBlock Grid.Row="1" Text="No events match the current filters." HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Foreground="{DynamicResource Brush.TextSecondary}" FontSize="13"
+                   Visibility="{Binding IsEventsEmpty, Converter={StaticResource BoolToVis}}"/>
     </Grid>
 </UserControl>

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using NetworkDiagnostic.GUI.ViewModels;
@@ -10,6 +12,7 @@ public partial class MonitoringPage : UserControl
     private readonly MonitoringViewModel _viewModel;
     private readonly DispatcherTimer _refreshTimer;
     private bool _dirty;
+    private bool _subscribed;
 
     public MonitoringPage()
     {
@@ -20,15 +23,50 @@ public partial class MonitoringPage : UserControl
         // Samples arrive faster than we want to redraw. Mark dirty on every sample and
         // re-render at most twice per second from the dispatcher timer — real-time display
         // without the UI freezing on every event.
-        _viewModel.PropertyChanged += (_, _) => _dirty = true;
         _refreshTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
-        _refreshTimer.Tick += (_, _) =>
-        {
-            if (!_dirty) return;
-            _dirty = false;
-            RenderCharts();
-        };
+
+        // Hooking our own Loaded/Unloaded cannot leak: the handlers live on this
+        // instance, so nothing outside the page holds a reference to it through them.
+        // The subscriptions that would leak are the ones to the singleton view model
+        // and to the dispatcher timer, so those are attached in OnLoaded and detached
+        // in OnUnloaded instead of in the constructor.
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+
+        // A freshly constructed control is never loaded yet, so OnLoaded will run when
+        // the page enters the visual tree. Guard the (re)used-instance case anyway.
+        if (IsLoaded) OnLoaded(this, new RoutedEventArgs());
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribed) return;
+        _subscribed = true;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _refreshTimer.Tick += OnRefreshTimerTick;
+        // Samples may have arrived while the page was not loaded; render them on the
+        // first tick instead of waiting for the next sample.
+        _dirty = true;
         _refreshTimer.Start();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (!_subscribed) return;
+        _subscribed = false;
+        _refreshTimer.Stop();
+        _refreshTimer.Tick -= OnRefreshTimerTick;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _dirty = false;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e) => _dirty = true;
+
+    private void OnRefreshTimerTick(object? sender, EventArgs e)
+    {
+        if (!_dirty) return;
+        _dirty = false;
+        RenderCharts();
     }
 
     private void RenderCharts()
