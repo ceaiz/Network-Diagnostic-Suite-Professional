@@ -7,6 +7,7 @@ using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Scoring;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.Diagnostics;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.GUI.ViewModels;
@@ -79,6 +80,11 @@ public partial class App : Application
         services.AddSingleton<EventRepository>();
         services.AddSingleton<IEventRecorder>(sp => sp.GetRequiredService<EventRepository>());
         services.AddSingleton<ISettingsService, JsonSettingsService>();
+        // Alert notifications (Telegram + SMTP email). The factory form is used so
+        // no HttpClient registration is needed: the service creates its own client
+        // and reads the current settings on every send.
+        services.AddSingleton<INotificationService>(sp =>
+            new NotificationService(sp.GetRequiredService<ISettingsService>()));
 
         services.AddSingleton<IPingService, PingService>();
         services.AddSingleton<DnsCache>();
@@ -149,6 +155,13 @@ public partial class App : Application
         var tray = _services.GetRequiredService<TrayService>();
         tray.ShowRequested += () => _ = Dispatcher.InvokeAsync(ShowMainWindow);
         tray.ExitRequested += () => _ = Dispatcher.InvokeAsync(RequestFullExit);
+
+        // Alert notifications: subscribe once, for the life of the app (both sides
+        // are singletons, so no unsubscribe is needed). The engine already
+        // fault-isolates its subscribers, and NotificationService.Notify never
+        // throws — a failing Telegram/SMTP send cannot disturb the monitoring loop.
+        var notifications = _services.GetRequiredService<INotificationService>();
+        _services.GetRequiredService<MonitoringEngine>().AlertRaised += (_, alert) => notifications.Notify(alert);
 
         var settings = _services.GetRequiredService<ISettingsService>().Current;
         if (settings.DashboardEnabled)
@@ -286,3 +299,4 @@ public partial class App : Application
         e.SetObserved();
     }
 }
+

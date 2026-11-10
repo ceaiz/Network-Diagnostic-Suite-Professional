@@ -42,16 +42,25 @@
                     MouseLeftButtonUp="TitleBar_MouseLeftButtonUp" MouseMove="TitleBar_MouseMove">
                 <DockPanel LastChildFill="True">
                     <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE9F9;" FontFamily="Segoe MDL2 Assets" FontSize="16"
-                                   Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Viewbox Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,10,0">
+                            <Canvas Width="24" Height="24">
+                                <Path Style="{StaticResource VectorIconStroke}" Data="M3,12 L7,12 L10,5 L14,19 L17,12 L21,12"/>
+                            </Canvas>
+                        </Viewbox>
                         <TextBlock Text="NETWORK DIAGNOSTIC SUITE PROFESSIONAL" FontSize="13" FontWeight="Bold"
                                    Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right"
                                 VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <Button Style="{StaticResource TitleBarButton}" Content="&#xE921;" Click="Minimize_Click" AutomationProperties.Name="Minimize window" AutomationProperties.HelpText="Minimize the application window"/>
-                        <Button Style="{StaticResource TitleBarButton}" Content="&#xE922;" Click="Maximize_Click" AutomationProperties.Name="Maximize window" AutomationProperties.HelpText="Maximize or restore the application window"/>
-                        <Button Style="{StaticResource TitleBarButton}" Content="&#xE8BB;" Click="Close_Click" AutomationProperties.Name="Close window" AutomationProperties.HelpText="Closes to the tray when close-to-tray is enabled; use the tray Exit menu for a real exit"/>
+                        <Button Style="{StaticResource TitleBarButton}" Click="Minimize_Click" AutomationProperties.Name="Minimize window" AutomationProperties.HelpText="Minimize the application window">
+                            <Path Style="{StaticResource TitleBarIcon}" Data="M4,12 L20,12"/>
+                        </Button>
+                        <Button Style="{StaticResource TitleBarButton}" Click="Maximize_Click" AutomationProperties.Name="Maximize window" AutomationProperties.HelpText="Maximize or restore the application window">
+                            <Path Style="{StaticResource TitleBarIcon}" Data="M6,6 L18,6 L18,18 L6,18 Z"/>
+                        </Button>
+                        <Button Style="{StaticResource TitleBarCloseButton}" Click="Close_Click" AutomationProperties.Name="Close window" AutomationProperties.HelpText="Closes to the tray when close-to-tray is enabled; use the tray Exit menu for a real exit">
+                            <Path Style="{StaticResource TitleBarIcon}" Data="M6,6 L18,18 M18,6 L6,18"/>
+                        </Button>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -65,8 +74,152 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="15"
-                                               Foreground="{DynamicResource Brush.Accent}" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                    <!-- Vector nav icons (were {Binding Glyph} in the icon font).
+                                         Titles are the stable NavItem strings from MainViewModel; if a
+                                         title is ever renamed its icon hides instead of showing a box. -->
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="Dashboard">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Path Style="{StaticResource VectorIconStroke}" Data="M4,11 L12,4 L20,11 M6,9 L6,20 L18,20 L18,9"/></Canvas>
+                                    </Viewbox>
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="Diagnostics">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Path Style="{StaticResource VectorIconStroke}" Data="M3,12 L7,12 L10,5 L14,19 L17,12 L21,12"/></Canvas>
+                                    </Viewbox>
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="Live Monitoring">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Path Style="{StaticResource VectorIconStroke}" Data="M3,5 L21,5 L21,16 L3,16 Z M9,20 L15,20 M12,16 L12,20"/></Canvas>
+                                    </Viewbox>
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="Topology">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Line Style="{StaticResource VectorIconStroke}" X1="12" Y1="8.5" X2="6" Y2="15.5"/><Line Style="{StaticResource VectorIconStroke}" X1="12" Y1="8.5" X2="18" Y2="15.5"/><Line Style="{StaticResource VectorIconStroke}" X1="8.5" Y1="18" X2="15.5" Y2="18"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="9.5" Canvas.Top="3.5" Width="5" Height="5"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="3.5" Canvas.Top="15.5" Width="5" Height="5"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="15.5" Canvas.Top="15.5" Width="5" Height="5"/></Canvas>
+                                    </Viewbox>
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="Tools">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Line Style="{StaticResource VectorIconStroke}" X1="4" Y1="7" X2="20" Y2="7"/><Line Style="{StaticResource VectorIconStroke}" X1="4" Y1="12" X2="20" Y2="12"/><Line Style="{StaticResource VectorIconStroke}" X1="4" Y1="17" X2="20" Y2="17"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="12" Canvas.Top="5" Width="4" Height="4"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="7" Canvas.Top="10" Width="4" Height="4"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="14" Canvas.Top="15" Width="4" Height="4"/></Canvas>
+                                    </Viewbox>
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="Analytics">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Path Style="{StaticResource VectorIconStroke}" Data="M5,20 L5,12 M11,20 L11,8 M17,20 L17,14 M3,20 L21,20"/></Canvas>
+                                    </Viewbox>
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="Event Timeline">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="3" Canvas.Top="3" Width="18" Height="18"/><Path Style="{StaticResource VectorIconStroke}" Data="M12,7 L12,12 L15.5,14"/></Canvas>
+                                    </Viewbox>
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="History">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Line Style="{StaticResource VectorIconStroke}" X1="8" Y1="7" X2="20" Y2="7"/><Line Style="{StaticResource VectorIconStroke}" X1="8" Y1="12" X2="20" Y2="12"/><Line Style="{StaticResource VectorIconStroke}" X1="8" Y1="17" X2="20" Y2="17"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="2.5" Canvas.Top="5.5" Width="3" Height="3"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="2.5" Canvas.Top="10.5" Width="3" Height="3"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="2.5" Canvas.Top="15.5" Width="3" Height="3"/></Canvas>
+                                    </Viewbox>
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="Reports">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Path Style="{StaticResource VectorIconStroke}" Data="M6,3 L14,3 L18,7 L18,21 L6,21 Z M14,3 L14,7 L18,7 M9,12 L15,12 M9,16 L15,16"/></Canvas>
+                                    </Viewbox>
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="Settings">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="8.5" Canvas.Top="8.5" Width="7" Height="7"/><Path Style="{StaticResource VectorIconStroke}" Data="M12,3 L12,6.5 M12,17.5 L12,21 M3,12 L6.5,12 M17.5,12 L21,12 M5.6,5.6 L8,8 M16,16 L18.4,18.4 M18.4,5.6 L16,8 M8,16 L5.6,18.4"/></Canvas>
+                                    </Viewbox>
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="About">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="3" Canvas.Top="3" Width="18" Height="18"/><Path Style="{StaticResource VectorIconStroke}" Data="M12,11 L12,17"/><Ellipse Canvas.Left="10.8" Canvas.Top="6.8" Width="2.4" Height="2.4" Fill="{DynamicResource Brush.Accent}" Stroke="Transparent"/></Canvas>
+                                    </Viewbox>
                                     <TextBlock Text="{Binding Title}" FontSize="13.5" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </DataTemplate>
