@@ -15,7 +15,11 @@ public partial class HistoryViewModel : ObservableObject
     public HistoryViewModel(ISessionStore sessions, DialogService dialogs, IUiNotifier notifier)
     {
         _sessions = sessions; _dialogs = dialogs; _notifier = notifier;
+        Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsSessionsEmpty));
     }
+
+    /// <summary>True when no sessions are listed; drives the empty state on the History page.</summary>
+    public bool IsSessionsEmpty => Sessions.Count == 0;
 
     [ObservableProperty] private string _searchText = "";
     [ObservableProperty] private bool _isBusy;

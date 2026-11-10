@@ -18,7 +18,11 @@ public partial class TimelineViewModel : ObservableObject
     public TimelineViewModel(EventRepository events, IUiNotifier notifier, Core.Abstractions.ISettingsService settings)
     {
         _events = events; _notifier = notifier; _settings = settings;
+        Events.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEventsEmpty));
     }
+
+    /// <summary>True when no events match the current filters; drives the empty state on the Timeline page.</summary>
+    public bool IsEventsEmpty => Events.Count == 0;
 
     [ObservableProperty] private string _searchText = "";
     [ObservableProperty] private string _selectedSeverity = "All";

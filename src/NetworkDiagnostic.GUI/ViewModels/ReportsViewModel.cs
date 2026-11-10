@@ -21,7 +21,15 @@ public partial class ReportsViewModel : ObservableObject
         DialogService dialogs, IUiNotifier notifier)
     {
         _reports = reports; _sessions = sessions; _settings = settings; _dialogs = dialogs; _notifier = notifier;
+        Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsSessionsEmpty));
+        Generated.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsGeneratedEmpty));
     }
+
+    /// <summary>True when no sessions are listed; drives the empty state on the Reports page session list.</summary>
+    public bool IsSessionsEmpty => Sessions.Count == 0;
+
+    /// <summary>True when no report has been generated yet; drives the empty state on the generated-files list.</summary>
+    public bool IsGeneratedEmpty => Generated.Count == 0;
 
     [ObservableProperty] private SessionRow? _selectedSession;
     [ObservableProperty] private string _selectedReportType = "Technical";
@@ -79,12 +87,12 @@ public partial class ReportsViewModel : ObservableObject
                 SelectedReportType == "Comparison" ? null : SelectedSession!.Id,
                 [.. Sessions.Take(2).Select(s => s.Id)],
                 outputDir);
-            StatusText = "Generating report (JSON, TXT, XLSX)…";
+            StatusText = "Generating report (JSON, TXT, HTML, XLSX)…";
             var generated = await _reports.GenerateAsync(request);
             foreach (var g in generated) Generated.Add(g);
             OutputPaths.WriteRunManifest(run, $"{SelectedReportType} report (Reports section)", AppVersion.Value);
             StatusText = $"Report generated in {OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}\\Reports.";
-            _notifier.ShowToast($"{SelectedReportType} report generated (JSON, TXT, XLSX) in Exports/{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
+            _notifier.ShowToast($"{SelectedReportType} report generated (JSON, TXT, HTML, XLSX) in Exports/{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
             _lastRunFolder = run;
         }
         catch (Exception ex)
@@ -108,9 +116,6 @@ public partial class ReportsViewModel : ObservableObject
     }
 
     private string? _lastRunFolder;
-
-    /// <summary>Root used for export runs; a relative setting means Documents\NetworkDiagnosticSuite.</summary>
-    
 
     private ReportSection BuildSections()
     {

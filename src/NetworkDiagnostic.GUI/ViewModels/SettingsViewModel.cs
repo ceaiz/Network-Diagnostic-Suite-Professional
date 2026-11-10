@@ -43,6 +43,18 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _dashboardPort = 8787;
     [ObservableProperty] private bool _requireDashboardToken = true;
     [ObservableProperty] private bool _checkUpdatesOnStart = true;
+    [ObservableProperty] private bool _notificationsEnabled;
+    [ObservableProperty] private bool _telegramEnabled;
+    [ObservableProperty] private string _telegramBotToken = "";
+    [ObservableProperty] private string _telegramChatId = "";
+    [ObservableProperty] private bool _smtpEnabled;
+    [ObservableProperty] private string _smtpHost = "";
+    [ObservableProperty] private int _smtpPort = 587;
+    [ObservableProperty] private bool _smtpUseSsl = true;
+    [ObservableProperty] private string _smtpUsername = "";
+    [ObservableProperty] private string _smtpPassword = "";
+    [ObservableProperty] private string _smtpFrom = "";
+    [ObservableProperty] private string _smtpTo = "";
     [ObservableProperty] private string _internetProbeHost = "1.1.1.1";
     [ObservableProperty] private string _dnsProbeHost = "cloudflare.com";
     [ObservableProperty] private string _httpProbeUrl = "https://www.cloudflare.com";
@@ -64,6 +76,12 @@ public partial class SettingsViewModel : ObservableObject
         RequireDashboardToken = s.RequireDashboardToken;
         InternetProbeHost = s.InternetProbeHost; DnsProbeHost = s.DnsProbeHost; HttpProbeUrl = s.HttpProbeUrl;
         CheckUpdatesOnStart = s.CheckUpdatesOnStart;
+        var n = s.Notifications ?? new NotificationSettings();
+        NotificationsEnabled = n.Enabled; TelegramEnabled = n.TelegramEnabled;
+        TelegramBotToken = n.TelegramBotToken; TelegramChatId = n.TelegramChatId;
+        SmtpEnabled = n.SmtpEnabled; SmtpHost = n.SmtpHost; SmtpPort = n.SmtpPort;
+        SmtpUseSsl = n.SmtpUseSsl; SmtpUsername = n.SmtpUsername; SmtpPassword = n.SmtpPassword;
+        SmtpFrom = n.SmtpFrom; SmtpTo = n.SmtpTo;
         SettingsPath = _settings.SettingsFilePath;
         RefreshDashboardStatus();
     }
@@ -80,7 +98,15 @@ public partial class SettingsViewModel : ObservableObject
         CloseToTray = CloseToTray, DashboardEnabled = DashboardEnabled,
         DashboardPort = DashboardPort, RequireDashboardToken = RequireDashboardToken,
         CheckUpdatesOnStart = CheckUpdatesOnStart,
-        InternetProbeHost = InternetProbeHost, DnsProbeHost = DnsProbeHost, HttpProbeUrl = HttpProbeUrl
+        InternetProbeHost = InternetProbeHost, DnsProbeHost = DnsProbeHost, HttpProbeUrl = HttpProbeUrl,
+        Notifications = new NotificationSettings
+        {
+            Enabled = NotificationsEnabled, TelegramEnabled = TelegramEnabled,
+            TelegramBotToken = TelegramBotToken, TelegramChatId = TelegramChatId,
+            SmtpEnabled = SmtpEnabled, SmtpHost = SmtpHost, SmtpPort = SmtpPort,
+            SmtpUseSsl = SmtpUseSsl, SmtpUsername = SmtpUsername, SmtpPassword = SmtpPassword,
+            SmtpFrom = SmtpFrom, SmtpTo = SmtpTo
+        }
     };
 
     [RelayCommand]
@@ -130,6 +156,36 @@ public partial class SettingsViewModel : ObservableObject
         catch (Exception ex) { _dialogs.Error("Purge failed: " + ex.Message); }
     }
 
+    /// <summary>Sends a test notification through the enabled channels using the
+    /// values currently on screen (no need to save first). The service itself
+    /// never throws; this guard covers service resolution and the toast path.</summary>
+    [RelayCommand]
+    private async Task SendTestNotificationAsync()
+    {
+        try
+        {
+            var notifications = App.GetService<INotificationService>();
+            var result = await notifications.SendTestAsync(BuildSettings().Notifications);
+            if (result.Success)
+            {
+                _notifier.ShowToast($"Test notification sent via {string.Join(", ", result.ChannelsAttempted)}.", "Good");
+                _notifier.SetStatus("Test notification sent.");
+            }
+            else
+            {
+                var detail = result.Errors.Count > 0
+                    ? string.Join(" ", result.Errors)
+                    : "No notification channel is enabled and configured.";
+                _notifier.ShowToast("Test notification failed: " + detail, "Warning");
+                _notifier.SetStatus("Test notification failed.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Error("Test notification failed: " + ex.Message);
+        }
+    }
+
     [RelayCommand]
     private void PickReportFolder()
     {
@@ -172,3 +228,4 @@ public partial class SettingsViewModel : ObservableObject
         catch (Exception ex) { _dialogs.Warning("Could not open the folder: " + ex.Message); }
     }
 }
+
