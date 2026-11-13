@@ -4,6 +4,7 @@ using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.Diagnostics;
 using NetworkDiagnostic.Domain.Models;
+using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Reporting;
 
 namespace NetworkDiagnostic.GUI.Services;
