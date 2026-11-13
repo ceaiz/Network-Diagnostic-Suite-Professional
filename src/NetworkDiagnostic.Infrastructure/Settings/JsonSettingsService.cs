@@ -12,6 +12,12 @@ namespace NetworkDiagnostic.Infrastructure.Settings;
 /// Validation runs before every save; saves are atomic (write to a temp file, then
 /// <see cref="File.Replace"/>/<see cref="File.Move"/>), and unreadable or corrupt files
 /// fall back to defaults instead of crashing the app.
+///
+/// Notification credentials (Telegram bot token, SMTP password) are never written
+/// in plain text: on save they are DPAPI-protected via <see cref="SecretProtection"/>,
+/// and on load they are unprotected back into memory. A settings file written before
+/// v1.8.0 (plain-text secrets) is migrated automatically — the constructor re-saves
+/// it in protected form after a successful load.
 /// </summary>
 public sealed class JsonSettingsService : ISettingsService
 {
@@ -19,6 +25,7 @@ public sealed class JsonSettingsService : ISettingsService
     private readonly string _directory;
     private readonly object _sync = new();
     private AppSettings _current;
+    private bool _loadedLegacySecrets;
     private readonly ILogger<JsonSettingsService>? _logger;
 
     public JsonSettingsService(string? directoryOverride = null, ILogger<JsonSettingsService>? logger = null)
@@ -29,6 +36,17 @@ public sealed class JsonSettingsService : ISettingsService
         _path = Path.Combine(_directory, AppSettings.FileName);
         _logger = logger;
         _current = Load();
+        if (_loadedLegacySecrets)
+        {
+            // Migrate pre-v1.8.0 plain-text credentials to DPAPI-protected form.
+            // Best-effort: a failed migration must never break startup; the file
+            // is rewritten on the next successful Save anyway.
+            try { Save(_current); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger?.LogWarning(ex, "Settings migration to protected secrets failed; continuing with in-memory settings.");
+            }
+        }
     }
 
     public AppSettings Current { get { lock (_sync) return _current; } }
@@ -43,7 +61,11 @@ public sealed class JsonSettingsService : ISettingsService
             if (File.Exists(_path))
             {
                 var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path), AppSettings.JsonOptions);
-                if (loaded is not null) return loaded;
+                if (loaded is not null)
+                {
+                    UnprotectSecrets(loaded);
+                    return loaded;
+                }
             }
         }
         catch (JsonException)
@@ -81,10 +103,39 @@ public sealed class JsonSettingsService : ISettingsService
         return (true, string.Empty);
     }
 
+    /// <summary>Serializes a deep copy of <paramref name="settings"/> with its
+    /// notification secrets protected, leaving the in-memory object untouched.</summary>
+    private static string SerializeForDisk(AppSettings settings)
+    {
+        var clone = JsonSerializer.Deserialize<AppSettings>(
+            JsonSerializer.Serialize(settings, AppSettings.JsonOptions), AppSettings.JsonOptions)
+            ?? new AppSettings();
+        ProtectSecrets(clone);
+        return JsonSerializer.Serialize(clone, AppSettings.JsonOptions);
+    }
+
+    private static void ProtectSecrets(AppSettings settings)
+    {
+        if (settings.Notifications is not { } n) return;
+        n.TelegramBotToken = SecretProtection.Protect(n.TelegramBotToken);
+        n.SmtpPassword = SecretProtection.Protect(n.SmtpPassword);
+    }
+
+    private void UnprotectSecrets(AppSettings settings)
+    {
+        if (settings.Notifications is not { } n) return;
+        _loadedLegacySecrets =
+            SecretProtection.IsLegacyPlaintext(n.TelegramBotToken) ||
+            SecretProtection.IsLegacyPlaintext(n.SmtpPassword);
+        n.TelegramBotToken = SecretProtection.Unprotect(n.TelegramBotToken);
+        n.SmtpPassword = SecretProtection.Unprotect(n.SmtpPassword);
+    }
+
     private void AtomicWrite(AppSettings settings)
     {
+        var json = SerializeForDisk(settings);
         var temp = Path.Combine(_directory, $"{AppSettings.FileName}.tmp");
-        File.WriteAllText(temp, JsonSerializer.Serialize(settings, AppSettings.JsonOptions));
+        File.WriteAllText(temp, json);
         try
         {
             if (File.Exists(_path))
@@ -95,7 +146,7 @@ public sealed class JsonSettingsService : ISettingsService
         catch (PlatformNotSupportedException)
         {
             // Some file systems do not support File.Replace — fall back to a plain overwrite.
-            File.WriteAllText(_path, JsonSerializer.Serialize(settings, AppSettings.JsonOptions));
+            File.WriteAllText(_path, json);
             try { File.Delete(temp); } catch (IOException) { }
         }
     }

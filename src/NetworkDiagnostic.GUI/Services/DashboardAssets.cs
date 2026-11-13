@@ -190,6 +190,12 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+// i18n (v1.8.0): T maps English source strings to translations and is injected
+// by the server for non-English dashboard languages (DashboardAssets.ForLanguage).
+// In the default English page T is empty, so t()/tf() return the source string.
+const T = /*__I18N__*/{};
+const t = k => T[k] || k;
+const tf = (k, ...a) => { let s = t(k); a.forEach((v, i) => { s = s.split("{" + i + "}").join(String(v)); }); return s; };
 // Access token passthrough: the app opens this page with ?t=..., and every API/SSE call
 // must carry the same token (EventSource cannot send headers, so the query string is used).
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
@@ -286,7 +292,7 @@ function showTipFor(canvas, clientX, clientY){
   if(!best || bestDx > 40){ hideTip(canvas); return; }
   const a = chartArgs[canvas.id] || {};
   const tip = $("chartTip");
-  tip.innerHTML = '<div class="tt-t">' + (a.opts.label || "Value") + " · " + fmtWhen(best.t) + '</div>' +
+  tip.innerHTML = '<div class="tt-t">' + (a.opts.label || t("Value")) + " · " + fmtWhen(best.t) + '</div>' +
     '<div class="tt-v">' + best.v.toFixed(best.v >= 100 ? 0 : 1) + (a.opts.unit || "") + "</div>";
   tip.hidden = false;
   const tw = tip.offsetWidth, th = tip.offsetHeight;
@@ -317,9 +323,9 @@ function windowed(points){
   return points.filter(p => p.t >= cut);
 }
 function fmtSpan(seconds){
-  if(seconds < 3600) return Math.max(1, Math.round(seconds/60)) + " min";
+  if(seconds < 3600) return tf("{0} min", Math.max(1, Math.round(seconds/60)));
   const h = Math.floor(seconds/3600), m = Math.round((seconds % 3600)/60);
-  return m ? h + " h " + m + " min" : h + " h";
+  return m ? tf("{0} h {1} min", h, m) : tf("{0} h", h);
 }
 function updateWindowNote(){
   let first = Infinity, last = -Infinity, total = 0;
@@ -327,10 +333,10 @@ function updateWindowNote(){
     const a = hist[k]; total += a.length;
     if(a.length){ first = Math.min(first, a[0].t); last = Math.max(last, a[a.length-1].t); }
   }
-  const note = total === 0 ? "No samples yet."
+  const note = total === 0 ? t("No samples yet.")
     : (last - first) < windowMinutes*60 - 60
-      ? "Showing all available data (" + fmtSpan(last - first) + ") — the server only keeps the last " + fmtSpan(MAX_KEEP_SECONDS) + " of samples."
-      : "Showing last " + fmtSpan(windowMinutes*60) + " (" + total + " samples in window).";
+      ? tf("Showing all available data ({0}) — the server only keeps the last {1} of samples.", fmtSpan(last - first), fmtSpan(MAX_KEEP_SECONDS))
+      : tf("Showing last {0} ({1} samples in window).", fmtSpan(windowMinutes*60), total);
   document.querySelectorAll(".window-note").forEach(n => n.textContent = note);
 }
 
@@ -354,11 +360,11 @@ async function controlMonitoring(action){
     let data = {};
     try { data = await res.json(); } catch(e) { /* non-JSON error body */ }
     if(!res.ok || data.ok === false)
-      throw new Error(data.error || ("Request failed (HTTP " + res.status + ")"));
+      throw new Error(data.error || tf("Request failed (HTTP {0})", res.status));
     try { render(await (await fetch(api("/api/snapshot"))).json()); }
     catch(e) { /* the next SSE frame will refresh the state */ }
   } catch(e){
-    err.textContent = (action === "start" ? "Could not start monitoring: " : "Could not stop monitoring: ") + e.message;
+    err.textContent = tf(action === "start" ? "Could not start monitoring: {0}" : "Could not stop monitoring: {0}", e.message);
     err.hidden = false;
   } finally {
     syncCtlButtons();
@@ -375,12 +381,12 @@ function render(snap){
       if(Array.isArray(snap.series[k])) hist[k] = snap.series[k].map(p => ({t: p[0], v: p[1]}));
   }
   const cards = [
-    ["State", snap.monitoring.state, snap.monitoring.state==="Running"?"good":snap.monitoring.state==="Paused"?"warn":"bad"],
-    ["Samples", snap.monitoring.sampleCount, ""],
-    ["Availability", snap.monitoring.availabilityPercent.toFixed(1)+"%", snap.monitoring.availabilityPercent>=97?"good":snap.monitoring.availabilityPercent>=90?"warn":"bad"],
-    ["Avg latency", snap.monitoring.avgLatencyMs.toFixed(1)+" ms", snap.monitoring.avgLatencyMs<=150?"good":snap.monitoring.avgLatencyMs<=400?"warn":"bad"],
-    ["Stability", snap.monitoring.stabilityScore.toFixed(0)+"/100", snap.monitoring.stabilityScore>=75?"good":snap.monitoring.stabilityScore>=50?"warn":"bad"],
-    ["Public IP", snap.about.publicIp || "—", ""],
+    [t("State"), snap.monitoring.state, snap.monitoring.state==="Running"?"good":snap.monitoring.state==="Paused"?"warn":"bad"],
+    [t("Samples"), snap.monitoring.sampleCount, ""],
+    [t("Availability"), snap.monitoring.availabilityPercent.toFixed(1)+"%", snap.monitoring.availabilityPercent>=97?"good":snap.monitoring.availabilityPercent>=90?"warn":"bad"],
+    [t("Avg latency"), snap.monitoring.avgLatencyMs.toFixed(1)+" ms", snap.monitoring.avgLatencyMs<=150?"good":snap.monitoring.avgLatencyMs<=400?"warn":"bad"],
+    [t("Stability"), snap.monitoring.stabilityScore.toFixed(0)+"/100", snap.monitoring.stabilityScore>=75?"good":snap.monitoring.stabilityScore>=50?"warn":"bad"],
+    [t("Public IP"), snap.about.publicIp || "—", ""],
   ];
   $("statCards").innerHTML = cards.map(c =>
     '<div class="card"><div class="k">'+c[0]+'</div><div class="v '+c[2]+'">'+c[1]+'</div></div>').join("");
@@ -391,17 +397,17 @@ function render(snap){
   updateWindowNote();
   const lat = windowed(hist.lat), loss = windowed(hist.loss), jit = windowed(hist.jit),
         dns = windowed(hist.dns), http = windowed(hist.http);
-  draw($("c-lat"), lat, "#5B9BD5", true, null, { label: "Internet latency", unit: " ms" });
-  draw($("c-loss"), loss, "#D9A13B", true, 100, { label: "Packet loss", unit: " %" });
-  draw($("c-lat2"), lat, "#5B9BD5", true, null, { label: "Internet latency", unit: " ms" });
-  draw($("c-loss2"), loss, "#D9A13B", true, 100, { label: "Packet loss", unit: " %" });
-  draw($("c-jit"), jit, "#37B26C", false, null, { label: "Jitter", unit: " ms" });
-  draw($("c-dns"), dns, "#9B6FD0", false, null, { label: "DNS response", unit: " ms" });
-  draw($("c-http"), http, "#4EC9D4", false, null, { label: "HTTP response", unit: " ms" });
+  draw($("c-lat"), lat, "#5B9BD5", true, null, { label: t("Internet latency"), unit: " ms" });
+  draw($("c-loss"), loss, "#D9A13B", true, 100, { label: t("Packet loss"), unit: " %" });
+  draw($("c-lat2"), lat, "#5B9BD5", true, null, { label: t("Internet latency"), unit: " ms" });
+  draw($("c-loss2"), loss, "#D9A13B", true, 100, { label: t("Packet loss"), unit: " %" });
+  draw($("c-jit"), jit, "#37B26C", false, null, { label: t("Jitter"), unit: " ms" });
+  draw($("c-dns"), dns, "#9B6FD0", false, null, { label: t("DNS response"), unit: " ms" });
+  draw($("c-http"), http, "#4EC9D4", false, null, { label: t("HTTP response"), unit: " ms" });
   $("eventList").innerHTML = snap.events.length
     ? snap.events.map(e => '<div class="row"><span class="badge '+e.severity+'">'+e.severity+'</span>'+
         e.message+'<div class="meta">'+fmtTime(e.time)+' · '+e.category+'</div></div>').join("")
-    : '<div class="row muted">No events yet.</div>';
+    : '<div class="row muted">' + t("No events yet.") + '</div>';
 }
 
 // --- SSE connection + visible reconnecting/error state ---------------------------
@@ -415,13 +421,13 @@ function connect(){
   es = new EventSource(api("/events"));
   es.onopen = () => {
     $("lamp").classList.add("on");
-    $("connText").textContent = "live — SSE connected";
+    $("connText").textContent = t("live — SSE connected");
     setBanner(false);
     lastMessageAt = Date.now();
   };
   es.onerror = () => {
     $("lamp").classList.remove("on");
-    $("connText").textContent = "reconnecting…";
+    $("connText").textContent = t("reconnecting…");
     setBanner(true, "Connection to the live feed was lost — retrying automatically…");
   };
   es.onmessage = ev => {
@@ -439,8 +445,8 @@ setInterval(() => {
   const silent = (Date.now() - lastMessageAt)/1000;
   if(silent > 20){
     $("lamp").classList.remove("on");
-    $("connText").textContent = "connection stalled — retrying…";
-    setBanner(true, "No live data for " + Math.round(silent) + " s — the feed may have stalled. Retrying automatically…");
+    $("connText").textContent = t("connection stalled — retrying…");
+    setBanner(true, tf("No live data for {0} s — the feed may have stalled. Retrying automatically…", Math.round(silent)));
   }
 }, 5000);
 
@@ -458,10 +464,10 @@ function selectNode(id){
   const n = lastTopo && lastTopo.nodes ? lastTopo.nodes.find(x => String(x.id) === String(id)) : null;
   document.querySelectorAll("#topoMap .tnode").forEach(g => g.classList.toggle("sel", String(g.dataset.id) === String(id)));
   document.querySelectorAll("#topoTable tr[data-id]").forEach(tr => tr.classList.toggle("sel", String(tr.dataset.id) === String(id)));
-  if(!n){ $("topoDetail").textContent = "Select a device on the map to see its details."; return; }
-  $("topoDetail").textContent = n.label + "\nIP: " + (n.ip || "—") + " · Type: " + n.kind +
-    "\nStatus: " + (n.status === "online" ? "online" : "offline") +
-    (n.latencyMs != null ? " · Latency: " + n.latencyMs.toFixed(1) + " ms" : "");
+  if(!n){ $("topoDetail").textContent = t("Select a device on the map to see its details."); return; }
+  $("topoDetail").textContent = n.label + "\n" + tf("IP: {0} · Type: {1}", n.ip || "—", n.kind) +
+    "\n" + tf("Status: {0}", n.status === "online" ? t("online") : t("offline")) +
+    (n.latencyMs != null ? tf(" · Latency: {0} ms", n.latencyMs.toFixed(1)) : "");
 }
 async function loadTopology(){
   try{
@@ -469,9 +475,9 @@ async function loadTopology(){
     const data = await res.json();
     if(!data.nodes || !data.nodes.length){
       lastTopo = data;
-      $("topoMap").innerHTML = '<div class="row muted" style="padding:12px">No topology discovered yet. Open the Topology page in the Windows app and press “Refresh discovery”.</div>';
+      $("topoMap").innerHTML = '<div class="row muted" style="padding:12px">' + t("No topology discovered yet. Open the Topology page in the Windows app and press “Refresh discovery”.") + '</div>';
       $("topoTable").innerHTML = "";
-      $("topoDetail").textContent = "Select a device on the map to see its details.";
+      $("topoDetail").textContent = t("Select a device on the map to see its details.");
       return;
     }
     lastTopo = data;
@@ -480,15 +486,15 @@ async function loadTopology(){
     const py = n => Math.min(Math.max((n.y*0.78+0.1)*H, 20), H-36);
     const byId = {};
     data.nodes.forEach(n => byId[n.id] = n);
-    let svg = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto" role="group" aria-label="Network topology map">';
+    let svg = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto" role="group" aria-label="' + t("Network topology map") + '">';
     for(const e of data.edges){
       const a = byId[e.from], b = byId[e.to];
       if(!a||!b) continue;
-      svg += '<line x1="'+px(a)+'" y1="'+py(a)+'" x2="'+px(b)+'" y2="'+py(b)+'" stroke="'+(e.verified?"#5B9BD5":"#8A93A6")+'" stroke-width="'+(e.verified?2:1.2)+'" '+(e.verified?"":'stroke-dasharray="5,4"')+'><title>'+esc(a.label)+' — '+esc(b.label)+(e.verified?" (verified)":" (unverified)")+'</title></line>';
+      svg += '<line x1="'+px(a)+'" y1="'+py(a)+'" x2="'+px(b)+'" y2="'+py(b)+'" stroke="'+(e.verified?"#5B9BD5":"#8A93A6")+'" stroke-width="'+(e.verified?2:1.2)+'" '+(e.verified?"":'stroke-dasharray="5,4"')+'><title>'+esc(a.label)+' — '+esc(b.label)+(e.verified?t(" (verified)"):t(" (unverified)"))+'</title></line>';
     }
     for(const n of data.nodes){
       const r = (n.kind==="Local"||n.kind==="Gateway"?15:11);
-      const title = n.label + " · " + (n.ip || "") + " · " + n.kind + " · " + (n.status==="online"?"online":"offline") +
+      const title = n.label + " · " + (n.ip || "") + " · " + n.kind + " · " + (n.status==="online"?t("online"):t("offline")) +
         (n.latencyMs!=null ? " · " + n.latencyMs.toFixed(1) + " ms" : "");
       svg += '<g class="tnode'+(String(n.id)===String(selectedNodeId)?" sel":"")+'" tabindex="0" role="button" data-id="'+esc(n.id)+'" aria-label="'+esc(title)+'">' +
         '<title>'+esc(title)+'</title>' +
@@ -504,10 +510,10 @@ async function loadTopology(){
       g.addEventListener("keydown", e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); selectNode(g.dataset.id); } });
     });
     if(selectedNodeId) selectNode(selectedNodeId);
-    $("topoTable").innerHTML = '<table><thead><tr><th>Device</th><th>IP</th><th>Type</th><th>Status</th><th>Latency</th></tr></thead><tbody>'+
-      data.nodes.map(n=>'<tr data-id="'+esc(n.id)+'" class="'+(String(n.id)===String(selectedNodeId)?"sel":"")+'"><td>'+esc(n.label)+'</td><td>'+esc(n.ip)+'</td><td>'+esc(n.kind)+'</td><td><span class="dot-node" style="background:'+nodeColor(n)+'"></span>'+(n.status==="online"?"online":"offline")+'</td><td>'+(n.latencyMs!=null? n.latencyMs.toFixed(1)+" ms":"—")+'</td></tr>').join("")+'</tbody></table>';
+    $("topoTable").innerHTML = '<table><thead><tr><th>'+t("Device")+'</th><th>'+t("IP")+'</th><th>'+t("Type")+'</th><th>'+t("Status")+'</th><th>'+t("Latency")+'</th></tr></thead><tbody>'+
+      data.nodes.map(n=>'<tr data-id="'+esc(n.id)+'" class="'+(String(n.id)===String(selectedNodeId)?"sel":"")+'"><td>'+esc(n.label)+'</td><td>'+esc(n.ip)+'</td><td>'+esc(n.kind)+'</td><td><span class="dot-node" style="background:'+nodeColor(n)+'"></span>'+(n.status==="online"?t("online"):t("offline"))+'</td><td>'+(n.latencyMs!=null? n.latencyMs.toFixed(1)+" ms":"—")+'</td></tr>').join("")+'</tbody></table>';
     document.querySelectorAll("#topoTable tr[data-id]").forEach(tr => tr.addEventListener("click", () => selectNode(tr.dataset.id)));
-  } catch(err){ $("topoMap").innerHTML = '<div class="row muted" style="padding:12px">Topology unavailable.</div>'; }
+  } catch(err){ $("topoMap").innerHTML = '<div class="row muted" style="padding:12px">' + t("Topology unavailable.") + '</div>'; }
 }
 setInterval(()=>{ if($("view-topology").classList.contains("active")) loadTopology(); }, 5000);
 
@@ -515,7 +521,7 @@ async function bootstrap(){
   try{
     const res = await fetch(api("/api/snapshot"));
     const snap = await res.json();
-    $("aboutVersion").textContent = "Version "+snap.about.version+" · "+snap.about.runtime;
+    $("aboutVersion").textContent = tf("Version {0} · {1}", snap.about.version, snap.about.runtime);
     render(snap);
   } catch(err){}
 }
@@ -526,4 +532,132 @@ window.addEventListener("resize", ()=>{ if(lastSnap) render(lastSnap); });
 </body>
 </html>
 """;
+
+    /// <summary>
+    /// Returns the dashboard page in the requested language ("en" default, "fa"
+    /// for the Persian RTL variant added in v1.8.0). The Persian page is derived
+    /// from the English one: static markup is translated, the document switches
+    /// to RTL with a small CSS override block, and the translation dictionary is
+    /// injected into the page's i18n table (the T constant) so the script's
+    /// dynamic strings are translated by its t()/tf() helpers. Strings the
+    /// dictionary does not cover fall back to English.
+    /// </summary>
+    public static string ForLanguage(string? language) =>
+        string.Equals(language, "fa", StringComparison.OrdinalIgnoreCase) ? FaHtml.Value : Html;
+
+    private static readonly Lazy<string> FaHtml = new(BuildFa);
+
+    private const string FaCss = """
+        /* --- fa (RTL) overrides, injected by DashboardAssets.ForLanguage --- */
+        body{font-family:Tahoma,"Segoe UI",system-ui,sans-serif}
+        th,td{text-align:right}
+        .badge{margin-right:0;margin-left:8px}
+        .dot-node{margin-right:0;margin-left:7px}
+        .topo-legend .sw{margin-right:0;margin-left:5px}
+        .brand h1,.card .k,th{letter-spacing:0}
+        """;
+
+    private const string FaDictionary = """
+        {
+          "Value": "مقدار",
+          "State": "وضعیت",
+          "Samples": "نمونه‌ها",
+          "Availability": "دسترس‌پذیری",
+          "Avg latency": "میانگین تأخیر",
+          "Stability": "پایداری",
+          "Public IP": "IP عمومی",
+          "Internet latency": "تأخیر اینترنت",
+          "Packet loss": "از دست رفتن بسته",
+          "Jitter": "جیتر",
+          "DNS response": "پاسخ DNS",
+          "HTTP response": "پاسخ HTTP",
+          "No samples yet.": "هنوز نمونه‌ای ثبت نشده است.",
+          "{0} min": "{0} دقیقه",
+          "{0} h": "{0} ساعت",
+          "{0} h {1} min": "{0} ساعت و {1} دقیقه",
+          "Showing all available data ({0}) — the server only keeps the last {1} of samples.": "نمایش همهٔ داده‌های موجود ({0}) — سرور فقط {1} آخر نمونه‌ها را نگه می‌دارد.",
+          "Showing last {0} ({1} samples in window).": "نمایش {0} آخر ({1} نمونه در بازه).",
+          "Could not start monitoring: {0}": "شروع پایش ممکن نشد: {0}",
+          "Could not stop monitoring: {0}": "توقف پایش ممکن نشد: {0}",
+          "Request failed (HTTP {0})": "درخواست ناموفق بود (HTTP {0})",
+          "live — SSE connected": "زنده — اتصال SSE برقرار است",
+          "reconnecting…": "در حال اتصال مجدد…",
+          "connection stalled — retrying…": "اتصال متوقف شده — تلاش مجدد…",
+          "No live data for {0} s — the feed may have stalled. Retrying automatically…": "{0} ثانیه است دادهٔ زنده‌ای نرسیده — ممکن است فید متوقف شده باشد. تلاش خودکار برای اتصال مجدد…",
+          "No events yet.": "هنوز رویدادی ثبت نشده است.",
+          "Version {0} · {1}": "نسخهٔ {0} · {1}",
+          "Select a device on the map to see its details.": "برای دیدن جزئیات، دستگاهی را روی نقشه انتخاب کنید.",
+          "IP: {0} · Type: {1}": "IP: {0} · نوع: {1}",
+          "Status: {0}": "وضعیت: {0}",
+          " · Latency: {0} ms": " · تأخیر: {0} میلی‌ثانیه",
+          "online": "آنلاین",
+          "offline": "آفلاین",
+          "No topology discovered yet. Open the Topology page in the Windows app and press “Refresh discovery”.": "هنوز توپولوژی‌ای کشف نشده است. صفحهٔ توپولوژی را در برنامهٔ ویندوز باز کنید و «تازه‌سازی کشف» را بزنید.",
+          "Topology unavailable.": "توپولوژی در دسترس نیست.",
+          "Network topology map": "نقشهٔ توپولوژی شبکه",
+          " (verified)": " (تأییدشده)",
+          " (unverified)": " (تأییدنشده)",
+          "Device": "دستگاه",
+          "IP": "IP",
+          "Type": "نوع",
+          "Status": "وضعیت",
+          "Latency": "تأخیر"
+        }
+        """;
+
+    private static string BuildFa()
+    {
+        var html = Html;
+        html = html.Replace("<html lang=\"en\">", "<html lang=\"fa\" dir=\"rtl\">");
+        html = html.Replace("<title>Network Diagnostic Suite Professional</title>",
+            "<title>داشبورد وب — مجموعهٔ عیب‌یابی شبکه</title>");
+        html = html.Replace("</style>", FaCss + "\n</style>");
+        html = html.Replace("<h1>NETWORK DIAGNOSTIC SUITE</h1>", "<h1>مجموعهٔ عیب‌یابی شبکه</h1>");
+        html = html.Replace(">Dashboard</button>", ">داشبورد</button>");
+        html = html.Replace(">Live Monitoring</button>", ">پایش زنده</button>");
+        html = html.Replace(">Topology</button>", ">توپولوژی</button>");
+        html = html.Replace(">About</button>", ">درباره</button>");
+        html = html.Replace("<span id=\"connText\" aria-live=\"polite\">connecting…</span>",
+            "<span id=\"connText\" aria-live=\"polite\">در حال اتصال…</span>");
+        html = html.Replace("<span id=\"sseBannerText\">Connection to the live feed was lost — retrying automatically…</span>",
+            "<span id=\"sseBannerText\">اتصال به دادهٔ زنده قطع شد — تلاش خودکار برای اتصال مجدد…</span>");
+        html = html.Replace("<button class=\"btn\" id=\"sseRetry\" type=\"button\">Retry now</button>",
+            "<button class=\"btn\" id=\"sseRetry\" type=\"button\">تلاش مجدد</button>");
+        html = html.Replace("<h2>Dashboard</h2>", "<h2>داشبورد</h2>");
+        html = html.Replace("<span class=\"hint\">Window:</span>", "<span class=\"hint\">بازه:</span>");
+        html = html.Replace(">10 min</button>", ">۱۰ دقیقه</button>");
+        html = html.Replace(">1 h</button>", ">۱ ساعت</button>");
+        html = html.Replace(">6 h</button>", ">۶ ساعت</button>");
+        html = html.Replace("<h3>Internet latency (ms)</h3>", "<h3>تأخیر اینترنت (میلی‌ثانیه)</h3>");
+        html = html.Replace("<h3>Packet loss (%)</h3>", "<h3>از دست رفتن بسته (٪)</h3>");
+        html = html.Replace("<h3>Jitter (ms)</h3>", "<h3>جیتر (میلی‌ثانیه)</h3>");
+        html = html.Replace("<h3>DNS response (ms)</h3>", "<h3>پاسخ DNS (میلی‌ثانیه)</h3>");
+        html = html.Replace("<h3>HTTP response (ms)</h3>", "<h3>پاسخ HTTP (میلی‌ثانیه)</h3>");
+        html = html.Replace("<h2>Live monitoring <span", "<h2>پایش زنده <span");
+        html = html.Replace(">Start monitoring</button>", ">شروع پایش</button>");
+        html = html.Replace(">Stop monitoring</button>", ">توقف پایش</button>");
+        html = html.Replace("<h2 style=\"margin-top:20px\">Events</h2>", "<h2 style=\"margin-top:20px\">رویدادها</h2>");
+        html = html.Replace("<h2>Topology</h2>", "<h2>توپولوژی</h2>");
+        html = html.Replace("Discovered devices, refreshed automatically. Run a discovery in the Windows app to populate the map.",
+            "دستگاه‌های کشف‌شده، با تازه‌سازی خودکار. برای پر کردن نقشه، در برنامهٔ ویندوز یک کشف اجرا کنید.");
+        html = html.Replace("<h3>Network map</h3>", "<h3>نقشهٔ شبکه</h3>");
+        html = html.Replace(">This device</span>", ">این دستگاه</span>");
+        html = html.Replace(">Gateway</span>", ">گیت‌وی</span>");
+        html = html.Replace(">Online</span>", ">آنلاین</span>");
+        html = html.Replace(">Offline</span>", ">آفلاین</span>");
+        html = html.Replace(">Verified link</span>", ">پیوند تأییدشده</span>");
+        html = html.Replace(">Unverified link</span>", ">پیوند تأییدنشده</span>");
+        html = html.Replace("id=\"topoDetail\">Select a device on the map to see its details.</div>",
+            "id=\"topoDetail\">برای دیدن جزئیات، دستگاهی را روی نقشه انتخاب کنید.</div>");
+        html = html.Replace("<h2>About</h2>", "<h2>درباره</h2>");
+        html = html.Replace("Developed by: ", "توسعه‌دهنده: ");
+        html = html.Replace("Official GitHub: ", "گیت‌هاب رسمی: ");
+        html = html.Replace("Local web dashboard of the Windows application. All measurements come from the live",
+            "داشبورد وب محلی برنامهٔ ویندوز. همهٔ اندازه‌گیری‌ها از موتور پایش زنده می‌آیند؛");
+        html = html.Replace("monitoring engine; data updates arrive over Server-Sent Events without page reloads.",
+            "داده‌ها بدون بارگذاری مجدد صفحه و از طریق Server-Sent Events به‌روز می‌شوند.");
+        html = html.Replace("/*__I18N__*/{}", FaDictionary);
+        return html;
+    }
 }
+

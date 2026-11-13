@@ -77,6 +77,39 @@
                         </StackPanel>
                     </Grid>
                 </GroupBox>
+                <GroupBox Header="Monitoring profile">
+                    <StackPanel>
+                        <TextBlock Text="Active profile (blank = global settings above; profiles are defined in settings.json)" Style="{StaticResource SectionLabel}"/>
+                        <ComboBox ItemsSource="{Binding ProfileNames}" SelectedItem="{Binding ActiveMonitoringProfile}"
+                                  AutomationProperties.Name="Active monitoring profile"/>
+                        <TextBlock Text="A profile can override the probe targets, the monitoring interval and the alert thresholds. Invalid profile values are ignored."
+                                   FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="Scheduled diagnostics">
+                    <StackPanel>
+                        <CheckBox Content="Run a diagnostic automatically on a schedule (while the app is running)"
+                                  IsChecked="{Binding SchedulingEnabled}" Margin="0,2"/>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Run type" Style="{StaticResource SectionLabel}"/>
+                                <ComboBox ItemsSource="{Binding SchedulingRunKinds}" SelectedItem="{Binding SchedulingRunKind}"
+                                          AutomationProperties.Name="Scheduled run type"/>
+                                <TextBlock Text="Target (blank = default)" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding SchedulingTarget}" AutomationProperties.Name="Scheduled run target"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock Text="Every (hours, 1-168)" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding SchedulingEveryHours}" AutomationProperties.Name="Scheduled run interval in hours"/>
+                                <CheckBox Content="Export a Technical report (JSON, TXT, HTML, XLSX) after each run"
+                                          IsChecked="{Binding SchedulingExportReport}" Margin="0,10,0,2"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Text="A schedule that has never run is due immediately; reports land in the Exports folder, one run folder per run."
+                                   FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </GroupBox>
                 <GroupBox Header="Application behaviour">
                     <StackPanel>
                         <CheckBox Content="Close button minimizes to the system tray (background monitoring keeps running; exit from the tray menu → Exit)"
@@ -96,6 +129,13 @@
                             <TextBox Text="{Binding DashboardPort}" Width="80" VerticalAlignment="Center" AutomationProperties.Name="Dashboard port"/>
                             <TextBlock Text="{Binding DashboardStatus}" VerticalAlignment="Center" Margin="14,0,0,0"
                                        Foreground="{DynamicResource Brush.TextSecondary}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="Language:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <ComboBox ItemsSource="{Binding DashboardLanguages}" SelectedItem="{Binding DashboardLanguage}"
+                                      Width="90" VerticalAlignment="Center" AutomationProperties.Name="Dashboard language"/>
+                            <TextBlock Text="en = English, fa = Persian (RTL). Applies when the dashboard restarts (saving restarts it)."
+                                       VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{DynamicResource Brush.TextSecondary}"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <Button Command="{Binding ToggleDashboardCommand}" Content="Start / stop dashboard" Margin="0,0,8,0"/>

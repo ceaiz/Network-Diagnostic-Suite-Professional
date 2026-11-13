@@ -3,6 +3,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Time;
 using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.Core.Services;
@@ -95,7 +96,16 @@ public partial class MonitoringViewModel : ObservableObject
     private async Task StartAsync()
     {
         if (IsRunning) return;
-        if (!TryGetIntervalSeconds(out var interval))
+        // The active monitoring profile (if any) overrides targets, thresholds
+        // and — when it sets one — the interval; otherwise the typed interval wins.
+        var config = MonitoringProfiles.Resolve(_settings.Current);
+        int interval;
+        if (config.IntervalSeconds is { } profileInterval)
+        {
+            interval = profileInterval;
+            IntervalText = profileInterval.ToString();
+        }
+        else if (!TryGetIntervalSeconds(out interval))
         {
             _notifier.ShowToast("Enter a valid interval between 1 and 3600 seconds.", "Warning");
             return;
@@ -108,15 +118,17 @@ public partial class MonitoringViewModel : ObservableObject
         try
         {
             await _engine.StartAsync(string.IsNullOrWhiteSpace(GatewayTarget) ? null : GatewayTarget.Trim(),
-                interval, _settings.Current.LatencyWarningMs, _settings.Current.LossWarningPercent,
-                _settings.Current.JitterWarningMs, _sessionId,
+                interval, config.LatencyWarningMs, config.LossWarningPercent,
+                config.JitterWarningMs, _sessionId,
                 new ProbeTargets
                 {
-                    InternetHost = _settings.Current.InternetProbeHost,
-                    DnsName = _settings.Current.DnsProbeHost,
-                    HttpUrl = _settings.Current.HttpProbeUrl
+                    InternetHost = config.InternetHost,
+                    DnsName = config.DnsName,
+                    HttpUrl = config.HttpUrl
                 });
-            _notifier.ShowToast($"Monitoring started (interval {interval} s).", "Good");
+            _notifier.ShowToast(config.FromProfile
+                ? $"Monitoring started (interval {interval} s, profile '{config.ProfileName}')."
+                : $"Monitoring started (interval {interval} s).", "Good");
         }
         catch (InvalidOperationException ex)
         {

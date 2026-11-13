@@ -72,7 +72,7 @@ public sealed class WebDashboardService
             Port = Port,
             RequireToken = _settings.Current.RequireDashboardToken,
             AccessToken = _token,
-            Html = DashboardAssets.Html,
+            Html = DashboardAssets.ForLanguage(_settings.Current.DashboardLanguage),
             SnapshotProvider = BuildSnapshotAsync,
             TopologyProvider = BuildTopologyAsync,
             StartMonitoring = ct => ControlMonitoringAsync(start: true, ct),

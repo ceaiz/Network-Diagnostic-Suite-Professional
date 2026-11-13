@@ -115,6 +115,7 @@ public partial class App : Application
         services.AddSingleton<UiNotifier>();
         services.AddSingleton<IUiNotifier>(sp => sp.GetRequiredService<UiNotifier>());
         services.AddSingleton<WebDashboardService>();
+        services.AddSingleton<ScheduledRunService>();
         services.AddSingleton<TrayService>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<DashboardViewModel>();
@@ -166,6 +167,10 @@ public partial class App : Application
         var settings = _services.GetRequiredService<ISettingsService>().Current;
         if (settings.DashboardEnabled)
             _ = _services.GetRequiredService<WebDashboardService>().StartAsync();
+
+        // Scheduled diagnostics: started unconditionally — the service checks
+        // the opt-in schedule every 30 s and no-ops while it is disabled.
+        _services.GetRequiredService<ScheduledRunService>().Start();
 
         if (settings.CheckUpdatesOnStart)
             _ = CheckForUpdatesAsync(delaySeconds: 15);
@@ -221,7 +226,7 @@ public partial class App : Application
 
             (_services?.GetService<MainWindow>())?.PrepareRealExit();
             _services?.GetService<TrayService>()?.Dispose();
-            var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger));
+            var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger), StopSchedulerSafeAsync(logger));
             var finished = await Task.WhenAny(cleanup, Task.Delay(TimeSpan.FromSeconds(5)));
             if (finished != cleanup)
                 logger?.LogWarning("Exit cleanup timed out after 5 s — continuing shutdown.");
@@ -242,6 +247,16 @@ public partial class App : Application
             if (dashboard is { IsRunning: true }) await dashboard.StopAsync();
         }
         catch (Exception ex) { logger?.LogWarning(ex, "Dashboard stop failed during exit"); }
+    }
+
+    private async Task StopSchedulerSafeAsync(ILogger<App>? logger)
+    {
+        try
+        {
+            var scheduler = _services?.GetService<ScheduledRunService>();
+            if (scheduler is { IsRunning: true }) await scheduler.StopAsync();
+        }
+        catch (Exception ex) { logger?.LogWarning(ex, "Scheduler stop failed during exit"); }
     }
 
     private async Task StopMonitorSafeAsync(ILogger<App>? logger)

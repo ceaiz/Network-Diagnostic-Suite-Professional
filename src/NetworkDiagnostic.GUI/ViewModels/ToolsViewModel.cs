@@ -12,6 +12,7 @@ using NetworkDiagnostic.Core.Validation;
 using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
+using NetworkDiagnostic.Monitoring;
 using NetworkDiagnostic.Network;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
@@ -20,7 +21,7 @@ public enum ToolKind
 {
     Ping, Traceroute, DnsLookup, ReverseDns, TcpPortChecker, IpScanner, SubnetCalculator,
     Whois, ArpTable, RouteTable, NetworkInterfaces, PublicIpInfo, MacLookup, HttpHeaders,
-    SslCertificate, SpeedTest, WiFiAnalyzer
+    SslCertificate, SpeedTest, WiFiAnalyzer, ContinuousTraceroute
 }
 
 public sealed record ToolDefinition(ToolKind Kind, string Name, string Glyph, string Description,
@@ -59,6 +60,8 @@ public partial class ToolsViewModel : ObservableObject
                 "Host or IP", "1.1.1.1", true, "Packet count (1-20)", "4", true, "4"),
             new(ToolKind.Traceroute, "Traceroute", "\uE9F5", "Shows the hops packets take to the destination (ICMP TTL expiry).",
                 "Host or IP", "1.1.1.1", true, "Max hops (1-30)", "20", true, "20"),
+            new(ToolKind.ContinuousTraceroute, "MTR (Continuous Traceroute)", "\uE895", "Repeats the trace and accumulates per-hop loss and latency statistics (MTR-style). Cancel stops early; the table prints every 5 cycles and at the end.",
+                "Host or IP", "1.1.1.1", true, "Cycles (1-200)", "20", true, "20"),
             new(ToolKind.DnsLookup, "DNS Lookup", "\uE704", "Full DNS wire query: A, AAAA, MX, TXT, NS, CNAME, PTR with any resolver.",
                 "Domain name", "cloudflare.com", true, "Record type", "A / AAAA / MX / TXT / NS / CNAME / PTR", true, "A"),
             new(ToolKind.ReverseDns, "Reverse DNS", "\uE8CB", "Resolves an IP address back to its host name (PTR).",
@@ -112,7 +115,7 @@ public partial class ToolsViewModel : ObservableObject
     {
         Target = value.Kind switch
         {
-            ToolKind.Ping or ToolKind.Traceroute or ToolKind.TcpPortChecker or ToolKind.HttpHeaders or ToolKind.SslCertificate => "1.1.1.1",
+            ToolKind.Ping or ToolKind.Traceroute or ToolKind.ContinuousTraceroute or ToolKind.TcpPortChecker or ToolKind.HttpHeaders or ToolKind.SslCertificate => "1.1.1.1",
             ToolKind.DnsLookup => "cloudflare.com",
             ToolKind.ReverseDns => "1.1.1.1",
             ToolKind.Whois or ToolKind.SubnetCalculator or ToolKind.MacLookup => "",
@@ -189,6 +192,7 @@ public partial class ToolsViewModel : ObservableObject
             {
                 case ToolKind.Ping: await RunPingAsync(s, ct); break;
                 case ToolKind.Traceroute: await RunTracerouteAsync(s, ct); break;
+                case ToolKind.ContinuousTraceroute: await RunMtrAsync(s, ct); break;
                 case ToolKind.DnsLookup: await RunDnsLookupAsync(s, ct); break;
                 case ToolKind.ReverseDns: await RunReverseDnsAsync(ct); break;
                 case ToolKind.TcpPortChecker: await RunPortsAsync(s, ct); break;
@@ -265,6 +269,40 @@ public partial class ToolsViewModel : ObservableObject
                 ? $"  {hop.Hop,2}: * * * (timeout)"
                 : $"  {hop.Hop,2}: {hop.Address,-16} {hop.Hostname,-28} {hop.RttMs,7:F1} ms");
         Append($"  Family: {result.Family}, {result.Hops.Count(h => !h.TimedOut)} of {result.Hops.Count} hops responded");
+    }
+
+    private async Task RunMtrAsync(AppSettings s, CancellationToken ct)
+    {
+        var host = RequireTarget();
+        var cycles = Math.Clamp(int.TryParse(DetailInput, out var c) ? c : 20, 1, 200);
+        Append($"MTR to {host}: up to {cycles} cycles, max {s.TraceMaxHops} hops — Cancel stops early…");
+        var mtr = new ContinuousTracerouteService(_trace);
+        mtr.CycleCompleted += (_, e) =>
+        {
+            if (e.Cycle % 5 == 0) PrintMtrTable(e.Hops, e.Cycle);
+            else Append($"  cycle {e.Cycle}/{cycles}…");
+        };
+        mtr.Faulted += (_, ex) => Append($"  [warn] trace cycle failed ({ex.GetType().Name}) — continuing");
+        try
+        {
+            var done = await mtr.RunAsync(host, s.TraceMaxHops, s.PingTimeoutMs, 0, cycles, ct);
+            Append($"MTR finished: {done} cycle(s) completed.");
+            PrintMtrTable(mtr.Accumulator.Snapshot(), done);
+        }
+        catch (OperationCanceledException)
+        {
+            PrintMtrTable(mtr.Accumulator.Snapshot(), null);
+            throw;
+        }
+    }
+
+    private void PrintMtrTable(IReadOnlyList<HopStatisticsSnapshot> hops, int? cycle)
+    {
+        Append(cycle is { } n ? $"  --- hop statistics after cycle {n} ---" : "  --- hop statistics (partial run) ---");
+        Append($"  {"Hop",3}  {"Host",-28} {"Loss%",6} {"Sent",5} {"Last",8} {"Avg",8} {"Best",8} {"Worst",8}");
+        foreach (var h in hops)
+            Append($"  {h.Hop,3}  {(h.Address ?? "*") + (h.Hostname is null ? "" : $" ({h.Hostname})"),-28} {h.LossPercent,5:F1}% {h.Sent,5} {Ms(h.LastMs)} {Ms(h.AverageMs)} {Ms(h.MinMs)} {Ms(h.MaxMs)}");
+        static string Ms(double? v) => v is { } x ? $"{x,8:F1}" : $"{"--",8}";
     }
 
     private async Task RunDnsLookupAsync(AppSettings s, CancellationToken ct)

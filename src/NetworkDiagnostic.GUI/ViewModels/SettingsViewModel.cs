@@ -42,6 +42,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _dashboardEnabled = true;
     [ObservableProperty] private int _dashboardPort = 8787;
     [ObservableProperty] private bool _requireDashboardToken = true;
+    [ObservableProperty] private string _dashboardLanguage = "en";
+    public string[] DashboardLanguages { get; } = ["en", "fa"];
     [ObservableProperty] private bool _checkUpdatesOnStart = true;
     [ObservableProperty] private bool _notificationsEnabled;
     [ObservableProperty] private bool _telegramEnabled;
@@ -58,6 +60,17 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _internetProbeHost = "1.1.1.1";
     [ObservableProperty] private string _dnsProbeHost = "cloudflare.com";
     [ObservableProperty] private string _httpProbeUrl = "https://www.cloudflare.com";
+    /// <summary>Selectable profile names for the combo box; the first entry is
+    /// the empty "use global settings" choice. Profile definitions themselves
+    /// are edited in settings.json and preserved verbatim on save.</summary>
+    public ObservableCollection<string> ProfileNames { get; } = [""];
+    [ObservableProperty] private string _activeMonitoringProfile = "";
+    [ObservableProperty] private bool _schedulingEnabled;
+    [ObservableProperty] private string _schedulingRunKind = "Quick";
+    [ObservableProperty] private string _schedulingTarget = "";
+    [ObservableProperty] private int _schedulingEveryHours = 24;
+    [ObservableProperty] private bool _schedulingExportReport = true;
+    public string[] SchedulingRunKinds { get; } = ["Quick", "Full"];
     [ObservableProperty] private string _dashboardStatus = "";
     [ObservableProperty] private int _purgeDays = 30;
     [ObservableProperty] private string _settingsPath = "";
@@ -74,7 +87,19 @@ public partial class SettingsViewModel : ObservableObject
         ReportDirectory = s.ReportDirectory;
         CloseToTray = s.CloseToTray; DashboardEnabled = s.DashboardEnabled; DashboardPort = s.DashboardPort;
         RequireDashboardToken = s.RequireDashboardToken;
+        DashboardLanguage = string.Equals(s.DashboardLanguage, "fa", StringComparison.OrdinalIgnoreCase) ? "fa" : "en";
         InternetProbeHost = s.InternetProbeHost; DnsProbeHost = s.DnsProbeHost; HttpProbeUrl = s.HttpProbeUrl;
+        ProfileNames.Clear();
+        ProfileNames.Add("");
+        foreach (var profile in s.MonitoringProfiles)
+            if (profile is not null && !string.IsNullOrWhiteSpace(profile.Name))
+                ProfileNames.Add(profile.Name.Trim());
+        ActiveMonitoringProfile = MonitoringProfiles.Find(s, s.ActiveMonitoringProfile)?.Name.Trim() ?? "";
+        var sch = s.Scheduling ?? new SchedulingSettings();
+        SchedulingEnabled = sch.Enabled;
+        SchedulingRunKind = string.Equals(sch.RunKind, "Full", StringComparison.OrdinalIgnoreCase) ? "Full" : "Quick";
+        SchedulingTarget = sch.Target; SchedulingEveryHours = sch.EveryHours;
+        SchedulingExportReport = sch.ExportReport;
         CheckUpdatesOnStart = s.CheckUpdatesOnStart;
         var n = s.Notifications ?? new NotificationSettings();
         NotificationsEnabled = n.Enabled; TelegramEnabled = n.TelegramEnabled;
@@ -97,8 +122,20 @@ public partial class SettingsViewModel : ObservableObject
         EnableDemoData = EnableDemoData, ReportDirectory = ReportDirectory,
         CloseToTray = CloseToTray, DashboardEnabled = DashboardEnabled,
         DashboardPort = DashboardPort, RequireDashboardToken = RequireDashboardToken,
+        DashboardLanguage = DashboardLanguage,
         CheckUpdatesOnStart = CheckUpdatesOnStart,
         InternetProbeHost = InternetProbeHost, DnsProbeHost = DnsProbeHost, HttpProbeUrl = HttpProbeUrl,
+        // Profile definitions are authored in settings.json; saving from this
+        // page must never drop them — only the active selection is edited here.
+        MonitoringProfiles = _settings.Current.MonitoringProfiles,
+        ActiveMonitoringProfile = ActiveMonitoringProfile,
+        Scheduling = new SchedulingSettings
+        {
+            Enabled = SchedulingEnabled, RunKind = SchedulingRunKind, Target = SchedulingTarget,
+            EveryHours = SchedulingEveryHours, ExportReport = SchedulingExportReport,
+            // Runtime state owned by the scheduler service — preserve it verbatim.
+            LastRunUtc = _settings.Current.Scheduling?.LastRunUtc
+        },
         Notifications = new NotificationSettings
         {
             Enabled = NotificationsEnabled, TelegramEnabled = TelegramEnabled,

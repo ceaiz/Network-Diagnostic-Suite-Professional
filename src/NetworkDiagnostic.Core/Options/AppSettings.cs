@@ -32,12 +32,21 @@ public sealed class AppSettings
     public int DashboardPort { get; set; } = 8787;
     /// <summary>When true, the local web dashboard requires an access token for /api/* and /events.</summary>
     public bool RequireDashboardToken { get; set; } = true;
+    /// <summary>Web dashboard language (v1.8.0): "en" or "fa" (Persian, RTL).
+    /// Anything else falls back to English. Applies when the dashboard restarts.</summary>
+    public string DashboardLanguage { get; set; } = "en";
     public bool CheckUpdatesOnStart { get; set; } = true;
 
     // Monitoring probe targets (defaults match the values hard-coded before v1.5.0).
     public string InternetProbeHost { get; set; } = "1.1.1.1";
     public string DnsProbeHost { get; set; } = "cloudflare.com";
     public string HttpProbeUrl { get; set; } = "https://www.cloudflare.com";
+
+    // Monitoring profiles (v1.8.0): named overrides for the probe targets,
+    // interval and alert thresholds above. Empty list / empty active name
+    // means the global values are used exactly as before.
+    public List<MonitoringProfile> MonitoringProfiles { get; set; } = [];
+    public string ActiveMonitoringProfile { get; set; } = string.Empty;
     public double WeightLatency { get; set; } = 0.24;
     public double WeightPacketLoss { get; set; } = 0.24;
     public double WeightJitter { get; set; } = 0.14;
@@ -45,6 +54,10 @@ public sealed class AppSettings
     public double WeightDns { get; set; } = 0.12;
     public double WeightConnectivity { get; set; } = 0.14;
     public int MaxChartPoints { get; set; } = 5000;
+
+    /// <summary>Scheduled diagnostic runs (v1.8.0). Off by default; see
+    /// <see cref="SchedulingSettings"/>.</summary>
+    public SchedulingSettings Scheduling { get; set; } = new();
 
     /// <summary>Outbound alert notifications (Telegram bot + SMTP email).
     /// Everything is off by default with empty credentials. A settings file written
@@ -71,9 +84,10 @@ public sealed class AppSettings
 
 /// <summary>Alert notification settings. All channels are off by default and all
 /// credentials are empty: enabling a channel without filling in its credentials
-/// simply sends nothing. Credentials are stored in plain text in settings.json
-/// (under %AppData%\NetworkDiagnosticSuiteProfessional), the same as every other
-/// setting — do not reuse a password used anywhere else.</summary>
+/// simply sends nothing. Since v1.8.0 the two credentials (Telegram bot token,
+/// SMTP password) are stored DPAPI-protected in settings.json (under
+/// %AppData%\NetworkDiagnosticSuiteProfessional) by the settings service —
+/// in memory they are always plain, at rest they are not.</summary>
 public sealed class NotificationSettings
 {
     /// <summary>Master switch for alert notifications (test messages ignore this
