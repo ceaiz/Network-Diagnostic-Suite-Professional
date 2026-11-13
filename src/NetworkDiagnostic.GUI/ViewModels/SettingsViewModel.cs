@@ -58,6 +58,11 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _internetProbeHost = "1.1.1.1";
     [ObservableProperty] private string _dnsProbeHost = "cloudflare.com";
     [ObservableProperty] private string _httpProbeUrl = "https://www.cloudflare.com";
+    /// <summary>Selectable profile names for the combo box; the first entry is
+    /// the empty "use global settings" choice. Profile definitions themselves
+    /// are edited in settings.json and preserved verbatim on save.</summary>
+    public ObservableCollection<string> ProfileNames { get; } = [""];
+    [ObservableProperty] private string _activeMonitoringProfile = "";
     [ObservableProperty] private string _dashboardStatus = "";
     [ObservableProperty] private int _purgeDays = 30;
     [ObservableProperty] private string _settingsPath = "";
@@ -75,6 +80,12 @@ public partial class SettingsViewModel : ObservableObject
         CloseToTray = s.CloseToTray; DashboardEnabled = s.DashboardEnabled; DashboardPort = s.DashboardPort;
         RequireDashboardToken = s.RequireDashboardToken;
         InternetProbeHost = s.InternetProbeHost; DnsProbeHost = s.DnsProbeHost; HttpProbeUrl = s.HttpProbeUrl;
+        ProfileNames.Clear();
+        ProfileNames.Add("");
+        foreach (var profile in s.MonitoringProfiles)
+            if (profile is not null && !string.IsNullOrWhiteSpace(profile.Name))
+                ProfileNames.Add(profile.Name.Trim());
+        ActiveMonitoringProfile = MonitoringProfiles.Find(s, s.ActiveMonitoringProfile)?.Name.Trim() ?? "";
         CheckUpdatesOnStart = s.CheckUpdatesOnStart;
         var n = s.Notifications ?? new NotificationSettings();
         NotificationsEnabled = n.Enabled; TelegramEnabled = n.TelegramEnabled;
@@ -99,6 +110,10 @@ public partial class SettingsViewModel : ObservableObject
         DashboardPort = DashboardPort, RequireDashboardToken = RequireDashboardToken,
         CheckUpdatesOnStart = CheckUpdatesOnStart,
         InternetProbeHost = InternetProbeHost, DnsProbeHost = DnsProbeHost, HttpProbeUrl = HttpProbeUrl,
+        // Profile definitions are authored in settings.json; saving from this
+        // page must never drop them — only the active selection is edited here.
+        MonitoringProfiles = _settings.Current.MonitoringProfiles,
+        ActiveMonitoringProfile = ActiveMonitoringProfile,
         Notifications = new NotificationSettings
         {
             Enabled = NotificationsEnabled, TelegramEnabled = TelegramEnabled,

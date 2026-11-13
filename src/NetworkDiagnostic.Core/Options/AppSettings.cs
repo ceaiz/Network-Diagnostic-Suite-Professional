@@ -38,6 +38,12 @@ public sealed class AppSettings
     public string InternetProbeHost { get; set; } = "1.1.1.1";
     public string DnsProbeHost { get; set; } = "cloudflare.com";
     public string HttpProbeUrl { get; set; } = "https://www.cloudflare.com";
+
+    // Monitoring profiles (v1.8.0): named overrides for the probe targets,
+    // interval and alert thresholds above. Empty list / empty active name
+    // means the global values are used exactly as before.
+    public List<MonitoringProfile> MonitoringProfiles { get; set; } = [];
+    public string ActiveMonitoringProfile { get; set; } = string.Empty;
     public double WeightLatency { get; set; } = 0.24;
     public double WeightPacketLoss { get; set; } = 0.24;
     public double WeightJitter { get; set; } = 0.14;

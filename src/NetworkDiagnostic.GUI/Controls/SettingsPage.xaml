@@ -77,6 +77,15 @@
                         </StackPanel>
                     </Grid>
                 </GroupBox>
+                <GroupBox Header="Monitoring profile">
+                    <StackPanel>
+                        <TextBlock Text="Active profile (blank = global settings above; profiles are defined in settings.json)" Style="{StaticResource SectionLabel}"/>
+                        <ComboBox ItemsSource="{Binding ProfileNames}" SelectedItem="{Binding ActiveMonitoringProfile}"
+                                  AutomationProperties.Name="Active monitoring profile"/>
+                        <TextBlock Text="A profile can override the probe targets, the monitoring interval and the alert thresholds. Invalid profile values are ignored."
+                                   FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </GroupBox>
                 <GroupBox Header="Application behaviour">
                     <StackPanel>
                         <CheckBox Content="Close button minimizes to the system tray (background monitoring keeps running; exit from the tray menu → Exit)"
