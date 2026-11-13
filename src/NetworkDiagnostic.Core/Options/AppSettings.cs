@@ -32,6 +32,9 @@ public sealed class AppSettings
     public int DashboardPort { get; set; } = 8787;
     /// <summary>When true, the local web dashboard requires an access token for /api/* and /events.</summary>
     public bool RequireDashboardToken { get; set; } = true;
+    /// <summary>Web dashboard language (v1.8.0): "en" or "fa" (Persian, RTL).
+    /// Anything else falls back to English. Applies when the dashboard restarts.</summary>
+    public string DashboardLanguage { get; set; } = "en";
     public bool CheckUpdatesOnStart { get; set; } = true;
 
     // Monitoring probe targets (defaults match the values hard-coded before v1.5.0).

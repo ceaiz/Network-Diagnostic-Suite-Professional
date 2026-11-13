@@ -42,6 +42,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _dashboardEnabled = true;
     [ObservableProperty] private int _dashboardPort = 8787;
     [ObservableProperty] private bool _requireDashboardToken = true;
+    [ObservableProperty] private string _dashboardLanguage = "en";
+    public string[] DashboardLanguages { get; } = ["en", "fa"];
     [ObservableProperty] private bool _checkUpdatesOnStart = true;
     [ObservableProperty] private bool _notificationsEnabled;
     [ObservableProperty] private bool _telegramEnabled;
@@ -85,6 +87,7 @@ public partial class SettingsViewModel : ObservableObject
         ReportDirectory = s.ReportDirectory;
         CloseToTray = s.CloseToTray; DashboardEnabled = s.DashboardEnabled; DashboardPort = s.DashboardPort;
         RequireDashboardToken = s.RequireDashboardToken;
+        DashboardLanguage = string.Equals(s.DashboardLanguage, "fa", StringComparison.OrdinalIgnoreCase) ? "fa" : "en";
         InternetProbeHost = s.InternetProbeHost; DnsProbeHost = s.DnsProbeHost; HttpProbeUrl = s.HttpProbeUrl;
         ProfileNames.Clear();
         ProfileNames.Add("");
@@ -119,6 +122,7 @@ public partial class SettingsViewModel : ObservableObject
         EnableDemoData = EnableDemoData, ReportDirectory = ReportDirectory,
         CloseToTray = CloseToTray, DashboardEnabled = DashboardEnabled,
         DashboardPort = DashboardPort, RequireDashboardToken = RequireDashboardToken,
+        DashboardLanguage = DashboardLanguage,
         CheckUpdatesOnStart = CheckUpdatesOnStart,
         InternetProbeHost = InternetProbeHost, DnsProbeHost = DnsProbeHost, HttpProbeUrl = HttpProbeUrl,
         // Profile definitions are authored in settings.json; saving from this
