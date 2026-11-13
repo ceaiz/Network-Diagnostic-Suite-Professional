@@ -48,7 +48,8 @@ Honest, verifiable limitations — the application never claims more than it mea
 
 ## Reports and charts
 
-- Report formats are **JSON, TXT and XLSX** (CSV, HTML and PDF were removed in 1.4.0 by design).
+- Report formats are **JSON, TXT, XLSX and HTML** (CSV and PDF were removed in 1.4.0 by design;
+  HTML returned in 1.7.0 as a single self-contained file with inline CSS).
 - Interactive chart export (PNG/SVG) uses ScottPlot's exporters. SVG export depends on the chart
   contents and may be unsupported for some plots; the button surfaces the error instead of failing
   silently.
@@ -56,13 +57,22 @@ Honest, verifiable limitations — the application never claims more than it mea
 
 ## Web dashboard
 
-- Binds to `127.0.0.1` only and is read-only; it shows what the Windows app is doing and cannot
-  start probes from the browser.
+- Binds to `127.0.0.1` only. Since 1.7.0 it can **start/stop monitoring** through the
+  token-authenticated `POST /api/monitoring/start` and `POST /api/monitoring/stop` endpoints;
+  it still cannot start ad-hoc probes or tools from the browser.
 - `/api/*` and `/events` require an access token by default (Settings → Web dashboard). The app
   opens the browser with the token included; disabling the switch exposes the dashboard to any
   local process/user on this machine — only disable it knowingly.
 - On Windows, `HttpListener` binds to `localhost` without admin rights; if another process
   occupies the configured port, the dashboard reports the failure instead of crashing.
+
+## Settings and credentials
+
+- Since 1.8.0, notification credentials (Telegram bot token, SMTP password) are stored
+  DPAPI-protected (CurrentUser scope) in `settings.json`, never in plain text. DPAPI ties the
+  protected values to the Windows user account: copying `settings.json` to another machine or
+  another user makes those two credentials unreadable, and the app treats them as empty
+  (re-enter them in Settings). All other settings are unaffected.
 
 ## Verification boundary
 

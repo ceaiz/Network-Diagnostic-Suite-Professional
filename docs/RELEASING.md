@@ -19,6 +19,11 @@ User-Agent) is derived from it.
 1. Add a `CHANGELOG.md` entry for `X.Y.Z` (date + every user-visible change).
 2. Update the "Version X.Y.Z" line and the "What's new" section in `README.md`.
 3. Re-run the full test suite and put the **real** numbers into `README.md` and `docs/TESTING.md`.
+4. **Docs-accuracy check (release blocker):** verify `docs/LIMITATIONS.md` still matches the
+   shipped behavior — dashboard capabilities, report formats, credential storage, and every
+   other user-visible claim. A stale limitation is a defect: v1.7.0 shipped Start/Stop
+   dashboard control and HTML reports while LIMITATIONS still described the dashboard as
+   read-only and HTML as removed. Do not tag until the docs and the build agree.
 
 ## 3. Verify locally (optional but recommended)
 
