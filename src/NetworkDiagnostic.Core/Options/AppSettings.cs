@@ -52,6 +52,10 @@ public sealed class AppSettings
     public double WeightConnectivity { get; set; } = 0.14;
     public int MaxChartPoints { get; set; } = 5000;
 
+    /// <summary>Scheduled diagnostic runs (v1.8.0). Off by default; see
+    /// <see cref="SchedulingSettings"/>.</summary>
+    public SchedulingSettings Scheduling { get; set; } = new();
+
     /// <summary>Outbound alert notifications (Telegram bot + SMTP email).
     /// Everything is off by default with empty credentials. A settings file written
     /// before v1.7.0 has no "Notifications" section and deserializes to these defaults;
