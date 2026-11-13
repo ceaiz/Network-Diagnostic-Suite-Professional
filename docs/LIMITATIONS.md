@@ -45,6 +45,11 @@ Honest, verifiable limitations — the application never claims more than it mea
 - A paused monitor loop does not collect; availability windows during pause are simply absent.
 - Latency/loss/jitter alerts fire on threshold **crossing** only, so a sustained breach raises one
   alert (by design; check the timeline for the outage window).
+- Monitoring profiles (1.8.0) are **defined** in `settings.json` (`MonitoringProfiles`); the
+  Settings page only selects which profile is active. A profile's gateway target is not part of
+  the profile — the Monitoring page's gateway field still applies.
+- Scheduled diagnostics (1.8.0) run only while the app is running (including minimized to the
+  tray); nothing runs while the app is closed, and a missed interval catches up with one run.
 
 ## Reports and charts
 
@@ -65,6 +70,9 @@ Honest, verifiable limitations — the application never claims more than it mea
   local process/user on this machine — only disable it knowingly.
 - On Windows, `HttpListener` binds to `localhost` without admin rights; if another process
   occupies the configured port, the dashboard reports the failure instead of crashing.
+- The Persian (`fa`) dashboard language (1.8.0) translates the page's UI strings; data values
+  produced by the server (monitoring state names, event messages, device kinds) stay in English,
+  and any UI string without a translation falls back to English.
 
 ## Settings and credentials
 
@@ -77,7 +85,7 @@ Honest, verifiable limitations — the application never claims more than it mea
 ## Verification boundary
 
 - This source tree was **compiled and unit/integration/performance-tested on Linux with the
-  .NET 10 SDK** (147 tests passing at v1.5.1 packaging time). The WPF runtime behaviors — window
+  .NET 10 SDK** (196 tests passing at v1.8.0 packaging time). The WPF runtime behaviors — window
   launch, keyboard focus visuals, tray icon, chart rendering on screen — require a Windows machine
   and were verified only by compilation and code review. Build and run on Windows first:
   `dotnet run --project src\NetworkDiagnostic.GUI`.

@@ -4,15 +4,24 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 1.7.0** · Developed by **Amir Reza Jafari** ·
+**Version 1.8.0** · Developed by **Amir Reza Jafari** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
-> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **173 tests**: 135 unit,
-> 36 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
+> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **196 tests**: 154 unit,
+> 40 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 1.8.0
+
+- **Protected credentials** — the Telegram bot token and SMTP password are no longer stored in plain text: settings.json now keeps them DPAPI-protected (current Windows user), and files written by older versions migrate automatically on first load.
+- **Monitoring profiles** — named profiles in settings.json can override the probe targets, sampling interval and alert thresholds; the active profile is picked in Settings and every unset field falls back to the global value.
+- **Scheduled diagnostics** — an opt-in scheduler runs a Quick or Full diagnostic every 1–168 hours while the app is running and can export a Technical report (JSON/TXT/HTML/XLSX) for each run.
+- **MTR tool** — continuous traceroute in Tools: repeated traces with a per-hop table of loss % and last/avg/best/worst latency that builds up over up to 200 cycles.
+- **Persian web dashboard** — a new dashboard language setting (en/fa); the Persian page is fully RTL with translated labels, including the live script-driven strings.
+- **Build** — NuGet lock files for all 13 projects, so the CI NuGet cache is enabled again (reversing the 1.5.2 workaround); LIMITATIONS.md is synced with actual behavior and docs accuracy is now a release-blocking check.
 
 ## What's new in 1.7.0
 

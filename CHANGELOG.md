@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.8.0 — 2026-11-13
+
+### Added
+
+- **Monitoring profiles** — named overrides (`MonitoringProfiles` + `ActiveMonitoringProfile` in settings.json) for the probe targets, sampling interval and alert thresholds. Resolution is per-field: anything a profile leaves unset falls back to the global setting, and invalid profile values (blank hosts, out-of-range interval, non-positive thresholds) are ignored instead of applied. The Settings page selects the active profile; profile definitions are authored in settings.json and are preserved verbatim when saving from the UI.
+- **Scheduled diagnostics** — an opt-in scheduler (Settings → Scheduled diagnostics: Quick/Full, optional target, every 1–168 hours, report export on/off). A background service checks the schedule every 30 s; due runs execute through the diagnostic orchestrator and, when enabled, export a Technical report (JSON/TXT/HTML/XLSX) for the run's session into a fresh Exports run folder. The attempt timestamp (`Scheduling.LastRunUtc`) is persisted even when a run fails, so a broken target retries next interval instead of every tick; a schedule that never ran is due immediately, and overdue schedules catch up with a single run.
+- **MTR (continuous traceroute)** — a new Tools entry that repeats the trace (up to 200 cycles, Cancel keeps partial results) and accumulates per-hop statistics — sent/received, loss %, last/avg/best/worst latency — printed every 5 cycles and at the end (`HopStatisticsAccumulator` + `ContinuousTracerouteService`, fault-isolated per cycle).
+- **Persian web dashboard** — a `DashboardLanguage` setting (`en`/`fa`, in Settings → Web dashboard). The Persian page is derived from the English one at dashboard start: translated static markup, `lang="fa" dir="rtl"` with an RTL CSS override block and a Tahoma-first font stack, plus a translation dictionary injected into the page script's new i18n helpers (`t()`/`tf()`) so dynamic strings (cards, charts, topology, banners, errors) are translated too; uncovered strings fall back to English.
+
+### Changed
+
+- **Credential storage (closes the 1.7.0 follow-up)** — the Telegram bot token and SMTP password are now stored DPAPI-protected (CurrentUser scope, `dpapi:` prefix) in settings.json. In memory they remain plain; on disk they are not. Pre-1.8.0 files with plain-text credentials are migrated automatically on load, and a value that cannot be decrypted (file copied from another machine/user) degrades to "not configured" instead of crashing.
+- **NuGet lock files** — all 13 projects now carry `packages.lock.json` and `RestorePackagesWithLockFile` is enabled in `Directory.Build.props`; the CI NuGet cache is re-enabled (`cache-dependency-path: '**/packages.lock.json'`), reversing the 1.5.2 workaround.
+- **Docs accuracy** — `docs/LIMITATIONS.md` is synced with shipped behavior (HTML report format, dashboard monitoring start/stop, a new "Settings and credentials" section), and RELEASING.md gained a docs-accuracy step as a release blocker.
+
+### Tests
+
+- 18 new unit tests (6 monitoring-profile resolution, 5 MTR aggregation/run loop, 7 schedule planner) and 4 new integration tests (DPAPI round-trip, undecryptable value handling, protected-at-rest reload, legacy plaintext migration). Full suite: **196 tests** — 154 unit, 40 integration, 2 performance.
+
 ## 1.7.0 — 2026-11-10
 
 ### Added
