@@ -71,9 +71,10 @@ public sealed class AppSettings
 
 /// <summary>Alert notification settings. All channels are off by default and all
 /// credentials are empty: enabling a channel without filling in its credentials
-/// simply sends nothing. Credentials are stored in plain text in settings.json
-/// (under %AppData%\NetworkDiagnosticSuiteProfessional), the same as every other
-/// setting — do not reuse a password used anywhere else.</summary>
+/// simply sends nothing. Since v1.8.0 the two credentials (Telegram bot token,
+/// SMTP password) are stored DPAPI-protected in settings.json (under
+/// %AppData%\NetworkDiagnosticSuiteProfessional) by the settings service —
+/// in memory they are always plain, at rest they are not.</summary>
 public sealed class NotificationSettings
 {
     /// <summary>Master switch for alert notifications (test messages ignore this
