@@ -79,10 +79,62 @@
                 </GroupBox>
                 <GroupBox Header="Monitoring profile">
                     <StackPanel>
-                        <TextBlock Text="Active profile (blank = global settings above; profiles are defined in settings.json)" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="Active profile (blank = global settings above)" Style="{StaticResource SectionLabel}"/>
                         <ComboBox ItemsSource="{Binding ProfileNames}" SelectedItem="{Binding ActiveMonitoringProfile}"
                                   AutomationProperties.Name="Active monitoring profile"/>
-                        <TextBlock Text="A profile can override the probe targets, the monitoring interval and the alert thresholds. Invalid profile values are ignored."
+                        <TextBlock Text="A profile can override the gateway, the probe targets, the monitoring interval and the alert thresholds. Blank fields and invalid values fall back to the global settings."
+                                   FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Profiles" Style="{StaticResource SectionLabel}"/>
+                                <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
+                                         DisplayMemberPath="Name" Height="150"
+                                         AutomationProperties.Name="Monitoring profiles"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button Content="Add profile" Command="{Binding AddProfileCommand}" Margin="0,0,8,0"/>
+                                    <Button Content="Delete profile" Command="{Binding DeleteProfileCommand}"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0" DataContext="{Binding SelectedProfile}">
+                                <TextBlock Text="Name" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Profile name"/>
+                                <TextBlock Text="Gateway target (blank = Monitoring page field / auto)" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding GatewayTarget}" AutomationProperties.Name="Profile gateway target"/>
+                                <TextBlock Text="Internet host / DNS name" Style="{StaticResource SectionLabel}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding InternetHost}" AutomationProperties.Name="Profile internet host"/>
+                                    <TextBox Grid.Column="1" Margin="8,0,0,0" Text="{Binding DnsName}" AutomationProperties.Name="Profile DNS name"/>
+                                </Grid>
+                                <TextBlock Text="HTTP URL" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding HttpUrl}" AutomationProperties.Name="Profile HTTP URL"/>
+                                <TextBlock Text="Interval (s) / Latency warn (ms) / Loss warn (%) / Jitter warn (ms) — blank = global" Style="{StaticResource SectionLabel}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding IntervalSeconds}" AutomationProperties.Name="Profile interval seconds"/>
+                                    <TextBox Grid.Column="1" Margin="8,0,0,0" Text="{Binding LatencyWarningMs}" AutomationProperties.Name="Profile latency warning"/>
+                                    <TextBox Grid.Column="2" Margin="8,0,0,0" Text="{Binding LossWarningPercent}" AutomationProperties.Name="Profile loss warning"/>
+                                    <TextBox Grid.Column="3" Margin="8,0,0,0" Text="{Binding JitterWarningMs}" AutomationProperties.Name="Profile jitter warning"/>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="Alert reminders and maintenance window">
+                    <StackPanel>
+                        <TextBlock Text="Repeat a still-ongoing alert every (minutes, 0 = off)" Style="{StaticResource SectionLabel}"/>
+                        <TextBox Text="{Binding AlertRepeatMinutes}" AutomationProperties.Name="Alert repeat minutes"/>
+                        <CheckBox Content="Play a sound when a monitoring alert is raised"
+                                  IsChecked="{Binding SoundOnAlert}" Margin="0,8,0,2"/>
+                        <TextBlock Text="Maintenance window — alerts are silenced between start and end (overnight wraps; days like Mon, Tue — blank = every day)" Style="{StaticResource SectionLabel}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding MaintenanceStart}" AutomationProperties.Name="Maintenance window start"/>
+                            <TextBox Grid.Column="1" Margin="8,0,0,0" Text="{Binding MaintenanceEnd}" AutomationProperties.Name="Maintenance window end"/>
+                            <TextBox Grid.Column="2" Margin="8,0,0,0" Text="{Binding MaintenanceDays}" AutomationProperties.Name="Maintenance window days"/>
+                        </Grid>
+                        <TextBlock Text="Leave start/end blank for no maintenance window. Samples keep recording while alerts are silenced."
                                    FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </GroupBox>

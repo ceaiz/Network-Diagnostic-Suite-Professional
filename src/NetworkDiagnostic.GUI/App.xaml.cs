@@ -162,7 +162,15 @@ public partial class App : Application
         // fault-isolates its subscribers, and NotificationService.Notify never
         // throws — a failing Telegram/SMTP send cannot disturb the monitoring loop.
         var notifications = _services.GetRequiredService<INotificationService>();
-        _services.GetRequiredService<MonitoringEngine>().AlertRaised += (_, alert) => notifications.Notify(alert);
+        var settingsService = _services.GetRequiredService<ISettingsService>();
+        _services.GetRequiredService<MonitoringEngine>().AlertRaised += (_, alert) =>
+        {
+            notifications.Notify(alert);
+            // Optional alert sound (v1.9.0); read live so toggling the setting
+            // takes effect without a restart.
+            if (settingsService.Current.Notifications?.SoundOnAlert == true)
+                System.Media.SystemSounds.Exclamation.Play();
+        };
 
         var settings = _services.GetRequiredService<ISettingsService>().Current;
         if (settings.DashboardEnabled)

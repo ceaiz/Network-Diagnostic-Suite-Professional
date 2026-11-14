@@ -12,6 +12,9 @@ namespace NetworkDiagnostic.Core.Options;
 public sealed class MonitoringProfile
 {
     public string Name { get; set; } = string.Empty;
+    /// <summary>Gateway probe target (v1.9.0). Blank means the Monitoring
+    /// page's gateway field (or auto-detection) still applies.</summary>
+    public string GatewayTarget { get; set; } = string.Empty;
     public string InternetHost { get; set; } = string.Empty;
     public string DnsName { get; set; } = string.Empty;
     public string HttpUrl { get; set; } = string.Empty;
@@ -25,6 +28,7 @@ public sealed class MonitoringProfile
 /// (if any) has been applied on top of the global settings.</summary>
 public sealed record MonitoringConfig(
     string? ProfileName,
+    string? GatewayTarget,
     string InternetHost,
     string DnsName,
     string HttpUrl,
@@ -68,13 +72,14 @@ public static class MonitoringProfiles
         var profile = Find(settings, settings.ActiveMonitoringProfile);
         if (profile is null)
         {
-            return new MonitoringConfig(null, settings.InternetProbeHost, settings.DnsProbeHost,
+            return new MonitoringConfig(null, null, settings.InternetProbeHost, settings.DnsProbeHost,
                 settings.HttpProbeUrl, null, settings.LatencyWarningMs,
                 settings.LossWarningPercent, settings.JitterWarningMs);
         }
 
         return new MonitoringConfig(
             profile.Name.Trim(),
+            NonBlank(profile.GatewayTarget),
             NonBlank(profile.InternetHost) ?? settings.InternetProbeHost,
             NonBlank(profile.DnsName) ?? settings.DnsProbeHost,
             NonBlank(profile.HttpUrl) ?? settings.HttpProbeUrl,
