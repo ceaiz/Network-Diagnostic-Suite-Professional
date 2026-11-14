@@ -1,7 +1,7 @@
 # Testing
 
 Executed at v1.8.0 packaging time with the .NET 10 SDK (`dotnet test -c Release`):
-**196/196 passing** — 154 unit + 40 integration + 2 performance.
+**235/235 passing** — 179 unit + 54 integration + 2 performance.
 
 | Project | Count | What is covered |
 | --- | --- | --- |

@@ -99,7 +99,7 @@ Honest, verifiable limitations — the application never claims more than it mea
 ## Verification boundary
 
 - This source tree was **compiled and unit/integration/performance-tested on Linux with the
-  .NET 10 SDK** (196 tests passing at v1.8.0 packaging time). The WPF runtime behaviors — window
+  .NET 10 SDK** (235 tests passing at v1.9.0 packaging time). The WPF runtime behaviors — window
   launch, keyboard focus visuals, tray icon, chart rendering on screen — require a Windows machine
   and were verified only by compilation and code review. Build and run on Windows first:
   `dotnet run --project src\NetworkDiagnostic.GUI`.

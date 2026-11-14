@@ -26,7 +26,7 @@
 
 ### Tests
 
-- New unit tests (profile gateway resolution, maintenance windows, current-breach evaluation, Wake-on-LAN/NTP/NAT/Wi-Fi advisor, weekly-report planner) and integration tests (dashboard tools endpoint contract, uptime math, settings transfer round-trip/security). Full-suite counts are finalized at packaging time.
+- New unit tests (profile gateway resolution, maintenance windows, current-breach evaluation, Wake-on-LAN/NTP/NAT/Wi-Fi advisor, weekly-report planner) and integration tests (dashboard tools endpoint contract, uptime math, settings transfer round-trip/security). Full suite: **235 tests** — 179 unit, 54 integration, 2 performance.
 
 ## 1.8.0 — 2026-11-13
 

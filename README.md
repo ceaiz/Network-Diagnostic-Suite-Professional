@@ -8,8 +8,9 @@ dashboard** that mirrors live data in the browser.
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
-> — 0 errors) and passes the full test suite (`dotnet test -c Release`). The WPF GUI itself can
-> only *run* on Windows 10/11. See `docs/LIMITATIONS.md`.
+> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **235 tests**: 179 unit,
+> 54 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
+> See `docs/LIMITATIONS.md`.
 
 ---
 
