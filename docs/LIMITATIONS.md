@@ -39,17 +39,28 @@ Honest, verifiable limitations — the application never claims more than it mea
 - **MAC vendor lookup** is an offline table of common manufacturers — unknown OUIs are reported
   as unknown, never guessed.
 - **Speed test** requires the Cloudflare endpoint to be reachable; some ISPs throttle it.
+- **Wake-on-LAN** (1.9.0) only sends the magic packet: the target must support WoL and have it
+  enabled in firmware/OS, and broadcast packets normally do not cross routers.
+- **NTP clock check** (1.9.0) is a single SNTP exchange; UDP/123 is blocked on some networks,
+  and the reported offset includes the path asymmetry of that one exchange.
+- **NAT / CGNAT check** (1.9.0) is a heuristic over the first traceroute hops: hops that do not
+  answer are skipped, so a path with early timeouts can be classified Unknown or understated.
 
 ## Monitoring
 
 - A paused monitor loop does not collect; availability windows during pause are simply absent.
-- Latency/loss/jitter alerts fire on threshold **crossing** only, so a sustained breach raises one
-  alert (by design; check the timeline for the outage window).
-- Monitoring profiles (1.8.0) are **defined** in `settings.json` (`MonitoringProfiles`); the
-  Settings page only selects which profile is active. A profile's gateway target is not part of
-  the profile — the Monitoring page's gateway field still applies.
-- Scheduled diagnostics (1.8.0) run only while the app is running (including minimized to the
-  tray); nothing runs while the app is closed, and a missed interval catches up with one run.
+- Latency/loss/jitter alerts fire on threshold **crossing** by default; a sustained breach raises
+  one alert (check the timeline for the outage window). Setting `AlertRepeatMinutes` (1.9.0) adds
+  "still ongoing" reminders on that interval, and maintenance windows suppress alerts entirely
+  while samples keep recording.
+- Monitoring profiles are edited in the Settings page (1.9.0; the definitions still live in
+  `settings.json`). A profile may set its own gateway target (1.9.0); a profile without one
+  leaves the Monitoring page's gateway field in charge.
+- Scheduled diagnostics (1.8.0) run while the app is running (including minimized to the tray),
+  and a missed interval catches up with one run. With **Windows Task Scheduler** mode (1.9.0)
+  they also run while the app is closed: the registered task launches the app headlessly
+  (`--scheduled-run`) for one run. The task is per-user and runs only while that user is
+  logged on (default schtasks behaviour).
 
 ## Reports and charts
 
@@ -58,21 +69,24 @@ Honest, verifiable limitations — the application never claims more than it mea
 - Interactive chart export (PNG/SVG) uses ScottPlot's exporters. SVG export depends on the chart
   contents and may be unsupported for some plots; the button surfaces the error instead of failing
   silently.
-- The Comparison report compares aggregate statistics of the two most recent sessions.
+- The Comparison report compares aggregate statistics of any two sessions selected on the
+  Reports page (1.9.0; before, it always used the two most recent).
 
 ## Web dashboard
 
 - Binds to `127.0.0.1` only. Since 1.7.0 it can **start/stop monitoring** through the
   token-authenticated `POST /api/monitoring/start` and `POST /api/monitoring/stop` endpoints;
-  it still cannot start ad-hoc probes or tools from the browser.
+  since 1.9.0 it can also run quick ping/DNS/HTTP probes through `POST /api/tools/run`
+  (same token check). Full diagnostic runs and the other tools remain Windows-app only.
 - `/api/*` and `/events` require an access token by default (Settings → Web dashboard). The app
   opens the browser with the token included; disabling the switch exposes the dashboard to any
   local process/user on this machine — only disable it knowingly.
 - On Windows, `HttpListener` binds to `localhost` without admin rights; if another process
   occupies the configured port, the dashboard reports the failure instead of crashing.
-- The Persian (`fa`) dashboard language (1.8.0) translates the page's UI strings; data values
-  produced by the server (monitoring state names, event messages, device kinds) stay in English,
-  and any UI string without a translation falls back to English.
+- The Persian (`fa`) dashboard language (1.8.0) translates the page's UI strings; since 1.9.0
+  the server-produced values are translated too — monitoring state names, device kinds, event
+  severities/categories and the known alert message templates (numbers preserved). Any other
+  free-text message and any string without a translation falls back to English.
 
 ## Settings and credentials
 
@@ -85,7 +99,7 @@ Honest, verifiable limitations — the application never claims more than it mea
 ## Verification boundary
 
 - This source tree was **compiled and unit/integration/performance-tested on Linux with the
-  .NET 10 SDK** (196 tests passing at v1.8.0 packaging time). The WPF runtime behaviors — window
+  .NET 10 SDK** (235 tests passing at v1.9.0 packaging time). The WPF runtime behaviors — window
   launch, keyboard focus visuals, tray icon, chart rendering on screen — require a Windows machine
   and were verified only by compilation and code review. Build and run on Windows first:
   `dotnet run --project src\NetworkDiagnostic.GUI`.

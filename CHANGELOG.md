@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.9.0 — 2026-11-14
+
+### Added
+
+- **Monitoring profile editor** — profiles are now authored in the app (Settings → Monitoring profile): add/delete profiles and edit every field, including the new **gateway target**, which the resolver now returns as part of the effective configuration and the monitor start path prefers over the Monitoring page's gateway field. Blank/invalid numeric fields are treated as "no override", exactly like the resolver's fallbacks.
+- **Alert repeat reminders** — a sustained breach (latency/loss/jitter above threshold, gateway or Internet down) is re-reported every `AlertRepeatMinutes` (0 = off, the previous behaviour) with a "Still ongoing." suffix, driven by a new pure `AlertRules.CurrentBreaches` evaluation.
+- **Maintenance windows** — recurring weekly windows (`MaintenanceWindows`: start/end local times, optional weekday list, overnight wraps) during which alerts are suppressed while samples keep recording; the first window is edited in Settings, additional windows can be authored in settings.json and are preserved on save.
+- **Alert sound** — an optional Windows exclamation sound when a monitoring alert is raised (`Notifications.SoundOnAlert`), alongside the existing toast and outbound channels.
+- **Web dashboard quick tools** — a token-authenticated `POST /api/tools/run` endpoint (ping / dns / http) with a Quick tools panel on the Live Monitoring view; same auth, verb and error contract as the monitoring-control endpoints.
+- **Persian dashboard: server values** — the `fa` page now also translates what the server produces: monitoring state names, device kinds, event severities/categories and the known alert message templates (via a pattern-based message translator in the page script, numbers preserved). Wire values stay English so page logic is unaffected.
+- **Uptime report** — a fifth report type that merges every stored monitoring session and summarizes availability per probe (Internet/gateway/DNS/HTTP), outage count, longest outage and averages (`UptimeCalculator`), rendered in all four formats (JSON/TXT/HTML/XLSX).
+- **Scheduled diagnostics via Windows Task Scheduler** — `Scheduling.UseTaskScheduler` registers a per-user task that launches the app with `--scheduled-run`, so scheduled runs happen even while the app is closed; the headless run performs one scheduled run and exits, and the in-app timer steps aside for that schedule. The Settings save flow keeps the registered task in sync.
+- **CLI mode** — `--cli ping|dns|http|quick|full [target]` runs one command against the app's services, prints the result to the console and exits with a status code. Headless invocations use their own single-instance mutex and never show UI.
+- **New tools** — **Wake-on-LAN** (magic packet to a MAC, optional broadcast address), **NTP Clock Check** (SNTP offset/round-trip against a time server) and **NAT / CGNAT Check** (classifies direct / single NAT / double NAT / ISP CGNAT from the first traceroute hops plus the public IP). The Wi-Fi Analyzer now also **recommends the least congested channel** per band.
+- **Automatic history retention** — `HistoryRetentionDays` (0 = keep everything) purges older sessions once at startup.
+- **Settings export/import** — all settings (including credentials) can be exported to a password-protected file (AES-256 + PBKDF2-SHA256 + HMAC integrity) and imported on any machine; a wrong password or tampered file is rejected cleanly.
+- **One-click support bundle** — collects redacted settings (both credentials replaced by a marker), environment info, the newest log file and a database backup into a zip in the Exports folder.
+- **Weekly report email** — once a week (configurable day/time) an uptime summary of the last 7 days is emailed through the configured SMTP channel; the ISO-week key is persisted after each attempt so a week is reported exactly once.
+
+### Changed
+
+- **Comparison report** — now compares any two sessions chosen in two pickers on the Reports page (defaulting to the two most recent, as before) instead of always the two most recent.
+- **Monitoring engine alert wiring (fix)** — the engine passed the *current* sample's latency/jitter to the threshold-crossing rules as the "previous" values, which suppressed genuine crossings; it now passes the previous sample's values, so latency/jitter alerts fire exactly on crossing as documented.
+
+### Tests
+
+- New unit tests (profile gateway resolution, maintenance windows, current-breach evaluation, Wake-on-LAN/NTP/NAT/Wi-Fi advisor, weekly-report planner) and integration tests (dashboard tools endpoint contract, uptime math, settings transfer round-trip/security). Full suite: **235 tests** — 179 unit, 54 integration, 2 performance.
+
 ## 1.8.0 — 2026-11-13
 
 ### Added

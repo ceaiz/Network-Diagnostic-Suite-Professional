@@ -75,6 +75,28 @@ public sealed class NotificationService : INotificationService, IDisposable
         return SendCoreAsync(settingsOverride ?? CurrentSettings(), requireMasterSwitch: false, subject, body, ct);
     }
 
+    public Task<NotificationResult> SendEmailAsync(string subject, string body, CancellationToken ct = default)
+    {
+        // Email only: a copy of the current settings with the Telegram channel
+        // switched off, so the report never lands in the alert chat.
+        var current = CurrentSettings();
+        var emailOnly = new NotificationSettings
+        {
+            Enabled = current.Enabled,
+            SoundOnAlert = current.SoundOnAlert,
+            TelegramEnabled = false,
+            SmtpEnabled = current.SmtpEnabled,
+            SmtpHost = current.SmtpHost,
+            SmtpPort = current.SmtpPort,
+            SmtpUseSsl = current.SmtpUseSsl,
+            SmtpUsername = current.SmtpUsername,
+            SmtpPassword = current.SmtpPassword,
+            SmtpFrom = current.SmtpFrom,
+            SmtpTo = current.SmtpTo
+        };
+        return SendCoreAsync(emailOnly, requireMasterSwitch: false, subject, body, ct);
+    }
+
     private NotificationSettings CurrentSettings()
     {
         try

@@ -100,6 +100,27 @@ public sealed class MonitoringProfilesTests
     }
 
     [Fact]
+    public void Resolve_includes_profile_gateway_target()
+    {
+        var s = Globals();
+        s.MonitoringProfiles.Add(new MonitoringProfile { Name = "Office", GatewayTarget = " 192.168.1.1 " });
+        s.ActiveMonitoringProfile = "Office";
+
+        var config = MonitoringProfiles.Resolve(s);
+        Assert.Equal("192.168.1.1", config.GatewayTarget);
+    }
+
+    [Fact]
+    public void Resolve_gateway_is_null_without_a_profile_gateway()
+    {
+        var s = Globals();
+        Assert.Null(MonitoringProfiles.Resolve(s).GatewayTarget);
+        s.MonitoringProfiles.Add(new MonitoringProfile { Name = "Office", GatewayTarget = "   " });
+        s.ActiveMonitoringProfile = "Office";
+        Assert.Null(MonitoringProfiles.Resolve(s).GatewayTarget);
+    }
+
+    [Fact]
     public void Find_returns_null_for_blank_or_missing_names()
     {
         var s = Globals();

@@ -39,6 +39,14 @@
                                    Foreground="{DynamicResource Brush.TextSecondary}" FontSize="13"
                                    Visibility="{Binding IsSessionsEmpty, Converter={StaticResource BoolToVis}}"/>
                     </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="Comparison sessions:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding CompareFirst}" DisplayMemberPath="Name" Width="220" AutomationProperties.Name="First comparison session"/>
+                        <TextBlock Text="vs" VerticalAlignment="Center" Margin="8,0,8,0"/>
+                        <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding CompareSecond}" DisplayMemberPath="Name" Width="220" AutomationProperties.Name="Second comparison session"/>
+                        <TextBlock Text="(only used by the Comparison report; Uptime needs no session — it covers all monitoring data)" VerticalAlignment="Center" Margin="10,0,0,0"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </StackPanel>

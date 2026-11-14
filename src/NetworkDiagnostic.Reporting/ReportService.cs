@@ -25,6 +25,7 @@ public sealed class ReportService
             "Executive" => await BuildExecutiveAsync(request, ct),
             "Monitoring" => await BuildMonitoringAsync(request, ct),
             "Comparison" => await BuildComparisonAsync(request, ct),
+            "Uptime" => await BuildUptimeAsync(request, ct),
             _ => await BuildTechnicalAsync(request, ct)
         };
         return Render(document, request.OutputDirectory);
@@ -135,6 +136,53 @@ public sealed class ReportService
             $"{outageDetails(samples)}", []));
         doc.Sections.Add(new ReportSectionData("Alerts and recovery events", null, [ReportContent.EventsTable(detail.Events)]));
         doc.Sections.Add(new ReportSectionData("Sample history", null, [ReportContent.MonitoringTable(samples)]));
+        return doc;
+    }
+
+    /// <summary>
+    /// Uptime report (v1.9.0): merges the samples of every stored monitoring
+    /// session and summarizes availability per probe, outages and averages.
+    /// Unlike the other report types it is not tied to one selected session.
+    /// </summary>
+    public async Task<ReportDocument> BuildUptimeAsync(ReportRequest request, CancellationToken ct = default)
+    {
+        var doc = new ReportDocument { ReportType = "Uptime", Title = request.Title, Subtitle = "Availability across all stored monitoring sessions" };
+        var monitorSessions = await _sessions.ListSessionsAsync(new SessionFilter(null, "monitor", null, null, 200));
+        var samples = new List<MonitorSampleModel>();
+        var sessionsUsed = 0;
+        foreach (var summary in monitorSessions)
+        {
+            var detail = await _sessions.GetSessionDetailAsync(summary.Id);
+            if (detail is null || detail.MonitorSamples.Count == 0) continue;
+            sessionsUsed++;
+            samples.AddRange(detail.MonitorSamples);
+        }
+        var uptime = UptimeCalculator.Compute(samples);
+        doc.HeaderFields.Add(("Monitoring sessions", sessionsUsed.ToString()));
+        doc.HeaderFields.Add(("Samples", uptime.SampleCount.ToString()));
+        if (uptime.FirstSample is { } first && uptime.LastSample is { } last)
+            doc.HeaderFields.Add(("Covered period",
+                $"{first.ToLocalTime():yyyy-MM-dd HH:mm} to {last.ToLocalTime():yyyy-MM-dd HH:mm}"));
+        if (uptime.SampleCount == 0)
+        {
+            doc.Sections.Add(new ReportSectionData("No monitoring data",
+                "No monitoring sessions with samples are stored yet. Run monitoring first, then generate this report.", []));
+            return doc;
+        }
+        doc.HeaderFields.Add(("Internet availability", $"{uptime.InternetAvailabilityPercent:F2}%"));
+        doc.HeaderFields.Add(("Outages", uptime.OutageCount.ToString()));
+        doc.HeaderFields.Add(("Longest outage", uptime.LongestOutage.ToString(@"hh\:mm\:ss")));
+        var table = new ReportTable("Availability by probe",
+            ["Probe", "Availability"],
+            [
+                new List<string> { "Internet", $"{uptime.InternetAvailabilityPercent:F2}%" },
+                new List<string> { "Gateway", $"{uptime.GatewayAvailabilityPercent:F2}%" },
+                new List<string> { "DNS", $"{uptime.DnsAvailabilityPercent:F2}%" },
+                new List<string> { "HTTP", $"{uptime.HttpAvailabilityPercent:F2}%" },
+                new List<string> { "Average latency", uptime.AverageLatencyMs is { } l ? $"{l:F1} ms" : "n/a" },
+                new List<string> { "Average packet loss", uptime.AverageLossPercent is { } p ? $"{p:F2}%" : "n/a" }
+            ]);
+        doc.Sections.Add(new ReportSectionData("Availability", null, [table]));
         return doc;
     }
 

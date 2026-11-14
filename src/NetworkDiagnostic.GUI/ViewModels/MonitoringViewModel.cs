@@ -113,11 +113,14 @@ public partial class MonitoringViewModel : ObservableObject
         LatencySeries.Clear(); LossSeries.Clear(); JitterSeries.Clear();
         DnsSeries.Clear(); HttpSeries.Clear(); QualitySeries.Clear();
         Events.Clear(); SampleCount = 0; AvailabilityPercent = 100; AvgLatency = 0; StabilityScore = 0;
+        // A profile gateway (v1.9.0) wins over the typed gateway field.
+        var gateway = config.GatewayTarget
+            ?? (string.IsNullOrWhiteSpace(GatewayTarget) ? null : GatewayTarget.Trim());
         _sessionId = await _sessions.CreateSessionAsync($"Monitor {DateTime.Now:yyyy-MM-dd HH:mm}", "monitor",
-            string.IsNullOrWhiteSpace(GatewayTarget) ? "Gateway: auto" : $"Gateway: {GatewayTarget.Trim()}");
+            gateway is null ? "Gateway: auto" : $"Gateway: {gateway}");
         try
         {
-            await _engine.StartAsync(string.IsNullOrWhiteSpace(GatewayTarget) ? null : GatewayTarget.Trim(),
+            await _engine.StartAsync(gateway,
                 interval, config.LatencyWarningMs, config.LossWarningPercent,
                 config.JitterWarningMs, _sessionId,
                 new ProbeTargets
@@ -125,7 +128,10 @@ public partial class MonitoringViewModel : ObservableObject
                     InternetHost = config.InternetHost,
                     DnsName = config.DnsName,
                     HttpUrl = config.HttpUrl
-                });
+                },
+                alertRepeatMinutes: _settings.Current.AlertRepeatMinutes,
+                alertsSuppressed: ts => MaintenanceSchedule.IsSuppressed(
+                    TimeZoneInfo.ConvertTime(ts, TimeZoneInfo.Local), _settings.Current.MaintenanceWindows));
             _notifier.ShowToast(config.FromProfile
                 ? $"Monitoring started (interval {interval} s, profile '{config.ProfileName}')."
                 : $"Monitoring started (interval {interval} s).", "Good");

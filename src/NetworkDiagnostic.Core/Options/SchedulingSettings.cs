@@ -18,6 +18,11 @@ public sealed class SchedulingSettings
     /// <summary>Hours between runs, 1–168. Values outside the range disable scheduling.</summary>
     public int EveryHours { get; set; } = 24;
     public bool ExportReport { get; set; } = true;
+    /// <summary>Register the schedule with Windows Task Scheduler (v1.9.0) so
+    /// runs happen even while the app is closed: the task launches the app
+    /// with --scheduled-run, which performs one run headlessly and exits.
+    /// The in-app timer stays off for this schedule while this is set.</summary>
+    public bool UseTaskScheduler { get; set; } = false;
     public DateTimeOffset? LastRunUtc { get; set; }
 }
 

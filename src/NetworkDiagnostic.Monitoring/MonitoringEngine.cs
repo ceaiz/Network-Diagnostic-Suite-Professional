@@ -66,6 +66,35 @@ public static class AlertRules
         return alerts;
     }
 
+    /// <summary>
+    /// The conditions breached by this sample right now (v1.9.0), keyed by
+    /// "Category|Target" with a representative event for each. Used by the
+    /// engine's repeat reminders: a breach that stays active is re-reported
+    /// on the configured interval instead of only at the crossing moment.
+    /// DNS failures are excluded — they already re-report on every sample.
+    /// </summary>
+    public static IReadOnlyDictionary<string, NetworkEvent> CurrentBreaches(
+        MonitorSampleModel sample, double latencyWarningMs, double lossWarningPercent, double jitterWarningMs)
+    {
+        var breaches = new Dictionary<string, NetworkEvent>();
+        void Add(EventCategory cat, EventSeverity sev, string target, string message) =>
+            breaches[cat + "|" + target] = New(sample.Timestamp, cat, sev, target, message);
+        if (!sample.GatewayUp)
+            Add(EventCategory.Gateway, EventSeverity.Critical, "gateway", "Gateway is unreachable.");
+        if (!sample.InternetUp)
+            Add(EventCategory.Connectivity, EventSeverity.Critical, "internet", "Internet connectivity is down.");
+        if (sample.InternetMs is > 0 && sample.InternetMs >= latencyWarningMs)
+            Add(EventCategory.Latency, EventSeverity.Warning, "internet",
+                $"Latency {sample.InternetMs:F0} ms is above the {latencyWarningMs:F0} ms threshold.");
+        if (sample.LossPercent is > 0 && sample.LossPercent >= lossWarningPercent)
+            Add(EventCategory.PacketLoss, EventSeverity.Warning, "internet",
+                $"Packet loss {sample.LossPercent:F1}% is above the {lossWarningPercent:F1}% threshold.");
+        if (sample.JitterMs is > 0 && sample.JitterMs >= jitterWarningMs)
+            Add(EventCategory.Jitter, EventSeverity.Warning, "internet",
+                $"Jitter {sample.JitterMs:F0} ms is above the {jitterWarningMs:F0} ms threshold.");
+        return breaches;
+    }
+
     private static NetworkEvent New(DateTimeOffset ts, EventCategory cat, EventSeverity sev, string target, string message) =>
         new(ts, cat, sev, target, message, message);
 }
@@ -120,7 +149,8 @@ public sealed class MonitoringEngine
     /// through <see cref="Faulted"/>/<see cref="StateChanged"/> instead of becoming unobserved tasks.
     /// </summary>
     public Task StartAsync(string? gateway, int intervalSeconds, double latencyWarningMs, double lossWarningPercent,
-        double jitterWarningMs, long sessionId, ProbeTargets? targets = null, CancellationToken externalCt = default)
+        double jitterWarningMs, long sessionId, ProbeTargets? targets = null, CancellationToken externalCt = default,
+        int alertRepeatMinutes = 0, Func<DateTimeOffset, bool>? alertsSuppressed = null)
     {
         Task loop;
         lock (_sync)
@@ -133,7 +163,8 @@ public sealed class MonitoringEngine
             _oldestPendingSample = DateTimeOffset.MinValue;
             _cts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
             loop = _loop = RunLoopAsync(gateway, Math.Clamp(intervalSeconds, 1, 3600), latencyWarningMs,
-                lossWarningPercent, jitterWarningMs, sessionId, _cts.Token);
+                lossWarningPercent, jitterWarningMs, sessionId, _cts.Token,
+                alertRepeatMinutes is >= 1 and <= 1440 ? alertRepeatMinutes : 0, alertsSuppressed);
             _ = loop.ContinueWith(static t =>
             {
                 // Observe loop faults so they never become unobserved task exceptions.
@@ -197,12 +228,17 @@ public sealed class MonitoringEngine
     }
 
     private async Task RunLoopAsync(string? gateway, int intervalSeconds, double latencyWarningMs,
-        double lossWarningPercent, double jitterWarningMs, long sessionId, CancellationToken ct)
+        double lossWarningPercent, double jitterWarningMs, long sessionId, CancellationToken ct,
+        int alertRepeatMinutes = 0, Func<DateTimeOffset, bool>? alertsSuppressed = null)
     {
         var previousInternetUp = true;
         var previousGatewayUp = true;
         double? previousLoss = null;
         double? previousLatency = null;
+        double? previousJitter = null;
+        // v1.9.0: when each still-active breach last raised an alert, for the
+        // repeat reminders; and the maintenance-window suppression predicate.
+        var lastAlertByBreach = new Dictionary<string, DateTimeOffset>();
         var targets = _targets;
         try
         {
@@ -230,7 +266,13 @@ public sealed class MonitoringEngine
 
                 var latency = internetPing?.Statistics.AverageMs;
                 var jitter = latency.HasValue && previousLatency.HasValue ? Math.Abs(latency.Value - previousLatency.Value) : (double?)null;
+                // The rule engine needs the PREVIOUS sample's latency/jitter to
+                // detect crossings; capture them before overwriting (passing the
+                // current values made threshold alerts fire only by accident).
+                var rulePreviousLatency = previousLatency;
+                var rulePreviousJitter = previousJitter;
                 previousLatency = latency;
+                previousJitter = jitter;
                 var loss = internetPing?.Statistics.PacketLossPercent;
                 var sample = new MonitorSampleModel(
                     started, gatewayPing?.Statistics.AverageMs, latency, loss, jitter,
@@ -239,10 +281,11 @@ public sealed class MonitoringEngine
                     dnsResult?.Success == true, httpResult?.Success == true);
 
                 var alerts = AlertRules.Evaluate(sample, latencyWarningMs, lossWarningPercent, jitterWarningMs,
-                    previousInternetUp, previousGatewayUp, previousLoss, latency, jitter);
+                    previousInternetUp, previousGatewayUp, previousLoss, rulePreviousLatency, rulePreviousJitter);
                 previousInternetUp = sample.InternetUp;
                 previousGatewayUp = sample.GatewayUp;
                 previousLoss = loss;
+                var suppressed = alertsSuppressed is not null && alertsSuppressed(sample.Timestamp);
 
                 try
                 {
@@ -259,16 +302,59 @@ public sealed class MonitoringEngine
                     // Persistence/subscriber faults must not kill the loop; surface and continue.
                     RaiseFault(ex);
                 }
+                if (!suppressed)
+                {
+                    foreach (var alert in alerts)
+                    {
+                        try
+                        {
+                            AlertRaised?.Invoke(this, alert);
+                            await _events.RecordAsync(alert with { SessionId = sessionId });
+                        }
+                        catch (Exception ex)
+                        {
+                            RaiseFault(ex);
+                        }
+                    }
+                }
+                // v1.9.0 repeat reminders: track still-active breaches and
+                // re-report each one every alertRepeatMinutes (0 = off).
+                var breaches = AlertRules.CurrentBreaches(sample, latencyWarningMs, lossWarningPercent, jitterWarningMs);
                 foreach (var alert in alerts)
                 {
-                    try
+                    var key = alert.Category + "|" + alert.Target;
+                    if (breaches.ContainsKey(key)) lastAlertByBreach[key] = sample.Timestamp;
+                }
+                foreach (var key in lastAlertByBreach.Keys.Where(k => !breaches.ContainsKey(k)).ToList())
+                    lastAlertByBreach.Remove(key);
+                if (alertRepeatMinutes > 0 && !suppressed)
+                {
+                    var repeatSpan = TimeSpan.FromMinutes(alertRepeatMinutes);
+                    foreach (var (key, breach) in breaches)
                     {
-                        AlertRaised?.Invoke(this, alert);
-                        await _events.RecordAsync(alert with { SessionId = sessionId });
-                    }
-                    catch (Exception ex)
-                    {
-                        RaiseFault(ex);
+                        if (!lastAlertByBreach.TryGetValue(key, out var lastRaised))
+                        {
+                            // Breach seen without a crossing alert (e.g. the
+                            // monitor started mid-breach): start the clock now.
+                            lastAlertByBreach[key] = sample.Timestamp;
+                            continue;
+                        }
+                        if (sample.Timestamp - lastRaised < repeatSpan) continue;
+                        lastAlertByBreach[key] = sample.Timestamp;
+                        var reminder = breach with
+                        {
+                            Message = breach.Message + " Still ongoing.",
+                            Evidence = breach.Evidence + " Still ongoing."
+                        };
+                        try
+                        {
+                            AlertRaised?.Invoke(this, reminder);
+                            await _events.RecordAsync(reminder with { SessionId = sessionId });
+                        }
+                        catch (Exception ex)
+                        {
+                            RaiseFault(ex);
+                        }
                     }
                 }
                 var elapsed = DateTimeOffset.UtcNow - started;

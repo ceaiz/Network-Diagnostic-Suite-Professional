@@ -57,6 +57,45 @@ public sealed class DialogService
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 
+    /// <summary>Modal password prompt (v1.9.0) built in code so view models stay
+    /// UI-free. Returns null when the user cancels or leaves the field empty.</summary>
+    public string? PromptPassword(string title, string prompt)
+    {
+        var box = new System.Windows.Controls.PasswordBox { Margin = new Thickness(0, 6, 0, 0) };
+        var window = new Window
+        {
+            Title = title,
+            Width = 360,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            Content = new System.Windows.Controls.StackPanel
+            {
+                Margin = new Thickness(14),
+                Children =
+                {
+                    new System.Windows.Controls.TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap },
+                    box
+                }
+            }
+        };
+        if (Application.Current?.MainWindow is { } owner) window.Owner = owner;
+        string? result = null;
+        var buttons = new System.Windows.Controls.StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            Margin = new Thickness(0, 10, 0, 0)
+        };
+        var ok = new System.Windows.Controls.Button { Content = "OK", Width = 80, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        var cancel = new System.Windows.Controls.Button { Content = "Cancel", Width = 80, IsCancel = true };
+        ok.Click += (_, _) => { result = box.Password.Length > 0 ? box.Password : null; window.DialogResult = true; };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        ((System.Windows.Controls.StackPanel)window.Content).Children.Add(buttons);
+        return window.ShowDialog() == true ? result : null;
+    }
+
     public string? PickFolder(string title = "Select folder")
     {
         var dialog = new Microsoft.Win32.OpenFileDialog

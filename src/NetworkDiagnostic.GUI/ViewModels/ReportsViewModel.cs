@@ -36,7 +36,11 @@ public partial class ReportsViewModel : ObservableObject
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string _statusText = "Pick a session and report type, then generate.";
 
-    public ObservableCollection<string> ReportTypes { get; } = ["Executive", "Technical", "Monitoring", "Comparison"];
+    public ObservableCollection<string> ReportTypes { get; } = ["Executive", "Technical", "Monitoring", "Comparison", "Uptime"];
+    /// <summary>The two sessions compared by the Comparison report (v1.9.0:
+    /// any two stored sessions, not just the two most recent).</summary>
+    [ObservableProperty] private SessionRow? _compareFirst;
+    [ObservableProperty] private SessionRow? _compareSecond;
     public ObservableCollection<SessionRow> Sessions { get; } = [];
     public ObservableCollection<GeneratedReport> Generated { get; } = [];
     public ObservableCollection<SectionOption> Sections { get; } =
@@ -55,6 +59,10 @@ public partial class ReportsViewModel : ObservableObject
             Sessions.Clear();
             foreach (var s in list)
                 Sessions.Add(new SessionRow(s.Id, s.Name, s.Type, s.StartedAt, s.QualityScore, s.AvgLatencyMs, s.AvgLossPercent, s.EventCount, s.SampleCount));
+            // Comparison defaults keep the old behaviour (two most recent) but
+            // are freely changeable in the two pickers.
+            CompareFirst ??= Sessions.ElementAtOrDefault(0);
+            CompareSecond ??= Sessions.ElementAtOrDefault(1);
         }
         catch (Exception ex) { StatusText = "Loading sessions failed: " + ex.Message; }
     }
@@ -63,14 +71,15 @@ public partial class ReportsViewModel : ObservableObject
     private async Task GenerateAsync()
     {
         if (IsBusy) return;
-        if (SelectedReportType != "Comparison" && SelectedSession is null)
+        if (SelectedReportType is not "Comparison" and not "Uptime" && SelectedSession is null)
         {
             _notifier.ShowToast("Select a session first.", "Warning");
             return;
         }
-        if (SelectedReportType == "Comparison" && Sessions.Count < 2)
+        if (SelectedReportType == "Comparison"
+            && (CompareFirst is null || CompareSecond is null || CompareFirst.Id == CompareSecond.Id))
         {
-            _notifier.ShowToast("The comparison report compares the two most recent sessions; store at least two.", "Warning");
+            _notifier.ShowToast("Pick two different sessions to compare.", "Warning");
             return;
         }
         IsBusy = true;
@@ -84,8 +93,8 @@ public partial class ReportsViewModel : ObservableObject
                 SelectedReportType,
                 $"{SelectedReportType} network report",
                 BuildSections(),
-                SelectedReportType == "Comparison" ? null : SelectedSession!.Id,
-                [.. Sessions.Take(2).Select(s => s.Id)],
+                SelectedReportType is "Comparison" or "Uptime" ? null : SelectedSession!.Id,
+                SelectedReportType == "Comparison" ? [CompareFirst!.Id, CompareSecond!.Id] : [],
                 outputDir);
             StatusText = "Generating report (JSON, TXT, HTML, XLSX)…";
             var generated = await _reports.GenerateAsync(request);

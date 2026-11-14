@@ -39,6 +39,12 @@ public interface INotificationService
     /// (<c>MonitoringEngine.AlertRaised</c>). Returns immediately and never throws;
     /// failures are swallowed by design (there is no caller to report them to).</summary>
     void Notify(NetworkEvent alert);
+
+    /// <summary>Sends an arbitrary plain-text email through the configured SMTP
+    /// channel only (v1.9.0, for the weekly report). The master switch is not
+    /// consulted — the caller's own opt-in (the weekly-report setting) governs —
+    /// but the SMTP channel must be enabled and configured. Never throws.</summary>
+    Task<NotificationResult> SendEmailAsync(string subject, string body, CancellationToken ct = default);
 }
 
 /// <summary>Test seam for the SMTP transport: the production implementation wraps

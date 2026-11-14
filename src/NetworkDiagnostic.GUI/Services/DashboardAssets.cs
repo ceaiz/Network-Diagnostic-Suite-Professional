@@ -152,6 +152,19 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
         <span class="hint" id="monCtlState"></span>
       </div>
       <div class="ctl-error" id="monCtlError" role="alert" hidden></div>
+      <div class="card" style="margin-top:14px">
+        <h3 style="margin-top:0">Quick tools</h3>
+        <div class="toolbar">
+          <select id="toolKind" aria-label="Quick tool">
+            <option value="ping">Ping</option>
+            <option value="dns">DNS lookup</option>
+            <option value="http">HTTP check</option>
+          </select>
+          <input id="toolTarget" type="text" placeholder="Target (host, name or URL)" style="min-width:220px"/>
+          <button class="btn" id="btnToolRun" type="button">Run</button>
+        </div>
+        <pre id="toolResult" class="muted" style="white-space:pre-wrap;font-size:12.5px" hidden></pre>
+      </div>
       <div class="toolbar"><span class="hint">Window:</span><div class="seg" role="group" aria-label="Chart time window"><button type="button" data-mins="10" class="active">10 min</button><button type="button" data-mins="60">1 h</button><button type="button" data-mins="360">6 h</button></div><span class="hint window-note"></span></div>
       <div class="chart"><h3>Internet latency (ms)</h3><canvas id="c-lat2"></canvas></div>
       <div class="chart"><h3>Packet loss (%)</h3><canvas id="c-loss2"></canvas></div>
@@ -196,6 +209,32 @@ const $ = id => document.getElementById(id);
 const T = /*__I18N__*/{};
 const t = k => T[k] || k;
 const tf = (k, ...a) => { let s = t(k); a.forEach((v, i) => { s = s.split("{" + i + "}").join(String(v)); }); return s; };
+// Message translator (v1.9.0) for server-produced event messages: exact t()
+// lookup first, then template patterns whose dictionary keys carry {0}/{1}
+// placeholders (measured numbers in messages can never match a key verbatim).
+const tm = msg => {
+  if(!msg) return msg;
+  if(msg.endsWith(" Still ongoing.")) return tm(msg.slice(0, -15)) + t(" Still ongoing.");
+  const exact = T[msg];
+  if(exact) return exact;
+  for(const k of Object.keys(T)){
+    if(!k.includes("{0}")) continue;
+    const parts = k.split(/\{(\d+)\}/);
+    let pat = "^";
+    const order = [];
+    for(let i = 0; i < parts.length; i++){
+      if(i % 2 === 0) pat += parts[i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      else { pat += "(.+?)"; order.push(parseInt(parts[i], 10)); }
+    }
+    const m = msg.match(new RegExp(pat + "$"));
+    if(m){
+      let s = T[k];
+      order.forEach((n, i) => { s = s.split("{" + n + "}").join(m[i + 1]); });
+      return s;
+    }
+  }
+  return msg;
+};
 // Access token passthrough: the app opens this page with ?t=..., and every API/SSE call
 // must carry the same token (EventSource cannot send headers, so the query string is used).
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
@@ -348,8 +387,8 @@ function syncCtlButtons(){
   const running = state === "Running" || state === "Paused";
   $("btnStart").disabled = running;
   $("btnStop").disabled = !running;
-  $("monCtlState").textContent = state ? "· " + state : "";
-  $("monState").textContent = state ? "· " + state : "";
+  $("monCtlState").textContent = state ? "· " + t(state) : "";
+  $("monState").textContent = state ? "· " + t(state) : "";
 }
 async function controlMonitoring(action){
   const err = $("monCtlError");
@@ -373,6 +412,22 @@ async function controlMonitoring(action){
 $("btnStart").addEventListener("click", () => controlMonitoring("start"));
 $("btnStop").addEventListener("click", () => controlMonitoring("stop"));
 
+// --- Quick tools (POST /api/tools/run, same token as /api/*) -------------------
+async function runTool(){
+  const out = $("toolResult");
+  const target = $("toolTarget").value.trim();
+  out.hidden = false;
+  if(!target){ out.textContent = t("Enter a target first."); return; }
+  out.textContent = t("Running…");
+  try{
+    const res = await fetch(api("/api/tools/run"), { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ tool: $("toolKind").value, target }) });
+    const data = await res.json();
+    if(!res.ok || data.ok === false) throw new Error(data.error || tf("Request failed (HTTP {0})", res.status));
+    out.textContent = JSON.stringify(data.result, null, 2);
+  } catch(e){ out.textContent = tf("Probe failed: {0}", e.message); }
+}
+$("btnToolRun").addEventListener("click", runTool);
+
 function render(snap){
   lastSnap = snap;
   lastMessageAt = Date.now();
@@ -381,7 +436,7 @@ function render(snap){
       if(Array.isArray(snap.series[k])) hist[k] = snap.series[k].map(p => ({t: p[0], v: p[1]}));
   }
   const cards = [
-    [t("State"), snap.monitoring.state, snap.monitoring.state==="Running"?"good":snap.monitoring.state==="Paused"?"warn":"bad"],
+    [t("State"), t(snap.monitoring.state), snap.monitoring.state==="Running"?"good":snap.monitoring.state==="Paused"?"warn":"bad"],
     [t("Samples"), snap.monitoring.sampleCount, ""],
     [t("Availability"), snap.monitoring.availabilityPercent.toFixed(1)+"%", snap.monitoring.availabilityPercent>=97?"good":snap.monitoring.availabilityPercent>=90?"warn":"bad"],
     [t("Avg latency"), snap.monitoring.avgLatencyMs.toFixed(1)+" ms", snap.monitoring.avgLatencyMs<=150?"good":snap.monitoring.avgLatencyMs<=400?"warn":"bad"],
@@ -405,8 +460,8 @@ function render(snap){
   draw($("c-dns"), dns, "#9B6FD0", false, null, { label: t("DNS response"), unit: " ms" });
   draw($("c-http"), http, "#4EC9D4", false, null, { label: t("HTTP response"), unit: " ms" });
   $("eventList").innerHTML = snap.events.length
-    ? snap.events.map(e => '<div class="row"><span class="badge '+e.severity+'">'+e.severity+'</span>'+
-        e.message+'<div class="meta">'+fmtTime(e.time)+' · '+e.category+'</div></div>').join("")
+    ? snap.events.map(e => '<div class="row"><span class="badge '+e.severity+'">'+t(e.severity)+'</span>'+
+        esc(tm(e.message))+'<div class="meta">'+fmtTime(e.time)+' · '+t(e.category)+'</div></div>').join("")
     : '<div class="row muted">' + t("No events yet.") + '</div>';
 }
 
@@ -465,7 +520,7 @@ function selectNode(id){
   document.querySelectorAll("#topoMap .tnode").forEach(g => g.classList.toggle("sel", String(g.dataset.id) === String(id)));
   document.querySelectorAll("#topoTable tr[data-id]").forEach(tr => tr.classList.toggle("sel", String(tr.dataset.id) === String(id)));
   if(!n){ $("topoDetail").textContent = t("Select a device on the map to see its details."); return; }
-  $("topoDetail").textContent = n.label + "\n" + tf("IP: {0} · Type: {1}", n.ip || "—", n.kind) +
+  $("topoDetail").textContent = n.label + "\n" + tf("IP: {0} · Type: {1}", n.ip || "—", t(n.kind)) +
     "\n" + tf("Status: {0}", n.status === "online" ? t("online") : t("offline")) +
     (n.latencyMs != null ? tf(" · Latency: {0} ms", n.latencyMs.toFixed(1)) : "");
 }
@@ -494,7 +549,7 @@ async function loadTopology(){
     }
     for(const n of data.nodes){
       const r = (n.kind==="Local"||n.kind==="Gateway"?15:11);
-      const title = n.label + " · " + (n.ip || "") + " · " + n.kind + " · " + (n.status==="online"?t("online"):t("offline")) +
+      const title = n.label + " · " + (n.ip || "") + " · " + t(n.kind) + " · " + (n.status==="online"?t("online"):t("offline")) +
         (n.latencyMs!=null ? " · " + n.latencyMs.toFixed(1) + " ms" : "");
       svg += '<g class="tnode'+(String(n.id)===String(selectedNodeId)?" sel":"")+'" tabindex="0" role="button" data-id="'+esc(n.id)+'" aria-label="'+esc(title)+'">' +
         '<title>'+esc(title)+'</title>' +
@@ -511,7 +566,7 @@ async function loadTopology(){
     });
     if(selectedNodeId) selectNode(selectedNodeId);
     $("topoTable").innerHTML = '<table><thead><tr><th>'+t("Device")+'</th><th>'+t("IP")+'</th><th>'+t("Type")+'</th><th>'+t("Status")+'</th><th>'+t("Latency")+'</th></tr></thead><tbody>'+
-      data.nodes.map(n=>'<tr data-id="'+esc(n.id)+'" class="'+(String(n.id)===String(selectedNodeId)?"sel":"")+'"><td>'+esc(n.label)+'</td><td>'+esc(n.ip)+'</td><td>'+esc(n.kind)+'</td><td><span class="dot-node" style="background:'+nodeColor(n)+'"></span>'+(n.status==="online"?t("online"):t("offline"))+'</td><td>'+(n.latencyMs!=null? n.latencyMs.toFixed(1)+" ms":"—")+'</td></tr>').join("")+'</tbody></table>';
+      data.nodes.map(n=>'<tr data-id="'+esc(n.id)+'" class="'+(String(n.id)===String(selectedNodeId)?"sel":"")+'"><td>'+esc(n.label)+'</td><td>'+esc(n.ip)+'</td><td>'+esc(t(n.kind))+'</td><td><span class="dot-node" style="background:'+nodeColor(n)+'"></span>'+(n.status==="online"?t("online"):t("offline"))+'</td><td>'+(n.latencyMs!=null? n.latencyMs.toFixed(1)+" ms":"—")+'</td></tr>').join("")+'</tbody></table>';
     document.querySelectorAll("#topoTable tr[data-id]").forEach(tr => tr.addEventListener("click", () => selectNode(tr.dataset.id)));
   } catch(err){ $("topoMap").innerHTML = '<div class="row muted" style="padding:12px">' + t("Topology unavailable.") + '</div>'; }
 }
@@ -601,7 +656,37 @@ window.addEventListener("resize", ()=>{ if(lastSnap) render(lastSnap); });
           "IP": "IP",
           "Type": "نوع",
           "Status": "وضعیت",
-          "Latency": "تأخیر"
+          "Latency": "تأخیر",
+          "Running": "در حال اجرا",
+          "Paused": "متوقف موقت",
+          "Stopped": "متوقف",
+          "Unavailable": "در دسترس نیست",
+          "Local": "این دستگاه",
+          "Gateway": "گیت‌وی",
+          "Host": "میزبان",
+          "Informational": "اطلاعاتی",
+          "Warning": "هشدار",
+          "Critical": "بحرانی",
+          "Connectivity": "اتصال",
+          "PacketLoss": "از دست رفتن بسته",
+          "Dns": "DNS",
+          "Gateway became unreachable.": "گیت‌وی از دسترس خارج شد.",
+          "Gateway connectivity restored.": "اتصال گیت‌وی برقرار شد.",
+          "Internet connectivity lost.": "اتصال اینترنت قطع شد.",
+          "Internet connectivity restored.": "اتصال اینترنت برقرار شد.",
+          "Latency {0} ms crossed the {1} ms threshold.": "تأخیر {0} میلی‌ثانیه از آستانهٔ {1} میلی‌ثانیه عبور کرد.",
+          "Packet loss {0}% crossed the {1}% threshold.": "از دست رفتن بسته {0}٪ از آستانهٔ {1}٪ عبور کرد.",
+          "Jitter {0} ms crossed the {1} ms threshold.": "جیتر {0} میلی‌ثانیه از آستانهٔ {1} میلی‌ثانیه عبور کرد.",
+          "DNS probe failed while Internet reachability was confirmed.": "پروب DNS ناموفق بود، درحالی‌که اینترنت در دسترس است.",
+          "Gateway is unreachable.": "گیت‌وی در دسترس نیست.",
+          "Internet connectivity is down.": "اتصال اینترنت قطع است.",
+          "Latency {0} ms is above the {1} ms threshold.": "تأخیر {0} میلی‌ثانیه بالاتر از آستانهٔ {1} میلی‌ثانیه است.",
+          "Packet loss {0}% is above the {1}% threshold.": "از دست رفتن بسته {0}٪ بالاتر از آستانهٔ {1}٪ است.",
+          "Jitter {0} ms is above the {1} ms threshold.": "جیتر {0} میلی‌ثانیه بالاتر از آستانهٔ {1} میلی‌ثانیه است.",
+          " Still ongoing.": " — همچنان ادامه دارد",
+          "Enter a target first.": "ابتدا یک هدف وارد کنید.",
+          "Running…": "در حال اجرا…",
+          "Probe failed: {0}": "پروب ناموفق بود: {0}"
         }
         """;
 
@@ -636,6 +721,11 @@ window.addEventListener("resize", ()=>{ if(lastSnap) render(lastSnap); });
         html = html.Replace("<h2>Live monitoring <span", "<h2>پایش زنده <span");
         html = html.Replace(">Start monitoring</button>", ">شروع پایش</button>");
         html = html.Replace(">Stop monitoring</button>", ">توقف پایش</button>");
+        html = html.Replace("<h3 style=\"margin-top:0\">Quick tools</h3>", "<h3 style=\"margin-top:0\">ابزارهای سریع</h3>");
+        html = html.Replace(">DNS lookup</option>", ">جستجوی DNS</option>");
+        html = html.Replace(">HTTP check</option>", ">بررسی HTTP</option>");
+        html = html.Replace("placeholder=\"Target (host, name or URL)\"", "placeholder=\"هدف (هاست، نام یا URL)\"");
+        html = html.Replace("id=\"btnToolRun\" type=\"button\">Run</button>", "id=\"btnToolRun\" type=\"button\">اجرا</button>");
         html = html.Replace("<h2 style=\"margin-top:20px\">Events</h2>", "<h2 style=\"margin-top:20px\">رویدادها</h2>");
         html = html.Replace("<h2>Topology</h2>", "<h2>توپولوژی</h2>");
         html = html.Replace("Discovered devices, refreshed automatically. Run a discovery in the Windows app to populate the map.",

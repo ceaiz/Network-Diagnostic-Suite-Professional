@@ -55,9 +55,26 @@ public sealed class AppSettings
     public double WeightConnectivity { get; set; } = 0.14;
     public int MaxChartPoints { get; set; } = 5000;
 
+    /// <summary>Minutes between repeated "still ongoing" alert reminders for a
+    /// sustained threshold breach (v1.9.0). 0 = off (alerts fire on crossing
+    /// only, as before). Values outside 1-1440 are treated as off.</summary>
+    public int AlertRepeatMinutes { get; set; } = 0;
+
+    /// <summary>Maintenance windows (v1.9.0) during which monitoring alerts are
+    /// suppressed. Empty = no suppression.</summary>
+    public List<MaintenanceWindow> MaintenanceWindows { get; set; } = [];
+
+    /// <summary>Automatic history retention (v1.9.0): at startup, sessions older
+    /// than this many days are purged. 0 = keep everything (manual purge only).</summary>
+    public int HistoryRetentionDays { get; set; } = 0;
+
     /// <summary>Scheduled diagnostic runs (v1.8.0). Off by default; see
     /// <see cref="SchedulingSettings"/>.</summary>
     public SchedulingSettings Scheduling { get; set; } = new();
+
+    /// <summary>Weekly uptime report email (v1.9.0). Off by default; see
+    /// <see cref="WeeklyReportSettings"/>.</summary>
+    public WeeklyReportSettings WeeklyReport { get; set; } = new();
 
     /// <summary>Outbound alert notifications (Telegram bot + SMTP email).
     /// Everything is off by default with empty credentials. A settings file written
@@ -93,6 +110,10 @@ public sealed class NotificationSettings
     /// <summary>Master switch for alert notifications (test messages ignore this
     /// switch — they are an explicit user action — but still honour the per-channel switches).</summary>
     public bool Enabled { get; set; } = false;
+
+    /// <summary>Play the Windows exclamation sound when a monitoring alert is
+    /// raised (v1.9.0). Independent of the outbound channels above.</summary>
+    public bool SoundOnAlert { get; set; } = false;
 
     public bool TelegramEnabled { get; set; } = false;
     public string TelegramBotToken { get; set; } = string.Empty;
