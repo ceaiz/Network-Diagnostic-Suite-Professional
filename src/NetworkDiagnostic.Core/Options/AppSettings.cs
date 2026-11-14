@@ -64,9 +64,17 @@ public sealed class AppSettings
     /// suppressed. Empty = no suppression.</summary>
     public List<MaintenanceWindow> MaintenanceWindows { get; set; } = [];
 
+    /// <summary>Automatic history retention (v1.9.0): at startup, sessions older
+    /// than this many days are purged. 0 = keep everything (manual purge only).</summary>
+    public int HistoryRetentionDays { get; set; } = 0;
+
     /// <summary>Scheduled diagnostic runs (v1.8.0). Off by default; see
     /// <see cref="SchedulingSettings"/>.</summary>
     public SchedulingSettings Scheduling { get; set; } = new();
+
+    /// <summary>Weekly uptime report email (v1.9.0). Off by default; see
+    /// <see cref="WeeklyReportSettings"/>.</summary>
+    public WeeklyReportSettings WeeklyReport { get; set; } = new();
 
     /// <summary>Outbound alert notifications (Telegram bot + SMTP email).
     /// Everything is off by default with empty credentials. A settings file written

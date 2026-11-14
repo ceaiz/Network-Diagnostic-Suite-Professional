@@ -19,6 +19,9 @@ public sealed class WebDashboardService
     private readonly MonitoringViewModel _monitoring;
     private readonly TopologyViewModel _topology;
     private readonly NetworkInventoryService _inventory;
+    private readonly IPingService _ping;
+    private readonly IDnsService _dns;
+    private readonly IHttpProbeService _http;
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
     private readonly Microsoft.Extensions.Logging.ILogger<WebDashboardService> _logger;
@@ -46,12 +49,16 @@ public sealed class WebDashboardService
     public event EventHandler<bool>? StateChanged;
 
     public WebDashboardService(MonitoringViewModel monitoring, TopologyViewModel topology,
-        NetworkInventoryService inventory, ISettingsService settings, IUiNotifier notifier,
+        NetworkInventoryService inventory, IPingService ping, IDnsService dns, IHttpProbeService http,
+        ISettingsService settings, IUiNotifier notifier,
         Microsoft.Extensions.Logging.ILogger<WebDashboardService> logger)
     {
         _monitoring = monitoring;
         _topology = topology;
         _inventory = inventory;
+        _ping = ping;
+        _dns = dns;
+        _http = http;
         _settings = settings;
         _notifier = notifier;
         _logger = logger;
@@ -77,6 +84,7 @@ public sealed class WebDashboardService
             TopologyProvider = BuildTopologyAsync,
             StartMonitoring = ct => ControlMonitoringAsync(start: true, ct),
             StopMonitoring = ct => ControlMonitoringAsync(start: false, ct),
+            RunProbe = RunProbeAsync,
             Log = message => _logger.LogWarning("Web dashboard: {Message}", message)
         });
         try
@@ -160,6 +168,82 @@ public sealed class WebDashboardService
             return (false, "Monitoring did not stop.");
         _ = TriggerBroadcastAsync();
         return (true, null);
+    }
+
+    /// <summary>
+    /// Runs one ad-hoc probe for POST /api/tools/run (v1.9.0). The services are
+    /// the same singletons the Tools page uses; results are trimmed to the
+    /// fields a quick check needs. Unknown tools and unusable targets are
+    /// handler-reported failures (409), never exceptions.
+    /// </summary>
+    private async Task<(bool Ok, string? Error, object? Result)> RunProbeAsync(
+        DashboardProbeRequest request, CancellationToken ct)
+    {
+        try
+        {
+            switch (request.Tool)
+            {
+                case "ping":
+                {
+                    var ping = await _ping.PingOnceAsync(request.Target, 2000, ct);
+                    var stats = ping.Statistics;
+                    return (true, null, (object)new
+                    {
+                        tool = "ping",
+                        target = request.Target,
+                        sent = stats.Sent,
+                        received = stats.Received,
+                        lossPercent = Math.Round(stats.PacketLossPercent, 1),
+                        averageMs = stats.AverageMs is { } avg ? Math.Round(avg, 1) : (double?)null,
+                        reachable = stats.Received > 0
+                    });
+                }
+                case "dns":
+                {
+                    var answer = await _dns.QueryAsync(request.Target, "A", null, 3000, ct);
+                    return (true, null, (object)new
+                    {
+                        tool = "dns",
+                        target = request.Target,
+                        success = answer.Success,
+                        elapsedMs = Math.Round(answer.ElapsedMs, 1),
+                        answers = answer.Answers,
+                        error = answer.Error
+                    });
+                }
+                case "http":
+                {
+                    var url = request.Target.Contains("://", StringComparison.Ordinal)
+                        ? request.Target
+                        : "https://" + request.Target;
+                    var probe = await _http.ProbeAsync(url, 5000, ct);
+                    return (true, null, (object)new
+                    {
+                        tool = "http",
+                        target = url,
+                        success = probe.Success,
+                        statusCode = probe.StatusCode,
+                        totalMs = Math.Round(probe.TotalMs, 1),
+                        dnsMs = Math.Round(probe.DnsMs, 1),
+                        tcpMs = Math.Round(probe.TcpMs, 1),
+                        tlsMs = Math.Round(probe.TlsMs, 1),
+                        ttfbMs = Math.Round(probe.TtfbMs, 1),
+                        error = probe.Error
+                    });
+                }
+                default:
+                    return (false, $"Unknown tool '{request.Tool}'. Use ping, dns or http.", null);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "The probe timed out.", null);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Web dashboard probe failed.");
+            return (false, "The probe failed.", null);
+        }
     }
 
     private async Task<object?> BuildSnapshotAsync(CancellationToken ct)

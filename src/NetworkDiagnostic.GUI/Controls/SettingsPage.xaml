@@ -142,6 +142,8 @@
                     <StackPanel>
                         <CheckBox Content="Run a diagnostic automatically on a schedule (while the app is running)"
                                   IsChecked="{Binding SchedulingEnabled}" Margin="0,2"/>
+                        <CheckBox Content="Use Windows Task Scheduler — runs even when the app is closed (the task launches the app headlessly)"
+                                  IsChecked="{Binding SchedulingUseTaskScheduler}" Margin="0,6,0,2"/>
                         <Grid Margin="0,6,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <StackPanel>
@@ -160,6 +162,24 @@
                         </Grid>
                         <TextBlock Text="A schedule that has never run is due immediately; reports land in the Exports folder, one run folder per run."
                                    FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="Weekly report email">
+                    <StackPanel>
+                        <CheckBox Content="Email an uptime summary of the last 7 days once a week (uses the SMTP channel under Notifications)"
+                                  IsChecked="{Binding WeeklyReportEnabled}" Margin="0,2"/>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Day" Style="{StaticResource SectionLabel}"/>
+                                <ComboBox ItemsSource="{Binding WeekDays}" SelectedItem="{Binding WeeklyReportDay}"
+                                          AutomationProperties.Name="Weekly report day"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock Text="Time (HH:mm, local)" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding WeeklyReportTime}" AutomationProperties.Name="Weekly report time"/>
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </GroupBox>
                 <GroupBox Header="Application behaviour">
@@ -262,6 +282,16 @@
                             <TextBox Text="{Binding PurgeDays}" Width="50" VerticalAlignment="Center" AutomationProperties.Name="Purge sessions older than this many days"/>
                             <TextBlock Text="days" VerticalAlignment="Center" Margin="6,0,8,0"/>
                             <Button Command="{Binding PurgeOldCommand}" Content="Purge sessions older than…"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <TextBlock Text="Auto-delete history older than" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding HistoryRetentionDays}" Width="50" VerticalAlignment="Center" AutomationProperties.Name="Automatic history retention in days"/>
+                            <TextBlock Text="days at startup (0 = keep everything)" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <Button Command="{Binding ExportSettingsCommand}" Content="Export settings…" Margin="0,0,8,0"/>
+                            <Button Command="{Binding ImportSettingsCommand}" Content="Import settings…" Margin="0,0,8,0"/>
+                            <Button Command="{Binding CollectSupportBundleCommand}" Content="Collect support bundle"/>
                         </StackPanel>
                         <TextBlock Text="{Binding SettingsPath}" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,10,0,0"
                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding SettingsPath}"/>

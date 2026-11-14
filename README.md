@@ -4,15 +4,24 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 1.8.0** · Developed by **Amir Reza Jafari** ·
+**Version 1.9.0** · Developed by **Amir Reza Jafari** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
-> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **196 tests**: 154 unit,
-> 40 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
-> See `docs/LIMITATIONS.md`.
+> — 0 errors) and passes the full test suite (`dotnet test -c Release`). The WPF GUI itself can
+> only *run* on Windows 10/11. See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 1.9.0
+
+- **Profile editor** — monitoring profiles are now created and edited inside Settings (no more hand-editing settings.json), including a new per-profile **gateway target**.
+- **Smarter alerts** — sustained breaches re-alert on a configurable interval, maintenance windows silence alerts on a weekly schedule, and an optional alert sound joins the existing toast/Telegram/email channels. A wiring fix also makes latency/jitter alerts fire exactly on threshold crossing.
+- **Dashboard quick tools + fuller Persian** — run ping/DNS/HTTP probes from the web dashboard (`POST /api/tools/run`), and the Persian page now translates server-produced values too: state names, device kinds, severities and the alert message templates.
+- **Uptime report** — a new report type summarizing availability per probe, outages and averages across all stored monitoring sessions.
+- **Runs while closed** — scheduled diagnostics can register with Windows Task Scheduler (the app runs one schedule headlessly via `--scheduled-run`), and a new **CLI mode** (`--cli ping|dns|http|quick|full`) makes every check scriptable.
+- **New tools** — Wake-on-LAN, NTP Clock Check and a NAT/CGNAT detector; the Wi-Fi Analyzer now recommends the least congested channel.
+- **Housekeeping** — automatic history retention, password-protected settings export/import, a one-click support bundle (credentials redacted), a weekly uptime report email, and comparison reports between any two sessions.
 
 ## What's new in 1.8.0
 

@@ -80,7 +80,21 @@ public sealed class ScheduledRunService
     {
         var settings = _settings.Current;
         var schedule = settings.Scheduling;
+        if (schedule is { UseTaskScheduler: true }) return; // owned by Windows Task Scheduler
         if (!SchedulePlanner.IsDue(schedule, DateTimeOffset.UtcNow)) return;
+        await RunOnceAsync(ct);
+    }
+
+    /// <summary>
+    /// Performs one scheduled run right now, regardless of due-ness (v1.9.0):
+    /// used by the in-app timer when a run is due and by the headless
+    /// --scheduled-run entry point that Windows Task Scheduler launches while
+    /// the app is closed. The attempt timestamp is persisted even on failure.
+    /// </summary>
+    public async Task RunOnceAsync(CancellationToken ct)
+    {
+        var settings = _settings.Current;
+        var schedule = settings.Scheduling ?? new SchedulingSettings();
         if (Interlocked.Exchange(ref _running, 1) == 1) return; // a run is already in flight
         try
         {

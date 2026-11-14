@@ -21,7 +21,8 @@ public enum ToolKind
 {
     Ping, Traceroute, DnsLookup, ReverseDns, TcpPortChecker, IpScanner, SubnetCalculator,
     Whois, ArpTable, RouteTable, NetworkInterfaces, PublicIpInfo, MacLookup, HttpHeaders,
-    SslCertificate, SpeedTest, WiFiAnalyzer, ContinuousTraceroute
+    SslCertificate, SpeedTest, WiFiAnalyzer, ContinuousTraceroute,
+    WakeOnLan, NtpCheck, NatCheck
 }
 
 public sealed record ToolDefinition(ToolKind Kind, string Name, string Glyph, string Description,
@@ -42,6 +43,8 @@ public partial class ToolsViewModel : ObservableObject
     private readonly GeoIpService _geoIp;
     private readonly WhoisService _whois;
     private readonly WiFiSurveyService _wifiSurvey;
+    private readonly WakeOnLanService _wakeOnLan;
+    private readonly NtpService _ntp;
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
     private CancellationTokenSource? _cancellation;
@@ -49,11 +52,13 @@ public partial class ToolsViewModel : ObservableObject
     public ToolsViewModel(IPingService ping, ITracerouteService trace, IDnsService dns, DnsCache dnsCache,
         ITcpPortService ports, ILanDiscoveryService lan, IHttpProbeService http, IBandwidthTestService bandwidth,
         NetworkInventoryService inventory, GeoIpService geoIp, WhoisService whois,
-        WiFiSurveyService wifiSurvey, ISettingsService settings, IUiNotifier notifier)
+        WiFiSurveyService wifiSurvey, WakeOnLanService wakeOnLan, NtpService ntp,
+        ISettingsService settings, IUiNotifier notifier)
     {
         _ping = ping; _trace = trace; _dns = dns; _dnsCache = dnsCache; _ports = ports; _lan = lan; _http = http;
         _bandwidth = bandwidth; _inventory = inventory; _geoIp = geoIp; _whois = whois;
-        _wifiSurvey = wifiSurvey; _settings = settings; _notifier = notifier;
+        _wifiSurvey = wifiSurvey; _wakeOnLan = wakeOnLan; _ntp = ntp;
+        _settings = settings; _notifier = notifier;
         Tools =
         [
             new(ToolKind.Ping, "Ping Test", "\uE721", "ICMP echo to a host with per-packet results and statistics.",
@@ -90,8 +95,14 @@ public partial class ToolsViewModel : ObservableObject
                 "Host", "cloudflare.com", true, "Port (optional)", "443", false, "443"),
             new(ToolKind.SpeedTest, "Speed Test", "\uE9D5", "Download/upload measurement against speed.cloudflare.com (uses real data).",
                 "(cloudflare endpoint)", "", false, "MB per direction (1-100)", "10", true, "10"),
-            new(ToolKind.WiFiAnalyzer, "WiFi Analyzer", "\uE701", "Nearby access points: channel, band and signal; highlights channel overlap.",
+            new(ToolKind.WiFiAnalyzer, "WiFi Analyzer", "\uE701", "Nearby access points: channel, band and signal; highlights channel overlap and recommends the least congested channel.",
                 "(wireless survey)", "", false, "", "", false),
+            new(ToolKind.WakeOnLan, "Wake-on-LAN", "\uE7C3", "Sends a magic packet to wake a sleeping device on the local network.",
+                "MAC address", "00:1A:11:22:33:44", true, "Broadcast (optional)", "255.255.255.255", false, "255.255.255.255"),
+            new(ToolKind.NtpCheck, "NTP Clock Check", "\uE823", "Compares this PC's clock with an NTP time server and reports the offset.",
+                "NTP server", "pool.ntp.org", true, "", "", false),
+            new(ToolKind.NatCheck, "NAT / CGNAT Check", "\uE946", "Detects direct connection, single NAT, double NAT or ISP carrier-grade NAT from the first hops towards the Internet.",
+                "Trace target (optional)", "1.1.1.1", false, "", "", false),
         ];
         _selectedTool = Tools[0];
         Target = "1.1.1.1";
@@ -119,6 +130,9 @@ public partial class ToolsViewModel : ObservableObject
             ToolKind.DnsLookup => "cloudflare.com",
             ToolKind.ReverseDns => "1.1.1.1",
             ToolKind.Whois or ToolKind.SubnetCalculator or ToolKind.MacLookup => "",
+            ToolKind.WakeOnLan => "",
+            ToolKind.NtpCheck => "pool.ntp.org",
+            ToolKind.NatCheck => "1.1.1.1",
             _ => ""
         };
         DetailInput = value.DetailDefault ?? "";
@@ -208,6 +222,9 @@ public partial class ToolsViewModel : ObservableObject
                 case ToolKind.SslCertificate: await RunSslAsync(s, ct); break;
                 case ToolKind.SpeedTest: await RunSpeedTestAsync(s, ct); break;
                 case ToolKind.WiFiAnalyzer: RunWiFiAnalyzer(); break;
+                case ToolKind.WakeOnLan: await RunWakeOnLanAsync(ct); break;
+                case ToolKind.NtpCheck: await RunNtpCheckAsync(ct); break;
+                case ToolKind.NatCheck: await RunNatCheckAsync(ct); break;
                 default: throw new InvalidOperationException("Unknown tool.");
             }
             StatusText = $"{tool.Name} finished.";
@@ -566,6 +583,50 @@ public partial class ToolsViewModel : ObservableObject
         }
         else Append("No channel overlap detected among the visible networks.");
         Append($"  {networks.Count} network(s) visible");
+        var advice = WiFiChannelAdvisor.Advise(networks);
+        if (advice.Count > 0)
+        {
+            Append("Recommended channels (least congested):");
+            foreach (var a in advice)
+                Append($"  {a.Band}: channel {a.Channel} — {a.Reason}");
+        }
+    }
+
+    private async Task RunWakeOnLanAsync(CancellationToken ct)
+    {
+        var broadcast = string.IsNullOrWhiteSpace(DetailInput) ? "255.255.255.255" : DetailInput.Trim();
+        Append($"Sending magic packet to {Target.Trim()} via {broadcast}:9 …");
+        var sentTo = await _wakeOnLan.SendAsync(Target.Trim(), broadcast, 9, ct);
+        Append($"Magic packet sent to {sentTo}. If the device supports Wake-on-LAN and it is enabled in its firmware/OS, it should power on within a few seconds.");
+    }
+
+    private async Task RunNtpCheckAsync(CancellationToken ct)
+    {
+        var server = string.IsNullOrWhiteSpace(Target) ? "pool.ntp.org" : Target.Trim();
+        Append($"Querying {server} (UDP/123) …");
+        var result = await _ntp.CheckAsync(server, 3000, ct);
+        var direction = result.OffsetMs >= 0 ? "ahead of" : "behind";
+        Append($"Server time: {result.ServerTime.ToLocalTime():yyyy-MM-dd HH:mm:ss.fff}");
+        Append($"Clock offset: {result.OffsetMs:F1} ms (this PC is {direction} the server by {Math.Abs(result.OffsetMs):F1} ms)");
+        Append($"Round trip: {result.RoundTripMs:F1} ms");
+        Append(Math.Abs(result.OffsetMs) <= 1000
+            ? "Verdict: the clock is in good agreement with the time server."
+            : "Verdict: the clock differs noticeably — check the Windows time service and timezone.");
+    }
+
+    private async Task RunNatCheckAsync(CancellationToken ct)
+    {
+        var target = string.IsNullOrWhiteSpace(Target) ? "1.1.1.1" : Target.Trim();
+        Append($"Tracing the first hops towards {target} …");
+        var trace = await _trace.TraceAsync(target, 5, 2000, ct);
+        foreach (var hop in trace.Hops)
+            Append($"  Hop {hop.Hop}: {hop.Address ?? "(no reply)"}{(hop.TimedOut ? " — timed out" : "")}");
+        var (publicIp, _) = await _inventory.GetPublicIpAsync(ct);
+        var analysis = NatAnalyzer.Classify(trace.Hops.Select(h => h.Address).ToList(), publicIp);
+        Append($"Verdict: {analysis.Kind}");
+        Append(analysis.Summary);
+        foreach (var line in analysis.Evidence)
+            Append($"  · {line}");
     }
 
     /// <summary>Saves the tool output as TXT/JSON into Exports/Test_…/Network/.</summary>

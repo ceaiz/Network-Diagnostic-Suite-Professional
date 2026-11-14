@@ -41,27 +41,45 @@ public partial class App : Application
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
-        // Single-instance guard: a second instance signals the first one, shows a clear
-        // message and exits. The first instance listens for the signal and comes to front.
-        _singleInstanceMutex = new Mutex(initiallyOwned: true,
-            "Local\\NetworkDiagnosticSuiteProfessional.SingleInstance", out var createdNew);
-        if (!createdNew)
+        // Headless invocations (v1.9.0: --scheduled-run / --cli) guard on their
+        // own mutex and never show UI: a scheduled run must work while the app
+        // is closed, and a CLI call must not pop the "already running" dialog
+        // when the GUI happens to be open.
+        var headless = HeadlessMode.IsHeadless(e.Args);
+        if (headless)
         {
-            try
+            _singleInstanceMutex = new Mutex(initiallyOwned: true,
+                "Local\\NetworkDiagnosticSuiteProfessional.Headless", out var headlessNew);
+            if (!headlessNew)
             {
-                if (EventWaitHandle.TryOpenExisting(ActivateSignalName, out var signal))
-                {
-                    signal.Set();
-                    signal.Dispose();
-                }
+                Shutdown(0);
+                return;
             }
-            catch (Exception) { /* signaling is best-effort */ }
-            MessageBox.Show("Network Diagnostic Suite Professional is already running.",
-                "Already running", MessageBoxButton.OK, MessageBoxImage.Information);
-            Shutdown(0);
-            return;
         }
-        StartActivationListener();
+        else
+        {
+            // Single-instance guard: a second instance signals the first one, shows a clear
+            // message and exits. The first instance listens for the signal and comes to front.
+            _singleInstanceMutex = new Mutex(initiallyOwned: true,
+                "Local\\NetworkDiagnosticSuiteProfessional.SingleInstance", out var createdNew);
+            if (!createdNew)
+            {
+                try
+                {
+                    if (EventWaitHandle.TryOpenExisting(ActivateSignalName, out var signal))
+                    {
+                        signal.Set();
+                        signal.Dispose();
+                    }
+                }
+                catch (Exception) { /* signaling is best-effort */ }
+                MessageBox.Show("Network Diagnostic Suite Professional is already running.",
+                    "Already running", MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown(0);
+                return;
+            }
+            StartActivationListener();
+        }
 
         var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetworkDiagnosticSuiteProfessional");
         var services = new ServiceCollection();
@@ -102,6 +120,8 @@ public partial class App : Application
         services.AddSingleton<GeoIpService>();
         services.AddSingleton<WhoisService>();
         services.AddSingleton<WiFiSurveyService>();
+        services.AddSingleton<WakeOnLanService>();
+        services.AddSingleton<NtpService>();
         services.AddSingleton<UpdateService>();
         services.AddSingleton<IAnalyticsEngine, AnalyticsEngine>();
         services.AddSingleton<IQualityScorer, QualityScorer>();
@@ -116,6 +136,9 @@ public partial class App : Application
         services.AddSingleton<IUiNotifier>(sp => sp.GetRequiredService<UiNotifier>());
         services.AddSingleton<WebDashboardService>();
         services.AddSingleton<ScheduledRunService>();
+        services.AddSingleton<CliRunner>();
+        services.AddSingleton<TaskSchedulerService>();
+        services.AddSingleton<WeeklyReportService>();
         services.AddSingleton<TrayService>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<DashboardViewModel>();
@@ -142,6 +165,26 @@ public partial class App : Application
             MessageBox.Show($"Database initialization failed:\n{ex.Message}", "Startup error",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
+            return;
+        }
+
+        // Headless entry points (v1.9.0): run without a window and exit with a
+        // status code — 0 when the scheduled run / CLI command succeeded.
+        if (headless)
+        {
+            var exitCode = 0;
+            try
+            {
+                if (HeadlessMode.IsScheduledRun(e.Args))
+                    await _services.GetRequiredService<ScheduledRunService>().RunOnceAsync(CancellationToken.None);
+                else if (HeadlessMode.ParseCli(e.Args) is { } cli)
+                    exitCode = await _services.GetRequiredService<CliRunner>().RunAsync(cli.Command, cli.Target);
+            }
+            catch (Exception)
+            {
+                exitCode = 1;
+            }
+            Shutdown(exitCode);
             return;
         }
 
@@ -179,6 +222,24 @@ public partial class App : Application
         // Scheduled diagnostics: started unconditionally — the service checks
         // the opt-in schedule every 30 s and no-ops while it is disabled.
         _services.GetRequiredService<ScheduledRunService>().Start();
+
+        // Weekly uptime report email: also unconditional — the service checks
+        // its own opt-in setting every minute and no-ops while disabled.
+        _services.GetRequiredService<WeeklyReportService>().Start();
+
+        // Automatic history retention (v1.9.0): purge sessions older than the
+        // configured window once at startup; 0 keeps everything. Best-effort —
+        // a failing purge must never block startup.
+        if (settings.HistoryRetentionDays > 0)
+        {
+            var store = _services.GetRequiredService<ISessionStore>();
+            var retentionDays = settings.HistoryRetentionDays;
+            _ = Task.Run(async () =>
+            {
+                try { await store.PurgeOlderThanAsync(DateTimeOffset.UtcNow.AddDays(-retentionDays)); }
+                catch (Exception) { /* best-effort housekeeping */ }
+            });
+        }
 
         if (settings.CheckUpdatesOnStart)
             _ = CheckForUpdatesAsync(delaySeconds: 15);

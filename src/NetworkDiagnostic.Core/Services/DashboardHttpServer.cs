@@ -6,6 +6,9 @@ using System.Threading.Channels;
 
 namespace NetworkDiagnostic.Core.Services;
 
+/// <summary>One ad-hoc probe request from POST /api/tools/run (v1.9.0).</summary>
+public sealed record DashboardProbeRequest(string Tool, string Target);
+
 /// <summary>Immutable configuration for <see cref="DashboardHttpServer"/>.</summary>
 public sealed class DashboardServerOptions
 {
@@ -24,6 +27,14 @@ public sealed class DashboardServerOptions
     /// </summary>
     public Func<CancellationToken, Task<(bool Ok, string? Error)>>? StartMonitoring { get; init; }
     public Func<CancellationToken, Task<(bool Ok, string? Error)>>? StopMonitoring { get; init; }
+    /// <summary>
+    /// Optional quick-probe handler (v1.9.0), supplied by the WPF adapter: runs one
+    /// ad-hoc probe (ping / dns / http) for POST /api/tools/run and returns the
+    /// result payload to serialize. Same contract as the monitoring handlers:
+    /// (false, error) answers 409, a null handler answers 503, and the route sits
+    /// behind the same /api/* token check as everything else.
+    /// </summary>
+    public Func<DashboardProbeRequest, CancellationToken, Task<(bool Ok, string? Error, object? Result)>>? RunProbe { get; init; }
     /// <summary>Optional log sink (keeps this dependency-free class decoupled from ILogger).</summary>
     public Action<string>? Log { get; init; }
 }
@@ -187,6 +198,9 @@ public sealed class DashboardHttpServer
                 case "/api/monitoring/stop":
                     await HandleMonitoringControlAsync(context, path, ct);
                     break;
+                case "/api/tools/run":
+                    await HandleToolsRunAsync(context, ct);
+                    break;
                 case "/":
                     await WriteTextAsync(context, _options.Html, "text/html; charset=utf-8", ct);
                     break;
@@ -290,6 +304,75 @@ public sealed class DashboardHttpServer
             return;
         }
         await WriteJsonAsync(context, new { ok = true, error = (string?)null }, ct);
+    }
+
+    /// <summary>
+    /// POST /api/tools/run (v1.9.0) with a JSON body {"tool":"ping|dns|http",
+    /// "target":"..."}. Auth is enforced by HandleAsync's /api/* token guard
+    /// before routing. Success: 200 {"ok":true,"result":...}. Bad body or an
+    /// unsupported tool: 400. Handler-reported failure: 409. No handler: 503.
+    /// </summary>
+    private async Task HandleToolsRunAsync(HttpListenerContext context, CancellationToken ct)
+    {
+        if (!string.Equals(context.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = 405;
+            context.Response.Headers["Allow"] = "POST";
+            await WriteJsonAsync(context, new { ok = false, error = "Method not allowed. Use POST." }, ct);
+            return;
+        }
+        if (_options.RunProbe is null)
+        {
+            context.Response.StatusCode = 503;
+            await WriteJsonAsync(context, new { ok = false, error = "Quick tools are not available." }, ct);
+            return;
+        }
+        DashboardProbeRequest request;
+        try
+        {
+            using var reader = new StreamReader(context.Request.InputStream, Encoding.UTF8);
+            var body = await reader.ReadToEndAsync(ct);
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var tool = root.TryGetProperty("tool", out var t) ? t.GetString() : null;
+            var target = root.TryGetProperty("target", out var tg) ? tg.GetString() : null;
+            if (string.IsNullOrWhiteSpace(tool) || string.IsNullOrWhiteSpace(target))
+            {
+                context.Response.StatusCode = 400;
+                await WriteJsonAsync(context, new { ok = false, error = "Both 'tool' and 'target' are required." }, ct);
+                return;
+            }
+            request = new DashboardProbeRequest(tool.Trim().ToLowerInvariant(), target.Trim());
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException)
+        {
+            context.Response.StatusCode = 400;
+            await WriteJsonAsync(context, new { ok = false, error = "Request body must be JSON with 'tool' and 'target'." }, ct);
+            return;
+        }
+        (bool Ok, string? Error, object? Result) result;
+        try
+        {
+            result = await _options.RunProbe(request, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _options.Log?.Invoke($"Dashboard tools run failed: {ex.GetType().Name}");
+            context.Response.StatusCode = 500;
+            await WriteJsonAsync(context, new { ok = false, error = "Internal server error." }, ct);
+            return;
+        }
+        if (!result.Ok)
+        {
+            context.Response.StatusCode = 409;
+            await WriteJsonAsync(context, new { ok = false, error = result.Error ?? "The probe failed." }, ct);
+            return;
+        }
+        await WriteJsonAsync(context, new { ok = true, error = (string?)null, result = result.Result }, ct);
     }
 
     private async Task HandleEventsAsync(HttpListenerContext context, CancellationToken ct)
