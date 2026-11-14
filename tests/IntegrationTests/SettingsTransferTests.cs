@@ -49,7 +49,13 @@ public sealed class SettingsTransferTests
     public void Tampered_export_is_rejected()
     {
         var exported = SettingsTransfer.Export(Sample(), "pw");
-        var tampered = exported.Replace("\"Data\":\"", "\"Data\":\"AAAA", StringComparison.Ordinal);
+        // Insert extra base64 characters at the start of the Data value
+        // (located structurally, independent of the JSON indentation).
+        var keyIndex = exported.IndexOf("\"Data\"", StringComparison.Ordinal);
+        Assert.True(keyIndex >= 0);
+        var colonIndex = exported.IndexOf(':', keyIndex);
+        var valueQuote = exported.IndexOf('"', colonIndex);
+        var tampered = exported.Insert(valueQuote + 1, "AAAA");
         Assert.NotEqual(exported, tampered);
         Assert.Throws<InvalidDataException>(() => SettingsTransfer.Import(tampered, "pw"));
     }
