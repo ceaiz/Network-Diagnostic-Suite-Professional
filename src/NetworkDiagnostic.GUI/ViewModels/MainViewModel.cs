@@ -1,11 +1,23 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.ComponentModel;
+using System.Windows.Data;
 using NetworkDiagnostic.GUI.Services;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
 
-public sealed record NavItem(string Title, string Glyph, int Index);
+/// <summary>One sidebar entry. <see cref="Title"/> is the stable English key the
+/// icon triggers in MainWindow.xaml match on; <see cref="DisplayTitle"/> is the
+/// localized label actually shown (v2.0.0).</summary>
+public sealed partial class NavItem(string title, string glyph, int index, string group) : ObservableObject
+{
+    public string Title { get; } = title;
+    public string Glyph { get; } = glyph;
+    public int Index { get; } = index;
+    public string Group { get; } = group;
+    [ObservableProperty] private string _displayTitle = title;
+}
 
 /// <summary>Shell view model: sidebar navigation, status bar text, toast notifications.</summary>
 public partial class MainViewModel : ObservableObject
@@ -22,18 +34,21 @@ public partial class MainViewModel : ObservableObject
         _notifier.ToastRequested += (message, severity) => _ = App.Current.Dispatcher.InvokeAsync(() => ShowToastInternal(message, severity));
         NavigationItems =
         [
-            new NavItem("Dashboard", "\uE80F", 0),
-            new NavItem("Diagnostics", "\uE9F9", 1),
-            new NavItem("Live Monitoring", "\uE7F4", 2),
-            new NavItem("Topology", "\uF265", 3),
-            new NavItem("Tools", "\uE77B", 4),
-            new NavItem("Analytics", "\uE9D2", 5),
-            new NavItem("Event Timeline", "\uE7C1", 6),
-            new NavItem("History", "\uE81C", 7),
-            new NavItem("Reports", "\uE8A5", 8),
-            new NavItem("Settings", "\uE713", 9),
-            new NavItem("About", "\uE946", 10)
+            new NavItem("Dashboard", "\uE80F", 0, "Monitoring"),
+            new NavItem("Diagnostics", "\uE9F9", 1, "Monitoring"),
+            new NavItem("Live Monitoring", "\uE7F4", 2, "Monitoring"),
+            new NavItem("Topology", "\uF265", 3, "Analysis"),
+            new NavItem("Tools", "\uE77B", 4, "Analysis"),
+            new NavItem("Analytics", "\uE9D2", 5, "Analysis"),
+            new NavItem("Event Timeline", "\uE7C1", 6, "Analysis"),
+            new NavItem("History", "\uE81C", 7, "System"),
+            new NavItem("Reports", "\uE8A5", 8, "System"),
+            new NavItem("Settings", "\uE713", 9, "System"),
+            new NavItem("About", "\uE946", 10, "System")
         ];
+        RefreshLocalizedTitles();
+        NavigationView = CollectionViewSource.GetDefaultView(NavigationItems);
+        NavigationView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(NavItem.Group)));
         _dashboard = dashboard; _diagnostics = diagnostics; _monitoring = monitoring;
         _topology = topology; _tools = tools; _analytics = analytics; _timeline = timeline;
         _history = history; _reports = reports; _settings = settings; _about = about;
@@ -41,6 +56,52 @@ public partial class MainViewModel : ObservableObject
     }
 
     public IReadOnlyList<NavItem> NavigationItems { get; }
+
+    /// <summary>Grouped view over <see cref="NavigationItems"/> for the sidebar (Monitoring / Analysis / System).</summary>
+    public ICollectionView NavigationView { get; }
+
+    /// <summary>Sidebar expanded (labels visible) vs collapsed to icons-only. Session-only state (v2.0.0).</summary>
+    [ObservableProperty] private bool _sidebarExpanded = true;
+
+    /// <summary>True while the local web dashboard is running (status-bar dot).</summary>
+    [ObservableProperty] private bool _dashboardRunning;
+    /// <summary>Status-bar text for the web dashboard, e.g. "Web dashboard: http://localhost:8787/".</summary>
+    [ObservableProperty] private string _dashboardStatusText = "";
+    /// <summary>Version chip text, from the assembly version (never a literal).</summary>
+    public string VersionText => "v" + UpdateService.CurrentVersion;
+
+    /// <summary>Called by the shell on a timer to keep the status-bar dashboard dot current.</summary>
+    public void RefreshDashboardState(bool running, string url)
+    {
+        DashboardRunning = running;
+        DashboardStatusText = running ? $"Web dashboard: {url}" : "Web dashboard stopped";
+    }
+
+    /// <summary>Re-resolves every sidebar label + group header from the active string dictionary.</summary>
+    public void RefreshLocalizedTitles()
+    {
+        foreach (var item in NavigationItems)
+            item.DisplayTitle = LocalizationService.Get("Str.Nav." + item.Title.Replace(" ", ""), item.Title);
+        GroupMonitoring = LocalizationService.Get("Str.Group.Monitoring", "MONITORING");
+        GroupAnalysis = LocalizationService.Get("Str.Group.Analysis", "ANALYSIS");
+        GroupSystem = LocalizationService.Get("Str.Group.System", "SYSTEM");
+        OnPropertyChanged(nameof(NavigationView));
+    }
+
+    [ObservableProperty] private string _groupMonitoring = "MONITORING";
+    [ObservableProperty] private string _groupAnalysis = "ANALYSIS";
+    [ObservableProperty] private string _groupSystem = "SYSTEM";
+
+    /// <summary>Group header text for a group key, localized.</summary>
+    public string GroupHeader(string group) => group switch
+    {
+        "Analysis" => GroupAnalysis,
+        "System" => GroupSystem,
+        _ => GroupMonitoring
+    };
+
+    /// <summary>Navigates to a page by nav index (quick-run / dashboard CTA).</summary>
+    public void NavigateTo(int index) => SelectedNavIndex = index;
 
     [ObservableProperty] private ObservableObject _currentViewModel;
     [ObservableProperty] private int _selectedNavIndex;

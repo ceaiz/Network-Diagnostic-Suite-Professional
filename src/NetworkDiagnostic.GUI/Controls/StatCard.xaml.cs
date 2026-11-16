@@ -4,7 +4,8 @@ using System.Windows.Media;
 
 namespace NetworkDiagnostic.GUI.Controls;
 
-public sealed record StatItem(string Title, string Value, string Status, string? Detail = null)
+public sealed record StatItem(string Title, string Value, string Status, string? Detail = null,
+    System.Collections.Generic.IReadOnlyList<double>? Spark = null)
 {
     public string StatusColor => Status switch
     {
@@ -42,6 +43,35 @@ public partial class StatCard : UserControl
     public string Status { get => (string)GetValue(StatusProperty); set => SetValue(StatusProperty, value); }
     public string Detail { get => (string)GetValue(DetailProperty); set => SetValue(DetailProperty, value); }
 
+    /// <summary>Optional sparkline samples (v2.0.0 dashboard refresh); null/empty hides the sparkline.</summary>
+    public static readonly DependencyProperty SparkPointsProperty = DependencyProperty.Register(
+        nameof(SparkPoints), typeof(System.Collections.Generic.IEnumerable<double>), typeof(StatCard),
+        new PropertyMetadata(null));
+
+    public System.Collections.Generic.IEnumerable<double>? SparkPoints
+    {
+        get => (System.Collections.Generic.IEnumerable<double>?)GetValue(SparkPointsProperty);
+        set => SetValue(SparkPointsProperty, value);
+    }
+
+    private void RedrawSparkline()
+    {
+        var values = SparkPoints?.ToList() ?? [];
+        Spark.Visibility = values.Count >= 2 ? Visibility.Visible : Visibility.Collapsed;
+        if (values.Count < 2) return;
+        var min = values.Min(); var max = values.Max();
+        var range = Math.Max(max - min, 0.001);
+        var points = new PointCollection();
+        for (var i = 0; i < values.Count; i++)
+        {
+            var x = i * (SparkCanvas.Width - 4) / (values.Count - 1) + 2;
+            var y = SparkCanvas.Height - 3 - (values[i] - min) / range * (SparkCanvas.Height - 6);
+            points.Add(new System.Windows.Point(x, y));
+        }
+        Spark.Points = points;
+        Spark.Stroke = StripeBrush;
+    }
+
     private System.Windows.Media.Brush StripeBrush => Status switch
     {
         "Good" => FindResource("Brush.Good") as System.Windows.Media.Brush ?? Brushes.Gray,
@@ -54,6 +84,7 @@ public partial class StatCard : UserControl
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        if (e.Property == SparkPointsProperty) RedrawSparkline();
         if (e.Property == StatusProperty)
         {
             Stripe.Fill = StripeBrush;
@@ -66,6 +97,7 @@ public partial class StatCard : UserControl
                 _ => "—"
             };
             StatusBadge.Foreground = StripeBrush;
+            RedrawSparkline();
         }
     }
 }

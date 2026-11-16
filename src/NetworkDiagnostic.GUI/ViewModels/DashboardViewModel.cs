@@ -25,6 +25,7 @@ public partial class DashboardViewModel : ObservableObject
     {
         _inventory = inventory; _ping = ping; _dns = dns; _http = http; _scorer = scorer;
         _settings = settings; _events = events; _eventRecorder = eventRecorder;
+        _autoRefresh = settings.Current.DashboardAutoRefresh;
         _eventRecorder.EventRecorded += async (_, e) =>
         {
             await App.Current.Dispatcher.InvokeAsync(() =>
@@ -36,7 +37,44 @@ public partial class DashboardViewModel : ObservableObject
     }
 
     public ObservableCollection<StatItem> Stats { get; } = [];
+    /// <summary>Headline status cards row (v2.0.0): Internet / Gateway / DNS / Latency / Loss / Uptime, with sparklines.</summary>
+    public ObservableCollection<StatItem> TopCards { get; } = [];
     public ObservableCollection<EventRow> RecentEvents { get; } = [];
+
+    /// <summary>Latency samples from dashboard refreshes, for the dashboard latency chart.</summary>
+    public NetworkDiagnostic.Core.Time.TimeSeriesBuffer LatencySeries { get; } = new(600);
+
+    private readonly List<double> _latencyHistory = [];
+    private readonly List<double> _lossHistory = [];
+    private readonly List<double> _gatewayHistory = [];
+    private readonly List<double> _dnsHistory = [];
+    private int _refreshCount;
+    private int _internetUpCount;
+
+    [ObservableProperty] private bool _hasData;
+
+    /// <summary>Dashboard auto-refresh toggle (persisted as AppSettings.DashboardAutoRefresh).</summary>
+    [ObservableProperty] private bool _autoRefresh = true;
+
+    partial void OnAutoRefreshChanged(bool value)
+    {
+        var current = _settings.Current;
+        if (current.DashboardAutoRefresh != value)
+        {
+            current.DashboardAutoRefresh = value;
+            _settings.Save(current);
+        }
+    }
+
+    /// <summary>Empty-state CTA: jump to the Diagnostics page and let the user run a full run there.</summary>
+    [RelayCommand]
+    private void RunDiagnostics() => App.GetService<MainViewModel>().NavigateTo(1);
+
+    private static void Push(List<double> history, double value)
+    {
+        history.Add(value);
+        while (history.Count > 30) history.RemoveAt(0);
+    }
 
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string _lastRefreshed = "Not refreshed yet";
@@ -58,6 +96,36 @@ public partial class DashboardViewModel : ObservableObject
 
             var input = new SessionAnalysisInput([internetPing], dns.Success ? [dns] : [], [], http.Success ? [http] : [], [], null, snapshot, []);
             var (score, _) = _scorer.Score(input, _settings.Current.ToWeights());
+
+            _refreshCount++;
+            if (snapshot.IPv4Internet == true) _internetUpCount++;
+            if (internetPing.Statistics.AverageMs is { } avgMs)
+            {
+                Push(_latencyHistory, avgMs);
+                LatencySeries.Add(DateTimeOffset.Now, avgMs);
+            }
+            Push(_lossHistory, internetPing.Statistics.PacketLossPercent);
+            if (gatewayPing?.Statistics.AverageMs is { } gwMs) Push(_gatewayHistory, gwMs);
+            if (dns.Success) Push(_dnsHistory, dns.ElapsedMs);
+
+            TopCards.Clear();
+            TopCards.Add(new StatItem("INTERNET", snapshot.IPv4Internet == true ? "Reachable" : "No ICMP reply",
+                snapshot.IPv4Internet == true ? "Good" : "Warning", "ICMP probe to 1.1.1.1 (IPv4)", [.. _latencyHistory]));
+            TopCards.Add(new StatItem("GATEWAY", gateway ?? "Not detected",
+                gatewayPing is { Statistics.Received: > 0 } ? "Good" : "Warning",
+                gatewayPing is null ? "No gateway found" : $"Avg {gatewayPing.Statistics.AverageMs:F1} ms", [.. _gatewayHistory]));
+            TopCards.Add(new StatItem("DNS", dns.Success ? "OK" : "Failed", dns.Success ? "Good" : "Warning",
+                $"{dns.Resolver} · {dns.ElapsedMs:F0} ms", [.. _dnsHistory]));
+            TopCards.Add(new StatItem("LATENCY", internetPing.Statistics.AverageMs?.ToString("F1") + " ms" ?? "N/A",
+                internetPing.Statistics.AverageMs is > 150 ? "Warning" : internetPing.Statistics.AverageMs is null ? "Neutral" : "Good",
+                $"Min {internetPing.Statistics.MinMs:F1} · Max {internetPing.Statistics.MaxMs:F1} ms", [.. _latencyHistory]));
+            TopCards.Add(new StatItem("LOSS", $"{internetPing.Statistics.PacketLossPercent:F1}%",
+                internetPing.Statistics.PacketLossPercent >= 5 ? "Critical" : internetPing.Statistics.PacketLossPercent >= 2 ? "Warning" : "Good",
+                $"{internetPing.Statistics.Received}/{internetPing.Statistics.Sent} replies", [.. _lossHistory]));
+            var uptime = _refreshCount == 0 ? 0 : _internetUpCount * 100.0 / _refreshCount;
+            TopCards.Add(new StatItem("UPTIME", $"{uptime:F0}%", uptime >= 99 ? "Good" : uptime >= 90 ? "Warning" : "Critical",
+                $"Internet reachable in {_internetUpCount}/{_refreshCount} dashboard snapshots"));
+            HasData = true;
 
             Stats.Clear();
             Stats.Add(new StatItem("INTERNET", snapshot.IPv4Internet == true ? "Reachable" : "No ICMP reply",

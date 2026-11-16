@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.0.0 — 2026-11-16
+
+### Added
+
+- **Multi-target live monitoring** — watch many hosts at once: targets (Ping or HTTP) are organized in groups, probed concurrently on their own interval, and shown as a color-status grid (Ok / Warning / Down). Alerts fire on transitions into Down and on recovery, honouring per-target alert switches, per-group muting (`MutedTargetGroups`) and the existing maintenance windows. The single-host engine, profiles and alert rules are unchanged.
+- **LAN discovery** — subnet scans (local subnet or a CIDR override, up to a /22) enumerate devices with IP, MAC, vendor (offline OUI table) and hostname. A known-device baseline is kept on disk; devices not in the baseline are flagged as new (matching by MAC, so DHCP address changes don't re-flag a known device) and can raise an alert event.
+- **Built-in speed test** — download / upload / latency measurement against configurable endpoints (Cloudflare by default, self-hosted servers work), with a 500-entry history and optional scheduled runs alongside scheduled diagnostics. Results are also recorded in the SQLite history store.
+- **SNMP monitoring** — SNMP v2c polling (SharpSnmpLib) of routers and switches: system name, uptime and the interface table (oper status, in/out octets). Device community strings are DPAPI-protected in settings.json like other credentials.
+- **Webhook alerts** — a third outbound alert channel next to Telegram and email: a generic JSON webhook with Discord and Slack payload shapes. The webhook URL is treated as a credential (DPAPI-protected, never logged).
+- **Traceroute map** — traceroute hops are geolocated (provider endpoint is configurable via `GeoIpEndpoint`, failures degrade gracefully per hop) and plotted on an offline map view: equirectangular projection with automatic route framing, grid, and hop markers; unlocated hops stay in the list view.
+- **History trends** — the SQLite store (schema v3) gains speed-test results and long-range trend queries: latency trends downsampled into bounded buckets and per-bucket uptime trends, exposed to Analytics. Sessions exported as JSON by earlier versions can be re-imported (idempotently).
+- **PDF reports** — every report type (including the uptime report) now also exports as a paginated PDF with repeating table headers and page numbers, alongside JSON/TXT/HTML/XLSX.
+- **Real auto-update** — when a newer release exists, the About page can download the installer from GitHub Releases and verify it against the published SHA-256 before offering to launch it. Download and launch are two separate, explicit user actions; nothing is ever downloaded or installed silently, and a failed verification deletes the download.
+- **Plugin tools** — user scripts (PowerShell, Python, …) declared by JSON manifests in a plugins folder appear in Tools next to the built-ins. Plugins are doubly opt-in (app-level switch + per-manifest `enabled`), run without a shell under a hard timeout with capped output capture.
+- **Packet capture** — a bounded capture tool (seconds + packet count caps) writing standard `.pcap` files via SharpPcap (Npcap), with a raw-socket fallback on Windows; off unless explicitly run.
+- **UI refresh + new app icon** — a new radar app icon (the taskbar now shows the real icon); dashboard status cards with sparklines, a real recent-events list and a latency chart; grouped, collapsible sidebar; Ctrl+K quick-run; richer status bar (web-dashboard state, version chip); light theme next to dark; Windows 11 Mica backdrop where available; and a bilingual English/Persian GUI (`GuiLanguage`) with RTL layout for Persian.
+
+### Notes
+
+- Settings files from 1.x upgrade in place: every 2.0 block defaults to off/empty, and new credentials (webhook URL, SNMP communities) are DPAPI-protected on first save.
+- Test suite: 475 tests (376 unit, 97 integration, 2 performance). See `docs/TESTING.md` and `docs/V2_FEATURES.md`.
+
 ## 1.9.0 — 2026-11-14
 
 ### Added

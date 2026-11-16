@@ -17,6 +17,9 @@
             <TextBlock Text="{Binding Value, RelativeSource={RelativeSource AncestorType=UserControl}}"
                        FontSize="26" FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}"
                        TextTrimming="CharacterEllipsis"/>
+            <Canvas x:Name="SparkCanvas" Width="170" Height="26" HorizontalAlignment="Left" Margin="0,4,0,0">
+                <Polyline x:Name="Spark" StrokeThickness="1.6" StrokeLineJoin="Round" Visibility="Collapsed"/>
+            </Canvas>
             <TextBlock Text="{Binding Detail, RelativeSource={RelativeSource AncestorType=UserControl}}"
                        Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11" Margin="0,6,0,0"
                        TextTrimming="CharacterEllipsis"/>

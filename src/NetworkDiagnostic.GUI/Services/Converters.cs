@@ -12,3 +12,13 @@ public sealed class BoolToLiveTextConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
+
+/// <summary>Maps a sidebar group key ("Monitoring"/"Analysis"/"System") to its localized header (v2.0.0).</summary>
+public sealed class GroupHeaderConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+        value is string group ? LocalizationService.Get("Str.Group." + group, group.ToUpperInvariant()) : value ?? "";
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+        throw new NotSupportedException();
+}

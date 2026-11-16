@@ -27,4 +27,9 @@
     <ProjectReference Include="..\NetworkDiagnostic.Reporting\NetworkDiagnostic.Reporting.csproj" />
     <ProjectReference Include="..\NetworkDiagnostic.Visualization\NetworkDiagnostic.Visualization.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Window icon (v2.0.0): the repo-root app icon, linked into the GUI project and
+         embedded as a Resource so MainWindow can bind it via its pack URI. -->
+    <Resource Include="..\..\assets\app.ico" Link="assets\app.ico" />
+  </ItemGroup>
 </Project>

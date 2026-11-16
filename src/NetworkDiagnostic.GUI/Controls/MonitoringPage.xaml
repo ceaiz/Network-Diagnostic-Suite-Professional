@@ -6,6 +6,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
@@ -51,7 +52,38 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid Grid.Row="2">
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="MULTI-TARGET GRID" Style="{StaticResource SectionLabel}"/>
+                    <TextBlock Text="{Binding MultiTargetState}" FontSize="11.5" Margin="12,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Brush.TextSecondary}"/>
+                    <TextBlock Text="(enable in Settings → Multi-target monitoring; Start begins it with the engine)" FontSize="11.5" Margin="8,0,0,0"
+                               VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                </StackPanel>
+                <DataGrid ItemsSource="{Binding MultiTargets}" AutoGenerateColumns="False" IsReadOnly="True"
+                          MaxHeight="170" Margin="0,6,0,0" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+                        <DataGridTextColumn Header="Host" Binding="{Binding Host}" Width="*"/>
+                        <DataGridTextColumn Header="Group" Binding="{Binding Group}" Width="120"/>
+                        <DataGridTemplateColumn Header="Status" Width="110">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Width="9" Height="9" VerticalAlignment="Center" Margin="0,0,7,0" Fill="{Binding StatusColor}"/>
+                                        <TextBlock Text="{Binding Status}" FontWeight="SemiBold"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Latency" Binding="{Binding LatencyText}" Width="90"/>
+                        <DataGridTextColumn Header="Last checked" Binding="{Binding LastChecked}" Width="100"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </StackPanel>
+        </Border>
+        <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="340"/>

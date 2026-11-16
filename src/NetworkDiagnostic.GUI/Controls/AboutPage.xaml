@@ -33,6 +33,37 @@
                     </StackPanel>
                     <TextBlock Text="{Binding UpdateStatus}" FontSize="12" Margin="0,8,0,0"
                                Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasUpdateAvailable}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <Button Command="{Binding DownloadUpdateCommand}" Content="Download &amp; verify update" Height="30" Padding="12,3" Margin="0,0,10,0"
+                                AutomationProperties.Name="Download and verify update"/>
+                        <Button Command="{Binding InstallUpdateCommand}" Content="Install update" Height="30" Padding="12,3"
+                                IsEnabled="{Binding CanInstallUpdate}" AutomationProperties.Name="Install update"/>
+                    </StackPanel>
+                    <ProgressBar Value="{Binding UpdateDownloadProgress}" Minimum="0" Maximum="100" Height="8" Margin="0,8,0,0">
+                        <ProgressBar.Style>
+                            <Style TargetType="ProgressBar">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDownloadingUpdate}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding CanInstallUpdate}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ProgressBar.Style>
+                    </ProgressBar>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource CardBorder}">

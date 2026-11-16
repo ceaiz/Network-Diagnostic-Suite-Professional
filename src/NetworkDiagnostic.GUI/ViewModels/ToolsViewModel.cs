@@ -14,6 +14,9 @@ using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.Monitoring;
 using NetworkDiagnostic.Network;
+using NetworkDiagnostic.Infrastructure.Plugins;
+using NetworkDiagnostic.Infrastructure.Repositories;
+using NetworkDiagnostic.Visualization.Controls;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
 
@@ -22,7 +25,8 @@ public enum ToolKind
     Ping, Traceroute, DnsLookup, ReverseDns, TcpPortChecker, IpScanner, SubnetCalculator,
     Whois, ArpTable, RouteTable, NetworkInterfaces, PublicIpInfo, MacLookup, HttpHeaders,
     SslCertificate, SpeedTest, WiFiAnalyzer, ContinuousTraceroute,
-    WakeOnLan, NtpCheck, NatCheck
+    WakeOnLan, NtpCheck, NatCheck,
+    LanDiscovery, InternetSpeedTest, SnmpPoll, PacketCapture, Plugins
 }
 
 public sealed record ToolDefinition(ToolKind Kind, string Name, string Glyph, string Description,
@@ -47,14 +51,24 @@ public partial class ToolsViewModel : ObservableObject
     private readonly NtpService _ntp;
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
+    private readonly LanDiscoveryService _discovery;
+    private readonly SpeedTestService _speedTest;
+    private readonly SnmpMonitorService _snmp;
+    private readonly PacketCaptureService _capture;
+    private readonly HistoryTrendRepository _history;
+    private readonly IEventRecorder _eventRecorder;
     private CancellationTokenSource? _cancellation;
 
     public ToolsViewModel(IPingService ping, ITracerouteService trace, IDnsService dns, DnsCache dnsCache,
         ITcpPortService ports, ILanDiscoveryService lan, IHttpProbeService http, IBandwidthTestService bandwidth,
         NetworkInventoryService inventory, GeoIpService geoIp, WhoisService whois,
         WiFiSurveyService wifiSurvey, WakeOnLanService wakeOnLan, NtpService ntp,
-        ISettingsService settings, IUiNotifier notifier)
+        ISettingsService settings, IUiNotifier notifier,
+        LanDiscoveryService discovery, SpeedTestService speedTest, SnmpMonitorService snmp,
+        PacketCaptureService capture, HistoryTrendRepository history, IEventRecorder eventRecorder)
     {
+        _discovery = discovery; _speedTest = speedTest; _snmp = snmp; _capture = capture;
+        _history = history; _eventRecorder = eventRecorder;
         _ping = ping; _trace = trace; _dns = dns; _dnsCache = dnsCache; _ports = ports; _lan = lan; _http = http;
         _bandwidth = bandwidth; _inventory = inventory; _geoIp = geoIp; _whois = whois;
         _wifiSurvey = wifiSurvey; _wakeOnLan = wakeOnLan; _ntp = ntp;
@@ -103,6 +117,16 @@ public partial class ToolsViewModel : ObservableObject
                 "NTP server", "pool.ntp.org", true, "", "", false),
             new(ToolKind.NatCheck, "NAT / CGNAT Check", "\uE946", "Detects direct connection, single NAT, double NAT or ISP carrier-grade NAT from the first hops towards the Internet.",
                 "Trace target (optional)", "1.1.1.1", false, "", "", false),
+            new(ToolKind.LanDiscovery, "LAN Discovery", "\uE968", "Scans the local subnet (or the CIDR in the detail field / Settings) and diffs the result against the known-device baseline; first scan establishes the baseline, later scans flag [NEW] devices.",
+                "(local subnet)", "", false, "Subnet override CIDR (optional)", "e.g. 192.168.1.0/24", false),
+            new(ToolKind.InternetSpeedTest, "Internet Speed Test (v2)", "\uE9D5", "Built-in speed test against the configured endpoints (Settings → Speed test; Cloudflare by default): latency, download, upload. Results go to the service history and the SQLite store.",
+                "(configured endpoint)", "", false, "", "", false),
+            new(ToolKind.SnmpPoll, "SNMP Poll", "\uE7F4", "Polls every SNMP device configured in Settings (SNMP v2c): reachability, sysName, uptime and interface up/down counts.",
+                "(devices from Settings)", "", false, "", "", false),
+            new(ToolKind.PacketCapture, "Packet Capture", "\uE8EA", "Bounded packet capture to a .pcap file in the Exports folder (SharpPcap when a driver is present, raw-socket fallback on Windows). Detail: seconds,packets.",
+                "Interface IP", "192.168.1.10", true, "Seconds,Packets (bounded)", "10,1000", true, "10,1000"),
+            new(ToolKind.Plugins, "Plugins", "\uE943", "User plugin tools from the plugins folder. Run with an empty detail field lists the discovered plugins; enter a plugin id in the detail field to run it (the target field becomes its {target} argument). Gates (master switch + manifest enabled) surface as result text.",
+                "Target (optional, {target})", "", false, "Plugin id (blank = list)", "plugin id", false),
         ];
         _selectedTool = Tools[0];
         Target = "1.1.1.1";
@@ -133,6 +157,7 @@ public partial class ToolsViewModel : ObservableObject
             ToolKind.WakeOnLan => "",
             ToolKind.NtpCheck => "pool.ntp.org",
             ToolKind.NatCheck => "1.1.1.1",
+            ToolKind.PacketCapture => "",
             _ => ""
         };
         DetailInput = value.DetailDefault ?? "";
@@ -225,6 +250,11 @@ public partial class ToolsViewModel : ObservableObject
                 case ToolKind.WakeOnLan: await RunWakeOnLanAsync(ct); break;
                 case ToolKind.NtpCheck: await RunNtpCheckAsync(ct); break;
                 case ToolKind.NatCheck: await RunNatCheckAsync(ct); break;
+                case ToolKind.LanDiscovery: await RunLanDiscoveryAsync(s, ct); break;
+                case ToolKind.InternetSpeedTest: await RunInternetSpeedTestAsync(s, ct); break;
+                case ToolKind.SnmpPoll: await RunSnmpPollAsync(s, ct); break;
+                case ToolKind.PacketCapture: await RunPacketCaptureAsync(ct); break;
+                case ToolKind.Plugins: await RunPluginsAsync(ct); break;
                 default: throw new InvalidOperationException("Unknown tool.");
             }
             StatusText = $"{tool.Name} finished.";
@@ -286,6 +316,193 @@ public partial class ToolsViewModel : ObservableObject
                 ? $"  {hop.Hop,2}: * * * (timeout)"
                 : $"  {hop.Hop,2}: {hop.Address,-16} {hop.Hostname,-28} {hop.RttMs,7:F1} ms");
         Append($"  Family: {result.Family}, {result.Hops.Count(h => !h.TimedOut)} of {result.Hops.Count} hops responded");
+        await BuildRouteMapAsync(result, s, ct);
+    }
+
+    /// <summary>Traceroute route-map points (v2.0.0); only geolocated hops appear.</summary>
+    [ObservableProperty] private IReadOnlyList<RouteMapPoint> _routePoints = [];
+    /// <summary>Whether the route map is shown under the traceroute output.</summary>
+    [ObservableProperty] private bool _showRouteMap;
+
+    private async Task BuildRouteMapAsync(TracerouteResult result, AppSettings s, CancellationToken ct)
+    {
+        try
+        {
+            var geo = new GeoIpService(string.IsNullOrWhiteSpace(s.GeoIpEndpoint) ? null : s.GeoIpEndpoint);
+            var located = await geo.GeolocateRouteAsync(
+                result.Hops.Where(h => !h.TimedOut).Select(h => h.Address), ct);
+            var points = new List<RouteMapPoint>();
+            foreach (var hop in result.Hops)
+            {
+                if (hop.TimedOut) continue;
+                if (located.TryGetValue(hop.Address, out var info) && info is { Latitude: { } lat, Longitude: { } lon })
+                    points.Add(new RouteMapPoint($"Hop {hop.Hop} · {hop.Address}", hop.Address, lat, lon, hop.RttMs));
+            }
+            RoutePoints = points;
+            Append(points.Count > 0
+                ? $"  Route map: {points.Count} hop(s) geolocated — toggle 'Map' above the output to view."
+                : "  Route map: no hop could be geolocated (private or unlocated addresses are skipped).");
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { Append($"  Route map unavailable: {ex.Message}"); }
+    }
+
+    private async Task RunLanDiscoveryAsync(AppSettings s, CancellationToken ct)
+    {
+        var discovery = s.Discovery ?? new DiscoverySettings();
+        if (!string.IsNullOrWhiteSpace(DetailInput))
+            discovery = new DiscoverySettings
+            {
+                AlertOnNewDevice = discovery.AlertOnNewDevice,
+                SubnetOverride = DetailInput.Trim(),
+                ScanTimeoutMs = discovery.ScanTimeoutMs
+            };
+        Append(string.IsNullOrWhiteSpace(discovery.SubnetOverride)
+            ? "Scanning the primary local subnet…"
+            : $"Scanning {discovery.SubnetOverride}…");
+        var devices = await _discovery.ScanAsync(discovery, ct);
+        var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "NetworkDiagnosticSuiteProfessional");
+        Directory.CreateDirectory(appData);
+        var baselinePath = Path.Combine(appData, "device-baseline.json");
+        var firstScan = !File.Exists(baselinePath);
+        var baseline = new DeviceBaseline(baselinePath);
+        var newDevices = firstScan ? [] : baseline.Diff(devices).NewDevices;
+        var newKeys = new HashSet<string>(newDevices.Select(d => d.Mac ?? d.Ip), StringComparer.OrdinalIgnoreCase);
+        Append($"{"IP",-16} {"MAC",-19} {"Vendor",-22} Hostname");
+        foreach (var d in devices)
+        {
+            var isNew = newKeys.Contains(d.Mac ?? d.Ip);
+            Append($"{(isNew ? "[NEW] " : "")}{d.Ip,-16} {d.Mac ?? "—",-19} {d.Vendor ?? "—",-22} {d.Hostname ?? "—"}");
+        }
+        if (firstScan)
+        {
+            baseline.Save(devices);
+            Append($"Baseline established with {devices.Count} device(s) ({baselinePath}). Future scans flag new devices.");
+        }
+        else
+        {
+            Append($"{devices.Count} device(s) found; {newDevices.Count} new since the baseline.");
+            if (discovery.AlertOnNewDevice)
+            {
+                foreach (var d in newDevices)
+                {
+                    try
+                    {
+                        await _eventRecorder.RecordAsync(new NetworkEvent(DateTimeOffset.Now,
+                            EventCategory.Connectivity, EventSeverity.Warning, d.Ip,
+                            $"New device on the LAN: {d.Ip} ({d.Mac ?? "unknown MAC"}) {d.Hostname ?? ""}".Trim(),
+                            "LAN discovery diff against the known-device baseline."));
+                    }
+                    catch (Exception) { /* recording must not fail the scan */ }
+                }
+            }
+            baseline.Update(devices);
+        }
+    }
+
+    private async Task RunInternetSpeedTestAsync(AppSettings s, CancellationToken ct)
+    {
+        Append("Measuring… (latency probes, then a real download and upload — this uses data)");
+        StatusText = "Speed test running…";
+        var result = await _speedTest.MeasureAsync(s.SpeedTest ?? new SpeedTestSettings(), ct);
+        Append($"  Latency:  {result.LatencyMs:F0} ms");
+        Append($"  Download: {result.DownloadMbps:F1} Mbps");
+        Append($"  Upload:   {result.UploadMbps:F1} Mbps");
+        Append($"  Server:   {result.ServerUrl}");
+        if (result.Error is not null) Append($"  [warn] {result.Error}");
+        try
+        {
+            await _history.RecordSpeedTestAsync(result.TimestampUtc, result.DownloadMbps, result.UploadMbps,
+                result.LatencyMs, result.ServerUrl, result.Error);
+            Append("  Recorded in the SQLite history store.");
+        }
+        catch (Exception ex) { Append($"  [warn] Could not record to SQLite: {ex.Message}"); }
+        var history = _speedTest.History;
+        if (history.Count > 1)
+        {
+            Append("  Recent results (service history):");
+            foreach (var h in history.Take(5))
+                Append($"    {h.TimestampUtc.ToLocalTime():MM-dd HH:mm}  ↓ {h.DownloadMbps:F1}  ↑ {h.UploadMbps:F1} Mbps  {h.LatencyMs:F0} ms");
+        }
+    }
+
+    private async Task RunSnmpPollAsync(AppSettings s, CancellationToken ct)
+    {
+        var devices = s.SnmpDevices ?? [];
+        if (devices.Count == 0)
+        {
+            Append("No SNMP devices configured. Add devices in Settings → SNMP devices.");
+            return;
+        }
+        Append($"Polling {devices.Count} SNMP device(s)…");
+        var results = await _snmp.PollAllAsync(devices, ct);
+        foreach (var r in results)
+        {
+            if (!r.Reachable)
+            {
+                Append($"  {r.Name} ({r.Host}): UNREACHABLE — {r.Error ?? "no response"}");
+                continue;
+            }
+            var up = r.Interfaces.Count(i => string.Equals(i.OperStatus, "up", StringComparison.OrdinalIgnoreCase));
+            Append($"  {r.Name} ({r.Host}): UP — sysName {r.SysName ?? "—"}, uptime {(r.Uptime?.ToString() ?? "—")}, interfaces {r.Interfaces.Count} ({up} up / {r.Interfaces.Count - up} down)");
+            if (r.Error is not null) Append($"    [warn] {r.Error}");
+        }
+    }
+
+    private async Task RunPacketCaptureAsync(CancellationToken ct)
+    {
+        var iface = RequireTarget("An interface IP");
+        var parts = (DetailInput ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var seconds = parts.Length > 0 && int.TryParse(parts[0], out var sec) ? PacketCaptureService.ClampSeconds(sec) : 10;
+        var packets = parts.Length > 1 && int.TryParse(parts[1], out var pk) ? PacketCaptureService.ClampPackets(pk) : 1000;
+        var run = OutputPaths.NewRunFolder(configuredRoot: _settings.Current.ReportDirectory);
+        var dir = OutputPaths.EnsureSection(run, ExportSection.Network);
+        var outPath = Path.Combine(dir, $"capture_{DateTime.Now:yyyyMMdd_HHmmss}.pcap");
+        Append($"Capturing on {iface} for up to {seconds} s / {packets} packet(s) → {outPath}");
+        var result = await _capture.CaptureAsync(iface, seconds, packets, outPath, ct);
+        Append($"  Backend: {result.BackendUsed}");
+        Append($"  Packets written: {result.PacketsWritten} ({result.BytesWritten} bytes)");
+        Append($"  File: {result.FilePath}");
+        if (result.Error is not null) Append($"  [warn] {result.Error}");
+    }
+
+    private async Task RunPluginsAsync(CancellationToken ct)
+    {
+        var settings = _settings.Current;
+        var catalog = new PluginCatalog(settings.Plugins ?? new PluginSettings());
+        var descriptors = catalog.Discover();
+        var wanted = (DetailInput ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(wanted))
+        {
+            if (descriptors.Count == 0)
+            {
+                Append($"No plugins found. Folder: {PluginCatalog.ResolveFolder(settings.Plugins?.Folder)} (plugins master switch: {(settings.Plugins?.Enabled == true ? "on" : "off")})");
+                return;
+            }
+            Append($"{"Id",-24} {"Enabled",-8} {"Valid",-6} Name / description");
+            foreach (var d in descriptors)
+            {
+                if (d.Manifest is { } m)
+                    Append($"{m.Id,-24} {(m.Enabled ? "yes" : "no"),-8} {(d.IsValid ? "yes" : "no"),-6} {m.Name} — {m.Description}");
+                else
+                    Append($"{d.DisplayName,-24} {"—",-8} {"no",-6} {string.Join(" ", d.Errors)}");
+            }
+            Append("Enter a plugin id in the detail field and Run again to execute it.");
+            return;
+        }
+        var descriptor = descriptors.FirstOrDefault(d =>
+            string.Equals(d.Manifest?.Id, wanted, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(d.DisplayName, wanted, StringComparison.OrdinalIgnoreCase));
+        if (descriptor is null)
+        {
+            Append($"[error] No plugin with id '{wanted}' was discovered.");
+            return;
+        }
+        var runner = new PluginRunner(settings);
+        var result = await runner.RunAsync(descriptor, string.IsNullOrWhiteSpace(Target) ? null : Target.Trim(), ct);
+        Append($"Plugin '{descriptor.DisplayName}' finished in {result.DurationMs} ms (exit {(result.ExitCode?.ToString() ?? "—")}).");
+        foreach (var line in result.ToDisplayLines()) Append(line);
     }
 
     private async Task RunMtrAsync(AppSettings s, CancellationToken ct)

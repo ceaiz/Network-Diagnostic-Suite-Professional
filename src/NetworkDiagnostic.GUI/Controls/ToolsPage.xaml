@@ -1,6 +1,7 @@
 <UserControl x:Class="NetworkDiagnostic.GUI.Controls.ToolsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vis="clr-namespace:NetworkDiagnostic.Visualization.Controls;assembly=NetworkDiagnostic.Visualization">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
     </UserControl.Resources>
@@ -28,6 +29,7 @@
         </Border>
         <Grid Grid.Column="1">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -62,7 +64,23 @@
                 <TextBlock Text="{Binding StatusText}" FontSize="12" TextWrapping="Wrap"
                            Foreground="{DynamicResource Brush.TextSecondary}"/>
             </Border>
-            <Border Grid.Row="2" Style="{StaticResource CardBorder}">
+            <StackPanel Grid.Row="2">
+                <CheckBox Content="Map (traceroute route map)" IsChecked="{Binding ShowRouteMap}" Margin="0,0,0,6"
+                          AutomationProperties.Name="Toggle traceroute route map"/>
+                <vis:RouteMapView Hops="{Binding RoutePoints}" MinHeight="220" Margin="0,0,0,10">
+                    <vis:RouteMapView.Style>
+                        <Style TargetType="vis:RouteMapView">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowRouteMap}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </vis:RouteMapView.Style>
+                </vis:RouteMapView>
+            </StackPanel>
+            <Border Grid.Row="3" Style="{StaticResource CardBorder}">
                 <TextBox x:Name="OutputBox" AutomationProperties.Name="Tool output (read only)"
                          IsReadOnly="True" FontFamily="Consolas" FontSize="12.5"
                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"

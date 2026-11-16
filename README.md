@@ -4,15 +4,28 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 1.9.0** · Developed by **Amir Reza Jafari** ·
+**Version 2.0.0** · Created by **Amir (ceaiz)** and **Muse** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
-> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **235 tests**: 179 unit,
-> 54 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
+> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **475 tests**: 376 unit,
+> 97 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 2.0.0
+
+- **Multi-target live monitoring** — many hosts watched at once in a color-status grid, organized in groups with per-group alert muting; Ping or HTTP probes per target, transition alerts that honour maintenance windows.
+- **LAN discovery** — subnet scans (up to a /22) listing IP/MAC/vendor/hostname per device, with a known-device baseline that flags genuinely new devices (MAC-matched, so DHCP moves don't re-flag).
+- **Speed test, built in** — download/upload/latency against configurable endpoints, 500-entry history, optional scheduled runs, and results recorded in the SQLite history store.
+- **SNMP monitoring** — v2c polling of routers/switches (uptime, interface status and traffic counters) via SharpSnmpLib; community strings are DPAPI-protected.
+- **Webhook alerts** — Telegram and email gain a third channel: generic JSON webhooks with Discord/Slack payload shapes; the webhook URL is DPAPI-protected and never logged.
+- **Traceroute map** — hops geolocated through a configurable provider and plotted on an offline schematic map with automatic route framing.
+- **History trends + PDF reports** — SQLite schema v3 adds speed-test results and bounded long-range latency/uptime trend queries for Analytics; every report type now also exports as PDF.
+- **Real auto-update** — the About page can download a new installer from GitHub Releases and verify its SHA-256 before offering to launch it; two explicit clicks, never silent, and a failed verification deletes the download.
+- **Plugin tools + packet capture** — your own scripts (JSON manifest, doubly opt-in, no shell, timeout- and output-capped) appear in Tools; a bounded capture tool writes standard `.pcap` files (SharpPcap/Npcap, raw-socket fallback).
+- **Refreshed UI + new icon** — a radar app icon (also in the taskbar), dashboard status cards with sparklines, a real recent-events list and latency chart, grouped collapsible sidebar, Ctrl+K quick-run, light theme, Mica backdrop on Windows 11, and a bilingual English/Persian GUI with RTL layout. Design notes: `docs/V2_FEATURES.md`.
 
 ## What's new in 1.9.0
 
