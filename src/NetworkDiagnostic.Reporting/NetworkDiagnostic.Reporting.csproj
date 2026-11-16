@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ClosedXML" Version="0.104.2" />
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
     <!-- PDF report export (v2.0.0): PDFsharp by empira, MIT-licensed. -->
     <PackageReference Include="PDFsharp" Version="6.2.2" />
   </ItemGroup>
