@@ -4,6 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.104.2" />
+    <!-- PDF report export (v2.0.0): PDFsharp by empira, MIT-licensed. -->
+    <PackageReference Include="PDFsharp" Version="6.2.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetworkDiagnostic.Core\NetworkDiagnostic.Core.csproj" />

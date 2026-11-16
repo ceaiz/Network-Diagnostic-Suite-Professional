@@ -2,10 +2,16 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "Lextm.SharpSnmpLib": {
+        "type": "Direct",
+        "requested": "[12.5.7, )",
+        "resolved": "12.5.7",
+        "contentHash": "k631wRQNnFOpKxsYyziPp1UR4v+IBFS81nnmQyQa+RxSlmYjoLViNXINV43Aa49kQO1ulSUmGTI9DD94z0HAHg=="
+      },
       "networkdiagnostic.core": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Domain": "[1.8.0, )"
+          "NetworkDiagnostic.Domain": "[2.0.0, )"
         }
       },
       "networkdiagnostic.domain": {
