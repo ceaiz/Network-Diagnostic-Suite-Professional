@@ -196,8 +196,9 @@ public sealed class ReportingTests : IDisposable
         var request = new ReportRequest(reportType, $"{reportType} test report", ReportSection.All,
             reportType == "Comparison" ? null : sessions[0].Id, [.. sessions.Select(s => s.Id)], outDir);
         var generated = await service.GenerateAsync(request);
-        Assert.Equal(4, generated.Count);
-        foreach (var format in new[] { "json", "txt", "xlsx", "html" })
+        // v2.0.0: PDF export joined the built-in formats (json/txt/xlsx/html → +pdf).
+        Assert.Equal(5, generated.Count);
+        foreach (var format in new[] { "json", "txt", "xlsx", "html", "pdf" })
         {
             var file = Assert.Single(generated, g => g.Format == format);
             Assert.True(new FileInfo(file.FilePath).Length > 150, $"{format} report was empty.");

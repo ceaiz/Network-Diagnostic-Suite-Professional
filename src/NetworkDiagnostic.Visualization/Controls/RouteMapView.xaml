@@ -1,0 +1,14 @@
+<UserControl x:Class="NetworkDiagnostic.Visualization.Controls.RouteMapView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Border Background="{DynamicResource Brush.PlotSurface}" CornerRadius="8" ClipToBounds="True">
+            <Canvas x:Name="Surface" MinHeight="260" Background="Transparent"/>
+        </Border>
+        <!-- Empty state: shown until at least one hop has coordinates (see Redraw). -->
+        <TextBlock x:Name="EmptyText" Text="No located hops yet — geolocate a traceroute to plot it here."
+                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Foreground="{DynamicResource Brush.TextSecondary}" FontSize="12.5"
+                   IsHitTestVisible="False"/>
+    </Grid>
+</UserControl>

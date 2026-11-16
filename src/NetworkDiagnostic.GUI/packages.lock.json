@@ -90,6 +90,11 @@
         "resolved": "7.3.0.3",
         "contentHash": "RPxRXD16KtSs8Yxr2RK9Qs7AwyN9MlpqZIYs0AvfaJwl7RAtVhC0+u2f2SKwX0uMYYd3O98Z+OBA1sj6aWVKQA=="
       },
+      "Lextm.SharpSnmpLib": {
+        "type": "Transitive",
+        "resolved": "12.5.7",
+        "contentHash": "k631wRQNnFOpKxsYyziPp1UR4v+IBFS81nnmQyQa+RxSlmYjoLViNXINV43Aa49kQO1ulSUmGTI9DD94z0HAHg=="
+      },
       "Microsoft.Data.Sqlite": {
         "type": "Transitive",
         "resolved": "10.0.0",
@@ -231,6 +236,19 @@
           "OpenTK.redist.glfw": "[3.3.0-pre20200830200122, 3.4.0-pre)"
         }
       },
+      "PacketDotNet": {
+        "type": "Transitive",
+        "resolved": "1.4.7",
+        "contentHash": "xh4MGjkDFhJfFtAr6IEwg3ocPm3TO0/AxbYeCVoh9BaVT0xeWJB1p0nwKQ9olsQiQtSqF8M0UXz97U2VnOYY0w=="
+      },
+      "PDFsharp": {
+        "type": "Transitive",
+        "resolved": "6.2.2",
+        "contentHash": "azgX2bTtQhhGyw2dfTph4rzqFR50BDD3KiPRedNg4cPwZMrVDeQ/D0lH2oIBbTbzWVmRIyTNJTeN9ux1XUdltg==",
+        "dependencies": {
+          "Microsoft.Extensions.Logging": "8.0.1"
+        }
+      },
       "RBush": {
         "type": "Transitive",
         "resolved": "4.0.0",
@@ -256,6 +274,14 @@
           "OpenTK.GLWpfControl": "4.2.3",
           "ScottPlot": "5.0.47",
           "SkiaSharp.Views.WPF": "2.88.9"
+        }
+      },
+      "SharpPcap": {
+        "type": "Transitive",
+        "resolved": "6.3.0",
+        "contentHash": "9tFnPgVYWJj/6fQRFLV34n0Uh9SLwi2zkQ/dPaxx8ZoNuPm1XuJU731qWMsMJlwQD6FL0AFeQpRj7zXLV8iu1Q==",
+        "dependencies": {
+          "PacketDotNet": "1.4.7"
         }
       },
       "SixLabors.Fonts": {
@@ -351,22 +377,22 @@
       "networkdiagnostic.analytics": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Core": "[1.8.0, )"
+          "NetworkDiagnostic.Core": "[2.0.0, )"
         }
       },
       "networkdiagnostic.core": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Domain": "[1.8.0, )"
+          "NetworkDiagnostic.Domain": "[2.0.0, )"
         }
       },
       "networkdiagnostic.diagnostics": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.0, )",
-          "NetworkDiagnostic.Core": "[1.8.0, )",
-          "NetworkDiagnostic.Infrastructure": "[1.8.0, )",
-          "NetworkDiagnostic.Network": "[1.8.0, )"
+          "NetworkDiagnostic.Core": "[2.0.0, )",
+          "NetworkDiagnostic.Infrastructure": "[2.0.0, )",
+          "NetworkDiagnostic.Network": "[2.0.0, )"
         }
       },
       "networkdiagnostic.domain": {
@@ -377,7 +403,7 @@
         "dependencies": {
           "Microsoft.Data.Sqlite": "[10.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.0, )",
-          "NetworkDiagnostic.Core": "[1.8.0, )",
+          "NetworkDiagnostic.Core": "[2.0.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[2.1.12, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.0, )"
         }
@@ -385,27 +411,30 @@
       "networkdiagnostic.monitoring": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Core": "[1.8.0, )"
+          "NetworkDiagnostic.Core": "[2.0.0, )"
         }
       },
       "networkdiagnostic.network": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Core": "[1.8.0, )"
+          "Lextm.SharpSnmpLib": "[12.5.7, )",
+          "NetworkDiagnostic.Core": "[2.0.0, )",
+          "SharpPcap": "[6.3.0, )"
         }
       },
       "networkdiagnostic.reporting": {
         "type": "Project",
         "dependencies": {
           "ClosedXML": "[0.104.2, )",
-          "NetworkDiagnostic.Analytics": "[1.8.0, )",
-          "NetworkDiagnostic.Core": "[1.8.0, )"
+          "NetworkDiagnostic.Analytics": "[2.0.0, )",
+          "NetworkDiagnostic.Core": "[2.0.0, )",
+          "PDFsharp": "[6.2.2, )"
         }
       },
       "networkdiagnostic.visualization": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Core": "[1.8.0, )",
+          "NetworkDiagnostic.Core": "[2.0.0, )",
           "ScottPlot.WPF": "[5.0.47, )"
         }
       }

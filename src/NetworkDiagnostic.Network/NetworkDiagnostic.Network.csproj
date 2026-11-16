@@ -5,6 +5,10 @@
   <ItemGroup>
     <!-- SNMP polling (v2.0.0): SharpSnmpLib by LeXtudio, MIT-licensed, actively maintained. -->
     <PackageReference Include="Lextm.SharpSnmpLib" Version="12.5.7" />
+    <!-- Packet capture (v2.0.0): SharpPcap needs a native pcap driver at runtime
+         (Npcap on Windows, libpcap on Linux/macOS); the service falls back to a
+         Windows raw-socket backend when no pcap device is available. -->
+    <PackageReference Include="SharpPcap" Version="6.3.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetworkDiagnostic.Core\NetworkDiagnostic.Core.csproj" />

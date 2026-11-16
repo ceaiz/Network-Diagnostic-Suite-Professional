@@ -102,6 +102,19 @@ public static class Migrations
         CREATE INDEX IF NOT EXISTS idx_dns_session ON dns_results(session_id);
         ---
         ALTER TABLE ping_packets ADD COLUMN address TEXT;
+        """),
+        new(3, """
+        CREATE TABLE IF NOT EXISTS speedtest_results(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp_utc TEXT NOT NULL,
+            download_mbps REAL, upload_mbps REAL, latency_ms REAL,
+            server_url TEXT, error TEXT);
+        ---
+        CREATE INDEX IF NOT EXISTS idx_speedtest_ts ON speedtest_results(timestamp_utc);
+        ---
+        CREATE INDEX IF NOT EXISTS idx_ping_created ON ping_results(created_at);
+        ---
+        CREATE INDEX IF NOT EXISTS idx_ping_target_created ON ping_results(target, created_at);
         """)
     ];
 }

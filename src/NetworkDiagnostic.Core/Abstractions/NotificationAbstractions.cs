@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Domain.Models;
 
@@ -5,8 +7,9 @@ namespace NetworkDiagnostic.Core.Abstractions;
 
 /// <summary>Outcome of one notification attempt. <see cref="Success"/> is true only
 /// when at least one channel was attempted and none failed. <see cref="Errors"/>
-/// never contains credentials: Telegram failures are reported by HTTP status only
-/// (the request URL embeds the bot token) and SMTP failures by a generic message.</summary>
+/// never contains credentials: Telegram and webhook failures are reported by HTTP
+/// status only (both request URLs embed a credential) and SMTP failures by a
+/// generic message.</summary>
 public sealed record NotificationResult(
     bool Success,
     IReadOnlyList<string> ChannelsAttempted,
@@ -16,7 +19,7 @@ public sealed record NotificationResult(
         false, [], ["No notification channel is enabled and configured."]);
 }
 
-/// <summary>Outbound alert notifications (Telegram bot + SMTP email).
+/// <summary>Outbound alert notifications (Telegram bot + generic webhook + SMTP email).
 /// Every method is fault-isolated by contract: a failed send is reported in the
 /// returned <see cref="NotificationResult"/>, never thrown — the monitoring loop
 /// must never die because a notification failed. Nothing in this service logs
@@ -77,9 +80,55 @@ public static class NotificationMessage
         return (subject, body);
     }
 
-    public static (string Subject, string Body) BuildTest() =>
-        Build(new NetworkEvent(
-            DateTimeOffset.Now, EventCategory.System, EventSeverity.Informational, "test",
-            "This is a test notification from Network Diagnostic Suite Professional.",
-            string.Empty));
+    public static (string Subject, string Body) BuildTest() => Build(BuildTestEvent());
+
+    /// <summary>The synthetic event behind <see cref="BuildTest"/>, exposed so the
+    /// service can reuse the test event's severity and timestamp (e.g. for the
+    /// webhook payload) without forking the test message formatting.</summary>
+    public static NetworkEvent BuildTestEvent() => new(
+        DateTimeOffset.Now, EventCategory.System, EventSeverity.Informational, "test",
+        "This is a test notification from Network Diagnostic Suite Professional.",
+        string.Empty);
+
+    /// <summary>Discord rejects message content longer than this many characters.</summary>
+    private const int DiscordContentLimit = 2000;
+
+    /// <summary>Shapes one alert as the JSON body for the generic webhook channel
+    /// (v2.0.0). Pure: no I/O and no settings access, so tests cover it directly.
+    /// <paramref name="title"/> and <paramref name="body"/> come from
+    /// <see cref="Build"/> so every channel shows the same alert text;
+    /// <paramref name="timestampUtc"/> is rendered ISO 8601 in UTC.</summary>
+    public static string BuildWebhookPayload(
+        WebhookFormat format, string title, string body, string severity, DateTimeOffset timestampUtc)
+    {
+        switch (format)
+        {
+            case WebhookFormat.Discord:
+            {
+                // Discord shape: a single "content" string. The body sits at the
+                // end, so truncating the composed string truncates the body and
+                // always keeps the title.
+                var content = $"**{title}**\n{body}";
+                if (content.Length > DiscordContentLimit)
+                    content = content[..DiscordContentLimit];
+                return JsonSerializer.Serialize(new Dictionary<string, string>
+                {
+                    ["content"] = content
+                });
+            }
+            case WebhookFormat.Slack:
+                return JsonSerializer.Serialize(new Dictionary<string, string>
+                {
+                    ["text"] = $"*{title}*\n{body}"
+                });
+            default: // WebhookFormat.Generic
+                return JsonSerializer.Serialize(new Dictionary<string, string>
+                {
+                    ["text"] = body,
+                    ["title"] = title,
+                    ["severity"] = severity,
+                    ["timestamp"] = timestampUtc.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture)
+                });
+        }
+    }
 }
