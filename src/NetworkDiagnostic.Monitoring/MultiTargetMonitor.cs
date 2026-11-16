@@ -1,0 +1,267 @@
+using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Options;
+using NetworkDiagnostic.Domain.Models;
+
+namespace NetworkDiagnostic.Monitoring;
+
+/// <summary>One completed probe of one target, raised per probe by
+/// <see cref="MultiTargetMonitor.TargetSampleCollected"/>. Carries the raw
+/// outcome plus the tracker's post-probe snapshot, so a grid UI can update a
+/// row from this event alone.</summary>
+public sealed record TargetSample(
+    MonitorTarget Target, TargetStatusSnapshot Snapshot, TargetProbeOutcome Outcome);
+
+/// <summary>
+/// Multi-target live monitor (v2.0.0): concurrently probes every configured
+/// <see cref="MonitorTarget"/> on the configured interval — Ping targets via
+/// <see cref="IPingService"/>, Http targets via <see cref="IHttpProbeService"/> —
+/// and maintains per-target Ok/Warning/Down state through a
+/// <see cref="TargetStatusTracker"/>. Lifecycle mirrors
+/// <see cref="MonitoringEngine"/>: a single active loop, pause/resume/stop,
+/// state changes and faults surfaced through events, and nothing a subscriber
+/// or a single target does can kill the loop — every target is probed and
+/// reported in isolation, so one bad target never stops the others. Alert
+/// events fire only on transitions into Down and on recovery, honouring each
+/// target's <see cref="MonitorTarget.AlertsEnabled"/> switch, muted groups
+/// (<see cref="AppSettings.MutedTargetGroups"/>) and maintenance windows —
+/// the same suppression predicate shape the existing engine takes, built from
+/// <see cref="AppSettings.MaintenanceWindows"/> when the caller does not
+/// supply one (see <see cref="TargetStatusTracker.IsMaintenanceSuppressed"/>).
+/// </summary>
+public sealed class MultiTargetMonitor
+{
+    // Probe timeouts mirror MonitoringEngine's per-probe budgets.
+    private const int PingTimeoutMs = 1200;
+    private const int HttpTimeoutMs = 2500;
+
+    private readonly IPingService _ping;
+    private readonly IHttpProbeService _http;
+    private readonly IEventRecorder? _events;
+    private readonly object _sync = new();
+    private CancellationTokenSource? _cts;
+    private Task? _loop;
+    private volatile bool _paused;
+
+    public MultiTargetMonitor(IPingService ping, IHttpProbeService http, IEventRecorder? events = null)
+    {
+        _ping = ping ?? throw new ArgumentNullException(nameof(ping));
+        _http = http ?? throw new ArgumentNullException(nameof(http));
+        _events = events;
+    }
+
+    /// <summary>The tracker holding live per-target/per-group state. It is
+    /// reconfigured (threshold, muted groups, maintenance predicate) and seeded
+    /// with the run's targets on every start; recorded state survives a restart.</summary>
+    public TargetStatusTracker Tracker { get; } = new();
+
+    public MonitoringState State { get { lock (_sync) { return _loop is null || _loop.IsCompleted ? MonitoringState.Stopped : _paused ? MonitoringState.Paused : MonitoringState.Running; } } }
+
+    /// <summary>Raised once per completed probe (including failed probes).</summary>
+    public event EventHandler<TargetSample>? TargetSampleCollected;
+    /// <summary>Raised when the tracker decides a transition alerts (Down / recovery).</summary>
+    public event EventHandler<NetworkEvent>? TargetAlertRaised;
+    public event EventHandler<MonitoringState>? StateChanged;
+    /// <summary>Raised when a probe, the event recorder or a subscriber throws; the loop keeps running.</summary>
+    public event EventHandler<Exception>? Faulted;
+
+    /// <summary>Current snapshots for every configured/probed target — the grid's row set.</summary>
+    public IReadOnlyList<TargetStatusSnapshot> Snapshots => Tracker.GetSnapshots();
+
+    /// <summary>
+    /// Starts the monitor from application settings: targets from
+    /// <see cref="AppSettings.MonitorTargets"/>, interval from
+    /// <see cref="AppSettings.MultiTargetIntervalSeconds"/> (clamped 1–3600),
+    /// latency threshold from <see cref="AppSettings.LatencyWarningMs"/>, muted
+    /// groups from <see cref="AppSettings.MutedTargetGroups"/> and maintenance
+    /// suppression from <see cref="AppSettings.MaintenanceWindows"/>.
+    /// <see cref="AppSettings.MultiTargetEnabled"/> is deliberately not gated
+    /// on here — like the engine's other switches it is the caller's (the
+    /// GUI's) decision whether to start the monitor at all.
+    /// The returned task completes as soon as the loop has been started (it
+    /// does NOT run for the lifetime of the monitor).
+    /// </summary>
+    public Task StartAsync(AppSettings settings, CancellationToken externalCt = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var windows = settings.MaintenanceWindows;
+        return StartAsync(settings.MonitorTargets, settings.MultiTargetIntervalSeconds,
+            settings.LatencyWarningMs, settings.MutedTargetGroups,
+            alertsSuppressed: ts => TargetStatusTracker.IsMaintenanceSuppressed(ts, windows),
+            externalCt);
+    }
+
+    /// <summary>
+    /// Starts the monitor for an explicit target list. Targets that are null or
+    /// have a blank host are skipped. Throws <see cref="InvalidOperationException"/>
+    /// when a loop is already running — stop it first, as with
+    /// <see cref="MonitoringEngine"/>.
+    /// </summary>
+    public Task StartAsync(IReadOnlyList<MonitorTarget> targets, int intervalSeconds,
+        double latencyWarningMs, IReadOnlyList<string>? mutedTargetGroups = null,
+        Func<DateTimeOffset, bool>? alertsSuppressed = null, CancellationToken externalCt = default)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+        var usable = targets
+            .Where(t => t is not null && !string.IsNullOrWhiteSpace(t.Host))
+            .ToArray();
+        Task loop;
+        lock (_sync)
+        {
+            if (_loop is not null && !_loop.IsCompleted)
+                throw new InvalidOperationException("A multi-target monitoring loop is already running. Stop it before starting a new one.");
+            _paused = false;
+            Tracker.Configure(latencyWarningMs, mutedTargetGroups, alertsSuppressed);
+            Tracker.RegisterTargets(usable);
+            _cts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
+            loop = _loop = RunLoopAsync(usable, Math.Clamp(intervalSeconds, 1, 3600), _cts.Token);
+            _ = loop.ContinueWith(static t =>
+            {
+                // Observe loop faults so they never become unobserved task exceptions.
+                _ = t.Exception;
+            }, TaskContinuationOptions.OnlyOnFaulted);
+        }
+        StateChanged?.Invoke(this, MonitoringState.Running);
+        return Task.CompletedTask;
+    }
+
+    public void Pause()
+    {
+        bool pausedNow;
+        lock (_sync)
+        {
+            pausedNow = _loop is { IsCompleted: false } && !_paused;
+            if (pausedNow) _paused = true;
+        }
+        if (pausedNow) StateChanged?.Invoke(this, MonitoringState.Paused);
+    }
+
+    public void Resume()
+    {
+        bool resumedNow;
+        lock (_sync)
+        {
+            resumedNow = _loop is { IsCompleted: false } && _paused;
+            if (resumedNow) _paused = false;
+        }
+        if (resumedNow) StateChanged?.Invoke(this, MonitoringState.Running);
+    }
+
+    public async Task StopAsync()
+    {
+        CancellationTokenSource? cts;
+        Task? loop;
+        lock (_sync)
+        {
+            cts = _cts; loop = _loop;
+            _paused = false;
+        }
+        if (cts is not null)
+        {
+            cts.Cancel();
+            if (loop is not null)
+            {
+                try { await loop.WaitAsync(TimeSpan.FromSeconds(10)); }
+                catch (TimeoutException) { }
+                catch (OperationCanceledException) { }
+                catch (ObjectDisposedException) { }
+            }
+        }
+        lock (_sync)
+        {
+            _cts = null;
+            _loop = null;
+        }
+        // The linked CTS is owned by this monitor: dispose it once the loop has drained.
+        try { cts?.Dispose(); } catch (ObjectDisposedException) { }
+        StateChanged?.Invoke(this, MonitoringState.Stopped);
+    }
+
+    private async Task RunLoopAsync(IReadOnlyList<MonitorTarget> targets, int intervalSeconds, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
+            if (_paused) continue;
+            var started = DateTimeOffset.UtcNow;
+
+            // Probe every target concurrently; each probe is fault-isolated, so
+            // WhenAll itself can only fault on cancellation.
+            var probes = targets.Select(t => ProbeAndReportAsync(t, ct)).ToArray();
+            try { await Task.WhenAll(probes); }
+            catch (OperationCanceledException) { break; }
+
+            var elapsed = DateTimeOffset.UtcNow - started;
+            var remaining = TimeSpan.FromSeconds(intervalSeconds) - elapsed;
+            if (remaining > TimeSpan.Zero)
+            {
+                try { await Task.Delay(remaining, ct); }
+                catch (OperationCanceledException) { break; }
+            }
+        }
+    }
+
+    /// <summary>Probes one target, feeds the outcome to the tracker and raises
+    /// the sample/alert events. Never throws (except on cancellation, which the
+    /// caller handles): a failing probe becomes a Down outcome, and failing
+    /// subscribers/recorders are surfaced through <see cref="Faulted"/>.</summary>
+    private async Task ProbeAndReportAsync(MonitorTarget target, CancellationToken ct)
+    {
+        var outcome = await ProbeAsync(target, ct);
+        if (ct.IsCancellationRequested) return;
+
+        var transition = Tracker.Apply(target, outcome);
+        try
+        {
+            TargetSampleCollected?.Invoke(this, new TargetSample(target, transition.Current, outcome));
+        }
+        catch (Exception ex)
+        {
+            RaiseFault(ex);
+        }
+        if (transition.Alert is { } alert)
+        {
+            try
+            {
+                TargetAlertRaised?.Invoke(this, alert);
+                if (_events is not null) await _events.RecordAsync(alert);
+            }
+            catch (Exception ex)
+            {
+                RaiseFault(ex);
+            }
+        }
+    }
+
+    private async Task<TargetProbeOutcome> ProbeAsync(MonitorTarget target, CancellationToken ct)
+    {
+        var started = DateTimeOffset.UtcNow;
+        try
+        {
+            if (target.Kind == MonitorTargetKind.Http)
+            {
+                var url = !string.IsNullOrWhiteSpace(target.HttpUrl) ? target.HttpUrl.Trim()
+                    : "https://" + target.Host.Trim();
+                var result = await _http.ProbeAsync(url, HttpTimeoutMs, ct);
+                return result is null
+                    ? new TargetProbeOutcome(false, null, started, "HTTP probe returned no result.")
+                    : new TargetProbeOutcome(result.Success, result.TotalMs, started, result.Error);
+            }
+            var ping = await _ping.PingOnceAsync(target.Host.Trim(), PingTimeoutMs, ct);
+            return ping is null
+                ? new TargetProbeOutcome(false, null, started, "Ping returned no result.")
+                : new TargetProbeOutcome(ping.Statistics.Received > 0, ping.Statistics.AverageMs, started);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            // Fault isolation: a throwing probe marks only its own target down.
+            return new TargetProbeOutcome(false, null, started, ex.Message);
+        }
+    }
+
+    private void RaiseFault(Exception ex)
+    {
+        try { Faulted?.Invoke(this, ex); }
+        catch { /* a faulting subscriber must never kill the loop */ }
+    }
+}

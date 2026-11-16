@@ -2,31 +2,58 @@ using System.Windows;
 
 namespace NetworkDiagnostic.GUI.Services;
 
-/// <summary>The app ships with a single dark theme. This service only makes sure the dark color
-/// dictionary is active; any theme value left over in old settings files is ignored.</summary>
+/// <summary>
+/// Runtime theme switching (v2.0.0): swaps the <c>Themes/Colors.Dark.xaml</c> /
+/// <c>Themes/Colors.Light.xaml</c> dictionary in the merged application resources.
+/// Both dictionaries define the identical key set and every brush reference in the
+/// app is a DynamicResource, so the swap recolours the whole UI without a restart.
+/// The choice persists in <c>AppSettings.Theme</c> ("Dark" default; anything else
+/// falls back to Dark, matching the pre-2.0 behaviour for unknown values).
+/// </summary>
 public sealed class ThemeService(Core.Abstractions.ISettingsService settings)
 {
     private const string DarkSource = "Themes/Colors.Dark.xaml";
+    private const string LightSource = "Themes/Colors.Light.xaml";
 
-    public string CurrentTheme { get; } = "Dark";
+    /// <summary>The active theme name: "Dark" or "Light".</summary>
+    public string CurrentTheme { get; private set; } = "Dark";
 
-    public void ApplyFromSettings() => ApplyDarkTheme();
+    /// <summary>Raised after a runtime theme swap.</summary>
+    public event EventHandler? ThemeChanged;
 
-    public void ApplyTheme(string themeName) => ApplyDarkTheme();
+    /// <summary>Applies the theme stored in settings (startup path).</summary>
+    public void ApplyFromSettings() => ApplyTheme(settings.Current.Theme, persist: false);
 
-    private void ApplyDarkTheme()
+    /// <summary>Applies <paramref name="themeName"/> ("Light" selects the light theme; anything else Dark).</summary>
+    public void ApplyTheme(string themeName) => ApplyTheme(themeName, persist: true);
+
+    /// <summary>Flips Dark ↔ Light and persists the choice.</summary>
+    public void ToggleTheme() => ApplyTheme(CurrentTheme == "Dark" ? "Light" : "Dark", persist: true);
+
+    private void ApplyTheme(string? themeName, bool persist)
     {
+        CurrentTheme = string.Equals(themeName, "Light", StringComparison.OrdinalIgnoreCase) ? "Light" : "Dark";
         var dictionaries = Application.Current.Resources.MergedDictionaries;
-        var colors = dictionaries.FirstOrDefault(d => d.Source is not null &&
-            d.Source.OriginalString.Contains("Colors.Dark"));
-        if (colors is null)
-            dictionaries.Insert(0, new ResourceDictionary { Source = new Uri(DarkSource, UriKind.Relative) });
-        var current = settings.Current;
-        if (!string.Equals(current.Theme, "Dark", StringComparison.OrdinalIgnoreCase))
+        for (var i = dictionaries.Count - 1; i >= 0; i--)
         {
-            current.Theme = "Dark";
-            settings.Save(current);
+            var source = dictionaries[i].Source?.OriginalString ?? "";
+            if (source.Contains("Colors.Dark") || source.Contains("Colors.Light"))
+                dictionaries.RemoveAt(i);
         }
+        dictionaries.Insert(0, new ResourceDictionary
+        {
+            Source = new Uri(CurrentTheme == "Light" ? LightSource : DarkSource, UriKind.Relative)
+        });
+        if (persist)
+        {
+            var current = settings.Current;
+            if (!string.Equals(current.Theme, CurrentTheme, StringComparison.Ordinal))
+            {
+                current.Theme = CurrentTheme;
+                settings.Save(current);
+            }
+        }
+        ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
 }
 

@@ -14,6 +14,8 @@ using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Infrastructure.Database;
 using NetworkDiagnostic.Infrastructure.Logging;
 using NetworkDiagnostic.Infrastructure.Repositories;
+using NetworkDiagnostic.Infrastructure.Plugins;
+using NetworkDiagnostic.Infrastructure.Repositories;
 using NetworkDiagnostic.Infrastructure.Settings;
 using NetworkDiagnostic.Monitoring;
 using NetworkDiagnostic.Network;
@@ -115,15 +117,26 @@ public partial class App : Application
         services.AddSingleton<IPathMtuService, PathMtuService>();
         services.AddSingleton<NetworkInventoryService>();
         services.AddSingleton<INetworkInventoryService>(sp => sp.GetRequiredService<NetworkInventoryService>());
-        services.AddSingleton<ILanDiscoveryService>(sp => new LanDiscoveryService(
+        services.AddSingleton<LanDiscoveryService>(sp => new LanDiscoveryService(
             sp.GetRequiredService<INetworkInventoryService>(), sp.GetRequiredService<DnsService>()));
+        services.AddSingleton<ILanDiscoveryService>(sp => sp.GetRequiredService<LanDiscoveryService>());
+        // v2.0.0 backend services wired into the GUI.
+        services.AddSingleton<MultiTargetMonitor>();
+        services.AddSingleton<SpeedTestService>(sp => new SpeedTestService(
+            Path.Combine(appData, "speedtest-history.json")));
+        services.AddSingleton<SnmpMonitorService>();
+        services.AddSingleton<PacketCaptureService>();
+        services.AddSingleton<HistoryTrendRepository>();
         services.AddSingleton<GeoIpService>();
         services.AddSingleton<WhoisService>();
         services.AddSingleton<WiFiSurveyService>();
         services.AddSingleton<WakeOnLanService>();
         services.AddSingleton<NtpService>();
         services.AddSingleton<UpdateService>();
-        services.AddSingleton<IAnalyticsEngine, AnalyticsEngine>();
+        // Analytics gets its optional history-trend source via the GUI-side adapter
+        // over the SQLite HistoryTrendRepository (v2.0.0).
+        services.AddSingleton<IAnalyticsEngine>(sp => new AnalyticsEngine(
+            new HistoryTrendAdapter(sp.GetRequiredService<HistoryTrendRepository>())));
         services.AddSingleton<IQualityScorer, QualityScorer>();
         services.AddSingleton<ITopologyService, TopologyService>();
         services.AddSingleton<DiagnosticOrchestrator>();
@@ -131,6 +144,7 @@ public partial class App : Application
         services.AddSingleton<ReportService>();
 
         services.AddSingleton<ThemeService>();
+        services.AddSingleton<LocalizationService>();
         services.AddSingleton<DialogService>();
         services.AddSingleton<UiNotifier>();
         services.AddSingleton<IUiNotifier>(sp => sp.GetRequiredService<UiNotifier>());
@@ -190,6 +204,7 @@ public partial class App : Application
 
         var theme = _services.GetRequiredService<ThemeService>();
         theme.ApplyFromSettings();
+        _services.GetRequiredService<LocalizationService>().ApplyFromSettings();
 
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
@@ -211,6 +226,16 @@ public partial class App : Application
             notifications.Notify(alert);
             // Optional alert sound (v1.9.0); read live so toggling the setting
             // takes effect without a restart.
+            if (settingsService.Current.Notifications?.SoundOnAlert == true)
+                System.Media.SystemSounds.Exclamation.Play();
+        };
+
+        // Multi-target alerts (v2.0.0) flow through the same notification + sound
+        // plumbing as MonitoringEngine alerts. The monitor itself records the
+        // events (it was built with IEventRecorder), so subscribers only notify.
+        _services.GetRequiredService<MultiTargetMonitor>().TargetAlertRaised += (_, alert) =>
+        {
+            notifications.Notify(alert);
             if (settingsService.Current.Notifications?.SoundOnAlert == true)
                 System.Media.SystemSounds.Exclamation.Play();
         };

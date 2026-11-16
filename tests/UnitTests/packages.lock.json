@@ -29,6 +29,11 @@
         "resolved": "3.0.1",
         "contentHash": "lbyYtsBxA8Pz8kaf5Xn/Mj1mL9z2nlBWdZhqFaj66nxXBa4JwiTDm4eGcpSMet6du9TOWI6bfha+gQR6+IHawg=="
       },
+      "Lextm.SharpSnmpLib": {
+        "type": "Transitive",
+        "resolved": "12.5.7",
+        "contentHash": "k631wRQNnFOpKxsYyziPp1UR4v+IBFS81nnmQyQa+RxSlmYjoLViNXINV43Aa49kQO1ulSUmGTI9DD94z0HAHg=="
+      },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
         "resolved": "17.13.0",
@@ -83,6 +88,19 @@
         "type": "Transitive",
         "resolved": "13.0.1",
         "contentHash": "ppPFpBcvxdsfUonNcvITKqLl3bqxWbDCZIzDWHzjpdAHRFfZe0Dw9HmA0+za13IdyrgJwpkDTDA9fHaxOrt20A=="
+      },
+      "PacketDotNet": {
+        "type": "Transitive",
+        "resolved": "1.4.7",
+        "contentHash": "xh4MGjkDFhJfFtAr6IEwg3ocPm3TO0/AxbYeCVoh9BaVT0xeWJB1p0nwKQ9olsQiQtSqF8M0UXz97U2VnOYY0w=="
+      },
+      "SharpPcap": {
+        "type": "Transitive",
+        "resolved": "6.3.0",
+        "contentHash": "9tFnPgVYWJj/6fQRFLV34n0Uh9SLwi2zkQ/dPaxx8ZoNuPm1XuJU731qWMsMJlwQD6FL0AFeQpRj7zXLV8iu1Q==",
+        "dependencies": {
+          "PacketDotNet": "1.4.7"
+        }
       },
       "SQLitePCLRaw.bundle_e_sqlite3": {
         "type": "Transitive",
@@ -159,22 +177,22 @@
       "networkdiagnostic.analytics": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Core": "[1.8.0, )"
+          "NetworkDiagnostic.Core": "[2.0.0, )"
         }
       },
       "networkdiagnostic.core": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Domain": "[1.8.0, )"
+          "NetworkDiagnostic.Domain": "[2.0.0, )"
         }
       },
       "networkdiagnostic.diagnostics": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.0, )",
-          "NetworkDiagnostic.Core": "[1.8.0, )",
-          "NetworkDiagnostic.Infrastructure": "[1.8.0, )",
-          "NetworkDiagnostic.Network": "[1.8.0, )"
+          "NetworkDiagnostic.Core": "[2.0.0, )",
+          "NetworkDiagnostic.Infrastructure": "[2.0.0, )",
+          "NetworkDiagnostic.Network": "[2.0.0, )"
         }
       },
       "networkdiagnostic.domain": {
@@ -185,7 +203,7 @@
         "dependencies": {
           "Microsoft.Data.Sqlite": "[10.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.0, )",
-          "NetworkDiagnostic.Core": "[1.8.0, )",
+          "NetworkDiagnostic.Core": "[2.0.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[2.1.12, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.0, )"
         }
@@ -193,13 +211,15 @@
       "networkdiagnostic.monitoring": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Core": "[1.8.0, )"
+          "NetworkDiagnostic.Core": "[2.0.0, )"
         }
       },
       "networkdiagnostic.network": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Core": "[1.8.0, )"
+          "Lextm.SharpSnmpLib": "[12.5.7, )",
+          "NetworkDiagnostic.Core": "[2.0.0, )",
+          "SharpPcap": "[6.3.0, )"
         }
       }
     }

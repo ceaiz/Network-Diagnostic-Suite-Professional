@@ -76,6 +76,41 @@ public sealed class AppSettings
     /// <see cref="WeeklyReportSettings"/>.</summary>
     public WeeklyReportSettings WeeklyReport { get; set; } = new();
 
+    // ---- v2.0.0 additions. Every block defaults to off/empty so a pre-2.0
+    // settings file deserializes to exactly the old behaviour. ----
+
+    /// <summary>Multi-target live monitoring: watch many hosts at once (grid view,
+    /// groups, per-group alert muting). See <see cref="MonitorTarget"/>.</summary>
+    public bool MultiTargetEnabled { get; set; } = false;
+    public int MultiTargetIntervalSeconds { get; set; } = 15;
+    public List<MonitorTarget> MonitorTargets { get; set; } = [];
+    public List<string> MutedTargetGroups { get; set; } = [];
+
+    /// <summary>LAN discovery (subnet scan, new-device baseline alerts).</summary>
+    public DiscoverySettings Discovery { get; set; } = new();
+
+    /// <summary>Built-in internet speed test.</summary>
+    public SpeedTestSettings SpeedTest { get; set; } = new();
+
+    /// <summary>SNMP-polled devices and their poll interval (seconds, clamped 5–3600).</summary>
+    public List<SnmpDevice> SnmpDevices { get; set; } = [];
+    public int SnmpPollSeconds { get; set; } = 30;
+
+    /// <summary>User plugin tools (script manifests in a folder).</summary>
+    public PluginSettings Plugins { get; set; } = new();
+
+    /// <summary>Desktop GUI language (v2.0.0): "en" or "fa". Anything else falls back
+    /// to English. Independent of <see cref="DashboardLanguage"/> (the web dashboard).</summary>
+    public string GuiLanguage { get; set; } = "en";
+
+    /// <summary>Dashboard auto-refresh toggle state (v2.0.0 UI refresh).</summary>
+    public bool DashboardAutoRefresh { get; set; } = true;
+
+    /// <summary>Optional GeoIP endpoint template override (v2.0.0), e.g.
+    /// "https://ipwho.is/{ip}". Empty = the built-in provider. Lets the traceroute
+    /// map use a self-hosted or alternative lookup; failures fall back gracefully.</summary>
+    public string GeoIpEndpoint { get; set; } = string.Empty;
+
     /// <summary>Outbound alert notifications (Telegram bot + SMTP email).
     /// Everything is off by default with empty credentials. A settings file written
     /// before v1.7.0 has no "Notifications" section and deserializes to these defaults;
@@ -119,6 +154,14 @@ public sealed class NotificationSettings
     public string TelegramBotToken { get; set; } = string.Empty;
     public string TelegramChatId { get; set; } = string.Empty;
 
+    /// <summary>Generic webhook channel (v2.0.0): POSTs a JSON payload to
+    /// <see cref="WebhookUrl"/> for every alert. The URL is a credential for
+    /// Discord/Slack-style endpoints (it embeds a token), so the settings
+    /// service DPAPI-protects it at rest like the bot token.</summary>
+    public bool WebhookEnabled { get; set; } = false;
+    public string WebhookUrl { get; set; } = string.Empty;
+    public WebhookFormat WebhookFormat { get; set; } = WebhookFormat.Generic;
+
     public bool SmtpEnabled { get; set; } = false;
     public string SmtpHost { get; set; } = string.Empty;
     public int SmtpPort { get; set; } = 587;
@@ -132,6 +175,8 @@ public sealed class NotificationSettings
     /// fields filled in (master switch ignored — used by the test path).</summary>
     public bool HasUsableChannel =>
         (TelegramEnabled && !string.IsNullOrWhiteSpace(TelegramBotToken) && !string.IsNullOrWhiteSpace(TelegramChatId))
+        || (WebhookEnabled && Uri.TryCreate(WebhookUrl, UriKind.Absolute, out var wh)
+            && (wh.Scheme == Uri.UriSchemeHttps || wh.Scheme == Uri.UriSchemeHttp))
         || (SmtpEnabled && !string.IsNullOrWhiteSpace(SmtpHost) && SmtpPort is >= 1 and <= 65535
             && !string.IsNullOrWhiteSpace(SmtpFrom) && !string.IsNullOrWhiteSpace(SmtpTo));
 }

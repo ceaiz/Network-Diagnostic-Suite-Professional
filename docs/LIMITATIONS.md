@@ -27,7 +27,8 @@ Honest, verifiable limitations — the application never claims more than it mea
 - **Port scan** is TCP-connect based: firewalls that drop instead of reject produce `Timeout`
   rather than a definitive `Closed`.
 - **LAN discovery** identifies device vendors from a compact **offline** OUI table (common
-  manufacturers only) and scans at most the local /24 by design.
+  manufacturers only). The diagnostics inventory scan covers at most the local /24 by design;
+  the 2.0 discovery scanner accepts subnets up to a /22 (1022 hosts) and no larger.
 
 ## Tools
 
@@ -64,8 +65,11 @@ Honest, verifiable limitations — the application never claims more than it mea
 
 ## Reports and charts
 
-- Report formats are **JSON, TXT, XLSX and HTML** (CSV and PDF were removed in 1.4.0 by design;
-  HTML returned in 1.7.0 as a single self-contained file with inline CSS).
+- Report formats are **JSON, TXT, XLSX, HTML and PDF** (CSV and PDF were removed in 1.4.0 by
+  design; HTML returned in 1.7.0 as a single self-contained file with inline CSS, and PDF
+  returned in 2.0.0 via PDFsharp). PDF text uses the first metric-compatible system sans font
+  found (Liberation Sans / DejaVu Sans / Noto Sans / Arial); on a machine with none of these,
+  PDF export reports an error instead of producing a broken file.
 - Interactive chart export (PNG/SVG) uses ScottPlot's exporters. SVG export depends on the chart
   contents and may be unsupported for some plots; the button surfaces the error instead of failing
   silently.
@@ -91,15 +95,49 @@ Honest, verifiable limitations — the application never claims more than it mea
 ## Settings and credentials
 
 - Since 1.8.0, notification credentials (Telegram bot token, SMTP password) are stored
-  DPAPI-protected (CurrentUser scope) in `settings.json`, never in plain text. DPAPI ties the
+  DPAPI-protected (CurrentUser scope) in `settings.json`, never in plain text. Since 2.0.0 the
+  webhook URL and SNMP community strings get the same protection. DPAPI ties the
   protected values to the Windows user account: copying `settings.json` to another machine or
-  another user makes those two credentials unreadable, and the app treats them as empty
+  another user makes those credentials unreadable, and the app treats them as empty
   (re-enter them in Settings). All other settings are unaffected.
+
+## Version 2.0 features
+
+- **Multi-target monitoring** probes with ICMP ping or a single HTTP request per target; it is
+  an availability/latency watch, not a per-target deep diagnostic. A target behind an
+  ICMP-filtering firewall shows Down even when its services are up — prefer an HTTP target
+  there.
+- **SNMP** is **v2c only** (no v3 auth/privacy in 2.0.0) and read-only. Interface counters are
+  the device's 32-bit `ifTable` values unless the device also serves the 64-bit `ifXTable`,
+  which 2.0.0 does not poll; on fast links the 32-bit counters wrap and deltas can look odd.
+- **Packet capture** needs the **Npcap** driver on Windows for the SharpPcap backend; without
+  it, the fallback is a raw-socket capture that records **IP packets only** (no Ethernet
+  headers, `LINKTYPE_RAW`) and requires running the app elevated. Captures are bounded
+  (≤ 300 s, ≤ 100000 packets) and never start automatically.
+- **Plugins run arbitrary code as the current user.** The manifest system is a convenience,
+  not a sandbox: the double opt-in (app switch + per-manifest `enabled`) and the no-shell,
+  timeout-and-output-capped runner limit accidents, not malice. Only enable manifests you
+  wrote or trust.
+- **Speed test** measures against third-party endpoints (Cloudflare by default); results say
+  as much about the endpoint and path as about the access link, and ISPs may throttle them.
+- **Traceroute map** is a schematic plot (equirectangular projection, no map tiles): positions
+  are only as good as the GeoIP provider's data, private hops are never located, and routes
+  crossing the antimeridian are framed the long way around.
+- **Auto-update** only ever offers installers published on this repository's GitHub Releases
+  with the exact `NetworkDiagnosticSuite-Setup-<version>.exe` + `.sha256` asset pair, and only
+  after the user explicitly downloads and then explicitly launches; a checksum mismatch
+  deletes the download. The installer itself is not code-signed (see the signing note in
+  `docs/RELEASING.md`), so Windows SmartScreen may still warn.
+- **GUI localization** (`GuiLanguage`, 2.0.0) covers the window chrome, navigation, Dashboard
+  and Settings; some deep tool pages can still show English strings in Persian mode. The web
+  dashboard language remains a separate setting (`DashboardLanguage`).
 
 ## Verification boundary
 
 - This source tree was **compiled and unit/integration/performance-tested on Linux with the
-  .NET 10 SDK** (235 tests passing at v1.9.0 packaging time). The WPF runtime behaviors — window
+  .NET 10 SDK** (475 tests at v2.0.0 packaging time; the 23 dashboard-HTTP integration tests
+  cannot bind loopback listeners in the Linux packaging sandbox and are exercised by the
+  Windows CI job instead). The WPF runtime behaviors — window
   launch, keyboard focus visuals, tray icon, chart rendering on screen — require a Windows machine
   and were verified only by compilation and code review. Build and run on Windows first:
   `dotnet run --project src\NetworkDiagnostic.GUI`.

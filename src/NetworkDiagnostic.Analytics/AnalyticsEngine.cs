@@ -7,8 +7,51 @@ namespace NetworkDiagnostic.Analytics;
 /// Evidence-based rule engine. Every finding separates measured evidence (facts) from a possible
 /// cause (inference) and carries a confidence percentage that reflects the strength of the evidence.
 /// </summary>
+/// <summary>One downsampled latency bucket produced by a history trend source.</summary>
+public sealed record LatencyTrendPoint(
+    DateTimeOffset BucketStartUtc, double? AvgMs, double? MinMs, double? MaxMs, int SampleCount);
+
+/// <summary>One uptime bucket produced by a history trend source: the percentage of
+/// measurements in the bucket that were up (for ping history, received at least one reply).</summary>
+public sealed record UptimeTrendPoint(
+    DateTimeOffset BucketStartUtc, double UptimePercent, int SampleCount, int UpSamples);
+
+/// <summary>
+/// Optional history-trend dependency for <see cref="AnalyticsEngine"/>. Defined here because the
+/// Analytics project deliberately does not reference Infrastructure (where the SQLite
+/// implementation, <c>HistoryTrendRepository</c>, lives); the composition root adapts the
+/// repository to this interface — its trend records have the same shape.
+/// </summary>
+public interface IHistoryTrendSource
+{
+    Task<IReadOnlyList<LatencyTrendPoint>> GetLatencyTrendAsync(string target, DateTimeOffset fromUtc, DateTimeOffset toUtc, int maxPoints);
+    Task<IReadOnlyList<UptimeTrendPoint>> GetUptimeTrendAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, double bucketHours);
+}
+
 public sealed class AnalyticsEngine : IAnalyticsEngine
 {
+    private readonly IHistoryTrendSource? _historyTrend;
+
+    /// <summary>Creates the engine. <paramref name="historyTrend"/> is optional: without it the
+    /// trend methods return empty results and <see cref="Analyze"/> is unaffected.</summary>
+    public AnalyticsEngine(IHistoryTrendSource? historyTrend = null) => _historyTrend = historyTrend;
+
+    /// <summary>Downsampled latency trend for a target, delegated to the injected history
+    /// trend source; empty when no source was injected.</summary>
+    public Task<IReadOnlyList<LatencyTrendPoint>> LatencyTrend(
+        string target, DateTimeOffset fromUtc, DateTimeOffset toUtc, int maxPoints = 200)
+        => _historyTrend is null
+            ? Task.FromResult<IReadOnlyList<LatencyTrendPoint>>([])
+            : _historyTrend.GetLatencyTrendAsync(target, fromUtc, toUtc, maxPoints);
+
+    /// <summary>Uptime trend in buckets of <paramref name="bucketHours"/> hours, delegated to
+    /// the injected history trend source; empty when no source was injected.</summary>
+    public Task<IReadOnlyList<UptimeTrendPoint>> UptimeTrend(
+        DateTimeOffset fromUtc, DateTimeOffset toUtc, double bucketHours = 1)
+        => _historyTrend is null
+            ? Task.FromResult<IReadOnlyList<UptimeTrendPoint>>([])
+            : _historyTrend.GetUptimeTrendAsync(fromUtc, toUtc, bucketHours);
+
     public IReadOnlyList<Finding> Analyze(SessionAnalysisInput input)
     {
         var findings = new List<Finding>();

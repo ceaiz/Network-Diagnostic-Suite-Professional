@@ -24,6 +24,61 @@ public partial class AboutViewModel : ObservableObject
     [ObservableProperty] private string _githubUrl = UpdateService.RepoUrl;
     [ObservableProperty] private string _updateStatus = "";
 
+    // ---- Verified update download/install (v2.0.0): two explicit user clicks.
+    // Download & verify never launches anything; Install is a separate action
+    // that only becomes available after a successful checksum verification. ----
+    private UpdateCheckResult? _lastCheck;
+    private string? _verifiedInstallerPath;
+
+    [ObservableProperty] private bool _hasUpdateAvailable;
+    [ObservableProperty] private bool _canInstallUpdate;
+    [ObservableProperty] private double _updateDownloadProgress;
+    [ObservableProperty] private bool _isDownloadingUpdate;
+
+    /// <summary>Downloads the installer for the last reported update and verifies its SHA-256.</summary>
+    [RelayCommand]
+    private async Task DownloadUpdateAsync()
+    {
+        if (_lastCheck is not { HasUpdate: true } check || IsDownloadingUpdate) return;
+        IsDownloadingUpdate = true;
+        CanInstallUpdate = false;
+        _verifiedInstallerPath = null;
+        UpdateDownloadProgress = 0;
+        try
+        {
+            var progress = new Progress<double>(fraction => UpdateDownloadProgress = fraction * 100);
+            var result = await _updates.DownloadAndVerifyAsync(check, progress);
+            UpdateStatus = result.Message;
+            if (result.Success && result.InstallerPath is not null)
+            {
+                _verifiedInstallerPath = result.InstallerPath;
+                CanInstallUpdate = true;
+                UpdateDownloadProgress = 100;
+                _notifier.ShowToast("Update downloaded and verified. Use 'Install update' when you are ready.", "Good");
+            }
+            else
+            {
+                _notifier.ShowToast(result.Message, "Warning");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateStatus = "Update download cancelled.";
+        }
+        finally { IsDownloadingUpdate = false; }
+    }
+
+    /// <summary>Launches the previously downloaded + verified installer. Explicit click only.</summary>
+    [RelayCommand]
+    private void InstallUpdate()
+    {
+        if (_verifiedInstallerPath is null) return;
+        if (_updates.LaunchInstaller(_verifiedInstallerPath))
+            UpdateStatus = "Installer launched. Follow the setup wizard to complete the update.";
+        else
+            _notifier.ShowToast("Could not launch the installer (file missing or blocked).", "Warning");
+    }
+
     public string Description =>
         "A professional Windows desktop application for network diagnostics, monitoring, analytics and reporting.\n\n" +
         "• Real measurements only — no fabricated data in production mode\n" +
@@ -57,14 +112,11 @@ public partial class AboutViewModel : ObservableObject
         UpdateStatus = "Checking GitHub Releases…";
         var result = await _updates.CheckAsync();
         UpdateStatus = result.Message;
+        _lastCheck = result;
+        HasUpdateAvailable = result.HasUpdate;
+        CanInstallUpdate = false;
+        _verifiedInstallerPath = null;
+        UpdateDownloadProgress = 0;
         _notifier.ShowToast(result.Message, result.HasUpdate ? "Informational" : "Good");
-        if (result.HasUpdate)
-        {
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(result.ReleaseUrl) { UseShellExecute = true });
-            }
-            catch (Exception) { }
-        }
     }
 }

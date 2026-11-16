@@ -5,6 +5,8 @@ using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.Diagnostics;
 using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.GUI.ViewModels;
+using NetworkDiagnostic.Infrastructure.Repositories;
+using NetworkDiagnostic.Network;
 using NetworkDiagnostic.Reporting;
 
 namespace NetworkDiagnostic.GUI.Services;
@@ -27,6 +29,8 @@ public sealed class ScheduledRunService
 
     private readonly DiagnosticOrchestrator _orchestrator;
     private readonly ReportService _reports;
+    private readonly SpeedTestService? _speedTest;
+    private readonly HistoryTrendRepository? _history;
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
     private readonly ILogger<ScheduledRunService> _logger;
@@ -35,10 +39,42 @@ public sealed class ScheduledRunService
     private int _running;
 
     public ScheduledRunService(DiagnosticOrchestrator orchestrator, ReportService reports,
-        ISettingsService settings, IUiNotifier notifier, ILogger<ScheduledRunService> logger)
+        ISettingsService settings, IUiNotifier notifier, ILogger<ScheduledRunService> logger,
+        SpeedTestService? speedTest = null, HistoryTrendRepository? history = null)
     {
         _orchestrator = orchestrator; _reports = reports; _settings = settings;
         _notifier = notifier; _logger = logger;
+        _speedTest = speedTest; _history = history;
+    }
+
+    /// <summary>
+    /// Scheduled speed test (v2.0.0): when <see cref="SpeedTestSettings.ScheduledEnabled"/>
+    /// is on and at least <see cref="SpeedTestSettings.ScheduledIntervalHours"/> hours
+    /// have passed since the last recorded speed test (per the SQLite store; an
+    /// interval of 0 means every scheduled run), measures once and records the
+    /// result. Fully guarded — a speed-test failure never fails the scheduled run.
+    /// </summary>
+    private async Task RunScheduledSpeedTestAsync(AppSettings settings, CancellationToken ct)
+    {
+        var speed = settings.SpeedTest;
+        if (speed is not { ScheduledEnabled: true } || _speedTest is null) return;
+        try
+        {
+            if (speed.ScheduledIntervalHours > 0 && _history is not null)
+            {
+                var recent = await _history.GetSpeedTestsAsync(
+                    DateTimeOffset.UtcNow.AddHours(-speed.ScheduledIntervalHours), DateTimeOffset.UtcNow, limit: 1);
+                if (recent.Count > 0) return; // still inside the interval
+            }
+            var result = await _speedTest.MeasureAsync(speed, ct);
+            if (_history is not null)
+                await _history.RecordSpeedTestAsync(result.TimestampUtc, result.DownloadMbps,
+                    result.UploadMbps, result.LatencyMs, result.ServerUrl, result.Error);
+            _logger.LogInformation("Scheduled speed test: {Down:F1} down / {Up:F1} up Mbps.",
+                result.DownloadMbps, result.UploadMbps);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { _logger.LogWarning(ex, "Scheduled speed test failed."); }
     }
 
     public bool IsRunning => _loop is { IsCompleted: false };
@@ -106,6 +142,7 @@ public sealed class ScheduledRunService
             options = options with { SessionName = $"Scheduled {options.SessionName}" };
             _logger.LogInformation("Running scheduled {Kind} diagnostic.", full ? "Full" : "Quick");
             var outcome = await _orchestrator.RunAsync(options, ct);
+            await RunScheduledSpeedTestAsync(settings, ct);
 
             if (schedule.ExportReport)
             {

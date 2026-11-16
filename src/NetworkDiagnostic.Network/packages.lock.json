@@ -2,10 +2,30 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "Lextm.SharpSnmpLib": {
+        "type": "Direct",
+        "requested": "[12.5.7, )",
+        "resolved": "12.5.7",
+        "contentHash": "k631wRQNnFOpKxsYyziPp1UR4v+IBFS81nnmQyQa+RxSlmYjoLViNXINV43Aa49kQO1ulSUmGTI9DD94z0HAHg=="
+      },
+      "SharpPcap": {
+        "type": "Direct",
+        "requested": "[6.3.0, )",
+        "resolved": "6.3.0",
+        "contentHash": "9tFnPgVYWJj/6fQRFLV34n0Uh9SLwi2zkQ/dPaxx8ZoNuPm1XuJU731qWMsMJlwQD6FL0AFeQpRj7zXLV8iu1Q==",
+        "dependencies": {
+          "PacketDotNet": "1.4.7"
+        }
+      },
+      "PacketDotNet": {
+        "type": "Transitive",
+        "resolved": "1.4.7",
+        "contentHash": "xh4MGjkDFhJfFtAr6IEwg3ocPm3TO0/AxbYeCVoh9BaVT0xeWJB1p0nwKQ9olsQiQtSqF8M0UXz97U2VnOYY0w=="
+      },
       "networkdiagnostic.core": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Domain": "[1.8.0, )"
+          "NetworkDiagnostic.Domain": "[2.0.0, )"
         }
       },
       "networkdiagnostic.domain": {

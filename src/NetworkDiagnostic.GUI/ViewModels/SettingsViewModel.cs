@@ -115,6 +115,57 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _weeklyReportTime = "08:00";
     public string[] WeekDays { get; } = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
     [ObservableProperty] private string _dashboardStatus = "";
+
+    // ---- v2.0.0 settings ----
+    [ObservableProperty] private string _theme = "Dark";
+    public string[] ThemeOptions { get; } = ["Dark", "Light"];
+    [ObservableProperty] private string _guiLanguage = "en";
+    public string[] GuiLanguages { get; } = ["en", "fa"];
+    [ObservableProperty] private string _geoIpEndpoint = "";
+    [ObservableProperty] private bool _dashboardAutoRefresh = true;
+    [ObservableProperty] private bool _webhookEnabled;
+    [ObservableProperty] private string _webhookUrl = "";
+    [ObservableProperty] private string _webhookFormat = "Generic";
+    public string[] WebhookFormats { get; } = ["Generic", "Discord", "Slack"];
+    [ObservableProperty] private bool _multiTargetEnabled;
+    [ObservableProperty] private int _multiTargetIntervalSeconds = 15;
+    [ObservableProperty] private string _mutedTargetGroupsText = "";
+    /// <summary>Editable multi-target monitoring rows (v2.0.0).</summary>
+    public ObservableCollection<MonitorTargetEdit> MonitorTargetEdits { get; } = [];
+    [ObservableProperty] private MonitorTargetEdit? _selectedMonitorTarget;
+    [RelayCommand] private void AddMonitorTarget()
+    {
+        var row = new MonitorTargetEdit { Name = "Target " + (MonitorTargetEdits.Count + 1) };
+        MonitorTargetEdits.Add(row);
+        SelectedMonitorTarget = row;
+    }
+    [RelayCommand] private void RemoveMonitorTarget()
+    {
+        if (SelectedMonitorTarget is not null) MonitorTargetEdits.Remove(SelectedMonitorTarget);
+    }
+    [ObservableProperty] private bool _discoveryAlertOnNewDevice = true;
+    [ObservableProperty] private string _discoverySubnetOverride = "";
+    [ObservableProperty] private int _discoveryScanTimeoutMs = 400;
+    [ObservableProperty] private string _speedTestDownloadUrl = "";
+    [ObservableProperty] private string _speedTestUploadUrl = "";
+    [ObservableProperty] private int _speedTestDownloadBytes = 25_000_000;
+    [ObservableProperty] private bool _speedTestScheduledEnabled;
+    [ObservableProperty] private int _speedTestScheduledIntervalHours;
+    /// <summary>Editable SNMP device rows (v2.0.0). Community is edited via a PasswordBox in the page.</summary>
+    public ObservableCollection<SnmpDeviceEdit> SnmpDeviceEdits { get; } = [];
+    [ObservableProperty] private SnmpDeviceEdit? _selectedSnmpDevice;
+    [RelayCommand] private void AddSnmpDevice()
+    {
+        var row = new SnmpDeviceEdit { Name = "Device " + (SnmpDeviceEdits.Count + 1), Community = "public" };
+        SnmpDeviceEdits.Add(row);
+        SelectedSnmpDevice = row;
+    }
+    [RelayCommand] private void RemoveSnmpDevice()
+    {
+        if (SelectedSnmpDevice is not null) SnmpDeviceEdits.Remove(SelectedSnmpDevice);
+    }
+    [ObservableProperty] private bool _pluginsEnabled;
+    [ObservableProperty] private string _pluginsFolder = "plugins";
     [ObservableProperty] private int _purgeDays = 30;
     [ObservableProperty] private string _settingsPath = "";
 
@@ -176,13 +227,54 @@ public partial class SettingsViewModel : ObservableObject
         SmtpEnabled = n.SmtpEnabled; SmtpHost = n.SmtpHost; SmtpPort = n.SmtpPort;
         SmtpUseSsl = n.SmtpUseSsl; SmtpUsername = n.SmtpUsername; SmtpPassword = n.SmtpPassword;
         SmtpFrom = n.SmtpFrom; SmtpTo = n.SmtpTo;
+        Theme = string.Equals(s.Theme, "Light", StringComparison.OrdinalIgnoreCase) ? "Light" : "Dark";
+        GuiLanguage = string.Equals(s.GuiLanguage, "fa", StringComparison.OrdinalIgnoreCase) ? "fa" : "en";
+        GeoIpEndpoint = s.GeoIpEndpoint ?? "";
+        DashboardAutoRefresh = s.DashboardAutoRefresh;
+        WebhookEnabled = n.WebhookEnabled; WebhookUrl = n.WebhookUrl;
+        WebhookFormat = n.WebhookFormat.ToString();
+        MultiTargetEnabled = s.MultiTargetEnabled;
+        MultiTargetIntervalSeconds = s.MultiTargetIntervalSeconds;
+        MutedTargetGroupsText = string.Join(", ", s.MutedTargetGroups ?? []);
+        MonitorTargetEdits.Clear();
+        foreach (var target in s.MonitorTargets ?? [])
+        {
+            if (target is null) continue;
+            MonitorTargetEdits.Add(new MonitorTargetEdit
+            {
+                Name = target.Name, Host = target.Host, Group = target.Group,
+                Kind = target.Kind.ToString(), HttpUrl = target.HttpUrl, AlertsEnabled = target.AlertsEnabled
+            });
+        }
+        SelectedMonitorTarget = MonitorTargetEdits.Count > 0 ? MonitorTargetEdits[0] : null;
+        var disc = s.Discovery ?? new DiscoverySettings();
+        DiscoveryAlertOnNewDevice = disc.AlertOnNewDevice;
+        DiscoverySubnetOverride = disc.SubnetOverride;
+        DiscoveryScanTimeoutMs = disc.ScanTimeoutMs;
+        var st = s.SpeedTest ?? new SpeedTestSettings();
+        SpeedTestDownloadUrl = st.DownloadUrl; SpeedTestUploadUrl = st.UploadUrl;
+        SpeedTestDownloadBytes = st.DownloadBytes;
+        SpeedTestScheduledEnabled = st.ScheduledEnabled;
+        SpeedTestScheduledIntervalHours = st.ScheduledIntervalHours;
+        SnmpDeviceEdits.Clear();
+        foreach (var device in s.SnmpDevices ?? [])
+        {
+            if (device is null) continue;
+            SnmpDeviceEdits.Add(new SnmpDeviceEdit
+            {
+                Name = device.Name, Host = device.Host, Port = device.Port, Community = device.Community
+            });
+        }
+        SelectedSnmpDevice = SnmpDeviceEdits.Count > 0 ? SnmpDeviceEdits[0] : null;
+        var pl = s.Plugins ?? new PluginSettings();
+        PluginsEnabled = pl.Enabled; PluginsFolder = pl.Folder;
         SettingsPath = _settings.SettingsFilePath;
         RefreshDashboardStatus();
     }
 
     private AppSettings BuildSettings() => new()
     {
-        Theme = "Dark", PingCount = PingCount, PingTimeoutMs = PingTimeoutMs, PingIntervalMs = PingIntervalMs,
+        Theme = Theme, PingCount = PingCount, PingTimeoutMs = PingTimeoutMs, PingIntervalMs = PingIntervalMs,
         TraceMaxHops = TraceMaxHops, DnsTimeoutMs = DnsTimeoutMs, HttpTimeoutMs = HttpTimeoutMs,
         MonitorIntervalSeconds = MonitorIntervalSeconds, BandwidthMb = BandwidthMb,
         DnsResolvers = [.. DnsResolversText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
@@ -216,15 +308,77 @@ public partial class SettingsViewModel : ObservableObject
             // Runtime state owned by the sender service — preserve it verbatim.
             LastSentWeekKey = _settings.Current.WeeklyReport?.LastSentWeekKey
         },
+        GuiLanguage = GuiLanguage,
+        GeoIpEndpoint = GeoIpEndpoint.Trim(),
+        DashboardAutoRefresh = DashboardAutoRefresh,
+        MultiTargetEnabled = MultiTargetEnabled,
+        MultiTargetIntervalSeconds = MultiTargetIntervalSeconds,
+        MutedTargetGroups = [.. MutedTargetGroupsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
+        MonitorTargets = BuildMonitorTargets(),
+        Discovery = new DiscoverySettings
+        {
+            AlertOnNewDevice = DiscoveryAlertOnNewDevice,
+            SubnetOverride = DiscoverySubnetOverride.Trim(),
+            ScanTimeoutMs = DiscoveryScanTimeoutMs
+        },
+        SpeedTest = new SpeedTestSettings
+        {
+            DownloadUrl = SpeedTestDownloadUrl.Trim(),
+            UploadUrl = SpeedTestUploadUrl.Trim(),
+            DownloadBytes = SpeedTestDownloadBytes,
+            ScheduledEnabled = SpeedTestScheduledEnabled,
+            ScheduledIntervalHours = SpeedTestScheduledIntervalHours
+        },
+        SnmpDevices = BuildSnmpDevices(),
+        SnmpPollSeconds = _settings.Current.SnmpPollSeconds,
+        Plugins = new PluginSettings { Enabled = PluginsEnabled, Folder = PluginsFolder.Trim() },
         Notifications = new NotificationSettings
         {
             Enabled = NotificationsEnabled, SoundOnAlert = SoundOnAlert, TelegramEnabled = TelegramEnabled,
             TelegramBotToken = TelegramBotToken, TelegramChatId = TelegramChatId,
+            WebhookEnabled = WebhookEnabled, WebhookUrl = WebhookUrl.Trim(),
+            WebhookFormat = Enum.TryParse<WebhookFormat>(WebhookFormat, ignoreCase: true, out var wf) ? wf : Core.Options.WebhookFormat.Generic,
             SmtpEnabled = SmtpEnabled, SmtpHost = SmtpHost, SmtpPort = SmtpPort,
             SmtpUseSsl = SmtpUseSsl, SmtpUsername = SmtpUsername, SmtpPassword = SmtpPassword,
             SmtpFrom = SmtpFrom, SmtpTo = SmtpTo
         }
     };
+
+    private List<MonitorTarget> BuildMonitorTargets()
+    {
+        var result = new List<MonitorTarget>();
+        foreach (var edit in MonitorTargetEdits)
+        {
+            if (string.IsNullOrWhiteSpace(edit.Host)) continue;
+            result.Add(new MonitorTarget
+            {
+                Name = edit.Name.Trim(),
+                Host = edit.Host.Trim(),
+                Group = edit.Group.Trim(),
+                Kind = Enum.TryParse<MonitorTargetKind>(edit.Kind, ignoreCase: true, out var kind) ? kind : MonitorTargetKind.Ping,
+                HttpUrl = edit.HttpUrl.Trim(),
+                AlertsEnabled = edit.AlertsEnabled
+            });
+        }
+        return result;
+    }
+
+    private List<SnmpDevice> BuildSnmpDevices()
+    {
+        var result = new List<SnmpDevice>();
+        foreach (var edit in SnmpDeviceEdits)
+        {
+            if (string.IsNullOrWhiteSpace(edit.Host)) continue;
+            result.Add(new SnmpDevice
+            {
+                Name = edit.Name.Trim(),
+                Host = edit.Host.Trim(),
+                Port = edit.Port is >= 1 and <= 65535 ? edit.Port : 161,
+                Community = string.IsNullOrWhiteSpace(edit.Community) ? "public" : edit.Community
+            });
+        }
+        return result;
+    }
 
     private List<MaintenanceWindow> BuildMaintenanceWindows()
     {
@@ -284,6 +438,12 @@ public partial class SettingsViewModel : ObservableObject
         var result = _settings.Save(BuildSettings());
         if (!result.Valid) { _dialogs.Warning(result.Error, "Invalid settings"); return; }
         RefreshProfileNames();
+        try
+        {
+            App.GetService<ThemeService>().ApplyTheme(Theme);
+            App.GetService<LocalizationService>().Apply(GuiLanguage);
+        }
+        catch (Exception) { /* theme/language apply is best-effort */ }
         var dashboard = App.GetService<WebDashboardService>();
         _ = dashboard.StopAsync();
         if (DashboardEnabled) _ = dashboard.StartAsync();
@@ -530,3 +690,23 @@ public partial class ProfileEdit : ObservableObject
     [ObservableProperty] private string _jitterWarningMs = "";
 }
 
+
+/// <summary>One editable multi-target monitoring row (v2.0.0).</summary>
+public partial class MonitorTargetEdit : ObservableObject
+{
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string _host = "";
+    [ObservableProperty] private string _group = "";
+    [ObservableProperty] private string _kind = "Ping";
+    [ObservableProperty] private string _httpUrl = "";
+    [ObservableProperty] private bool _alertsEnabled = true;
+}
+
+/// <summary>One editable SNMP device row (v2.0.0).</summary>
+public partial class SnmpDeviceEdit : ObservableObject
+{
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string _host = "";
+    [ObservableProperty] private int _port = 161;
+    [ObservableProperty] private string _community = "public";
+}

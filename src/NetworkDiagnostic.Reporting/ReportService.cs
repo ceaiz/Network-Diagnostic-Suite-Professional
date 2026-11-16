@@ -257,7 +257,7 @@ public sealed class ReportService
         var baseName = Sanitize($"{stamp}_report_{document.GeneratedAt:yyyyMMdd_HHmmss}");
         IReportWriter[] writers =
         [
-            new JsonReportWriter(), new TxtReportWriter(), new HtmlReportWriter(), new XlsxReportWriter()
+            new JsonReportWriter(), new TxtReportWriter(), new HtmlReportWriter(), new XlsxReportWriter(), new PdfReportWriter()
         ];
         var generated = new List<GeneratedReport>();
         foreach (var writer in writers)

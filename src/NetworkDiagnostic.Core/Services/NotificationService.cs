@@ -9,7 +9,8 @@ using NetworkDiagnostic.Domain.Models;
 
 namespace NetworkDiagnostic.Core.Services;
 
-/// <summary>Outbound alert notifications over Telegram (bot API) and SMTP email.
+/// <summary>Outbound alert notifications over Telegram (bot API), a generic
+/// webhook (v2.0.0) and SMTP email.
 /// Framework types only — <see cref="HttpClient"/> and <see cref="SmtpClient"/> —
 /// so this lives in Core, where the existing unit-test project can cover it
 /// (tests/UnitTests has no reference to Infrastructure). Settings are re-read
@@ -18,10 +19,11 @@ namespace NetworkDiagnostic.Core.Services;
 ///
 /// Fault isolation: every channel send is wrapped in try/catch and every public
 /// method returns a <see cref="NotificationResult"/> instead of throwing, so a
-/// failing Telegram/SMTP call can never break the monitoring loop.
+/// failing Telegram/webhook/SMTP call can never break the monitoring loop.
 /// Credentials are never logged — this class has no logger at all — and Telegram
-/// failures are reported by HTTP status only, because the bot token is part of
-/// the request URL and must never appear in an error string or log line.
+/// and webhook failures are reported by HTTP status only, because the bot token
+/// and the webhook URL are part of the request URL and must never appear in an
+/// error string or log line.
 /// </summary>
 public sealed class NotificationService : INotificationService, IDisposable
 {
@@ -64,27 +66,32 @@ public sealed class NotificationService : INotificationService, IDisposable
     public Task<NotificationResult> SendAsync(NetworkEvent alert, CancellationToken ct = default)
     {
         var (subject, body) = NotificationMessage.Build(alert);
-        return SendCoreAsync(CurrentSettings(), requireMasterSwitch: true, subject, body, ct);
+        return SendCoreAsync(CurrentSettings(), requireMasterSwitch: true,
+            subject, body, alert.Severity.ToString(), alert.Timestamp, ct);
     }
 
     public Task<NotificationResult> SendTestAsync(NotificationSettings? settingsOverride = null, CancellationToken ct = default)
     {
-        var (subject, body) = NotificationMessage.BuildTest();
+        var testEvent = NotificationMessage.BuildTestEvent();
+        var (subject, body) = NotificationMessage.Build(testEvent);
         // A test is an explicit user action, so it ignores the master switch but
         // still honours the per-channel switches (see NotificationSettings).
-        return SendCoreAsync(settingsOverride ?? CurrentSettings(), requireMasterSwitch: false, subject, body, ct);
+        return SendCoreAsync(settingsOverride ?? CurrentSettings(), requireMasterSwitch: false,
+            subject, body, testEvent.Severity.ToString(), testEvent.Timestamp, ct);
     }
 
     public Task<NotificationResult> SendEmailAsync(string subject, string body, CancellationToken ct = default)
     {
-        // Email only: a copy of the current settings with the Telegram channel
-        // switched off, so the report never lands in the alert chat.
+        // Email only: a copy of the current settings with the Telegram and
+        // webhook channels switched off, so the report never lands in the
+        // alert chat or on the alert webhook.
         var current = CurrentSettings();
         var emailOnly = new NotificationSettings
         {
             Enabled = current.Enabled,
             SoundOnAlert = current.SoundOnAlert,
             TelegramEnabled = false,
+            WebhookEnabled = false,
             SmtpEnabled = current.SmtpEnabled,
             SmtpHost = current.SmtpHost,
             SmtpPort = current.SmtpPort,
@@ -94,7 +101,10 @@ public sealed class NotificationService : INotificationService, IDisposable
             SmtpFrom = current.SmtpFrom,
             SmtpTo = current.SmtpTo
         };
-        return SendCoreAsync(emailOnly, requireMasterSwitch: false, subject, body, ct);
+        // Severity/timestamp only feed the webhook payload, which is disabled
+        // in this copy, so inert values are passed.
+        return SendCoreAsync(emailOnly, requireMasterSwitch: false,
+            subject, body, string.Empty, DateTimeOffset.UtcNow, ct);
     }
 
     private NotificationSettings CurrentSettings()
@@ -112,7 +122,8 @@ public sealed class NotificationService : INotificationService, IDisposable
     }
 
     private async Task<NotificationResult> SendCoreAsync(
-        NotificationSettings settings, bool requireMasterSwitch, string subject, string body, CancellationToken ct)
+        NotificationSettings settings, bool requireMasterSwitch, string subject, string body,
+        string severity, DateTimeOffset timestampUtc, CancellationToken ct)
     {
         var attempted = new List<string>();
         var errors = new List<string>();
@@ -141,6 +152,27 @@ public sealed class NotificationService : INotificationService, IDisposable
                 catch (Exception)
                 {
                     errors.Add("Telegram send failed.");
+                }
+            }
+
+            if (settings.WebhookEnabled
+                && Uri.TryCreate(settings.WebhookUrl?.Trim(), UriKind.Absolute, out var webhookUri)
+                && (webhookUri.Scheme == Uri.UriSchemeHttp || webhookUri.Scheme == Uri.UriSchemeHttps))
+            {
+                attempted.Add("Webhook");
+                try
+                {
+                    await SendWebhookAsync(webhookUri, settings.WebhookFormat, subject, body, severity, timestampUtc, ct);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+                {
+                    // Never include the exception message: HttpClient errors can embed
+                    // the request URI, and the webhook URL is itself a credential.
+                    errors.Add("Webhook send failed (network or API error).");
+                }
+                catch (Exception)
+                {
+                    errors.Add("Webhook send failed.");
                 }
             }
 
@@ -191,6 +223,20 @@ public sealed class NotificationService : INotificationService, IDisposable
         var responseBody = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode || (responseBody.Length > 0 && !responseBody.Contains("\"ok\":true", StringComparison.Ordinal)))
             throw new HttpRequestException($"Telegram API returned HTTP {(int)response.StatusCode}.");
+    }
+
+    private async Task SendWebhookAsync(
+        Uri url, WebhookFormat format, string title, string body, string severity, DateTimeOffset timestampUtc, CancellationToken ct)
+    {
+        // The webhook URL is a credential for Discord/Slack-style endpoints (it
+        // embeds a token); it is never written to any log, error string or
+        // exception message by this class — failures are reported by status only.
+        using var request = new HttpRequestMessage(HttpMethod.Post, url);
+        var payload = NotificationMessage.BuildWebhookPayload(format, title, body, severity, timestampUtc);
+        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+        using var response = await _http.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"Webhook returned HTTP {(int)response.StatusCode}.");
     }
 
     public void Dispose()

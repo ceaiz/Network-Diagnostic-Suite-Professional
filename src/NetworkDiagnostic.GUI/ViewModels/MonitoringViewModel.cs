@@ -15,14 +15,21 @@ namespace NetworkDiagnostic.GUI.ViewModels;
 public partial class MonitoringViewModel : ObservableObject
 {
     private readonly MonitoringEngine _engine;
+    private readonly MultiTargetMonitor _multiTarget;
     private readonly ISessionStore _sessions;
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
     private long _sessionId;
 
-    public MonitoringViewModel(MonitoringEngine engine, ISessionStore sessions, ISettingsService settings, IUiNotifier notifier)
+    public MonitoringViewModel(MonitoringEngine engine, ISessionStore sessions, ISettingsService settings, IUiNotifier notifier,
+        MultiTargetMonitor multiTarget)
     {
         _engine = engine; _sessions = sessions; _settings = settings; _notifier = notifier;
+        _multiTarget = multiTarget;
+        _multiTargetEnabled = settings.Current.MultiTargetEnabled;
+        _multiTarget.TargetSampleCollected += OnTargetSample;
+        _multiTarget.TargetAlertRaised += OnAlert;
+        SeedMultiTargetRows();
         _engine.SampleCollected += OnSample;
         _engine.AlertRaised += OnAlert;
         // Engine faults (persistence/subscriber failures) never kill the loop; surface them.
@@ -89,6 +96,65 @@ public partial class MonitoringViewModel : ObservableObject
     public TimeSeriesBuffer HttpSeries { get; } = new(6000);
     public TimeSeriesBuffer QualitySeries { get; } = new(6000);
 
+    /// <summary>Multi-target grid rows (v2.0.0), one per configured target, grouped by Group in the page.</summary>
+    public ObservableCollection<TargetGridRow> MultiTargets { get; } = [];
+
+    [ObservableProperty] private bool _multiTargetEnabled;
+    [ObservableProperty] private string _multiTargetState = "Stopped";
+
+    private void SeedMultiTargetRows()
+    {
+        MultiTargets.Clear();
+        foreach (var target in _settings.Current.MonitorTargets ?? [])
+        {
+            if (target is null || string.IsNullOrWhiteSpace(target.Host)) continue;
+            MultiTargets.Add(new TargetGridRow
+            {
+                Name = string.IsNullOrWhiteSpace(target.Name) ? target.Host : target.Name,
+                Host = target.Host,
+                Group = target.Group ?? ""
+            });
+        }
+    }
+
+    private void OnTargetSample(object? sender, TargetSample sample)
+    {
+        _ = App.Current.Dispatcher.InvokeAsync(() =>
+        {
+            var snapshot = sample.Snapshot;
+            var row = MultiTargets.FirstOrDefault(r =>
+                string.Equals(r.Name, snapshot.Name, StringComparison.OrdinalIgnoreCase));
+            if (row is null)
+            {
+                row = new TargetGridRow { Name = snapshot.Name, Host = snapshot.Host, Group = snapshot.Group };
+                MultiTargets.Add(row);
+            }
+            row.Host = snapshot.Host;
+            row.Group = snapshot.Group;
+            row.Status = snapshot.Status.ToString();
+            row.LatencyText = snapshot.LastLatencyMs is { } ms ? $"{ms:F1} ms" : "—";
+            row.LastChecked = snapshot.LastCheckedUtc?.ToLocalTime().ToString("HH:mm:ss") ?? "—";
+        });
+    }
+
+    /// <summary>Starts the multi-target monitor alongside the engine when enabled in settings.</summary>
+    private async Task StartMultiTargetAsync()
+    {
+        MultiTargetEnabled = _settings.Current.MultiTargetEnabled;
+        SeedMultiTargetRows();
+        if (!MultiTargetEnabled || MultiTargets.Count == 0) { MultiTargetState = "Disabled"; return; }
+        try
+        {
+            await _multiTarget.StartAsync(_settings.Current);
+            MultiTargetState = "Running";
+        }
+        catch (InvalidOperationException ex)
+        {
+            MultiTargetState = "Error";
+            _notifier.ShowToast("Multi-target monitor: " + ex.Message, "Warning");
+        }
+    }
+
     public ObservableCollection<EventRow> Events { get; } = [];
     private readonly List<MonitorSampleModel> _recentSamples = [];
 
@@ -135,6 +201,7 @@ public partial class MonitoringViewModel : ObservableObject
             _notifier.ShowToast(config.FromProfile
                 ? $"Monitoring started (interval {interval} s, profile '{config.ProfileName}')."
                 : $"Monitoring started (interval {interval} s).", "Good");
+            await StartMultiTargetAsync();
         }
         catch (InvalidOperationException ex)
         {
@@ -142,10 +209,12 @@ public partial class MonitoringViewModel : ObservableObject
         }
     }
 
-    [RelayCommand] private void Pause() => _engine.Pause();
-    [RelayCommand] private void Resume() => _engine.Resume();
+    [RelayCommand] private void Pause() { _engine.Pause(); _multiTarget.Pause(); if (MultiTargetState == "Running") MultiTargetState = "Paused"; }
+    [RelayCommand] private void Resume() { _engine.Resume(); _multiTarget.Resume(); if (MultiTargetState == "Paused") MultiTargetState = "Running"; }
     [RelayCommand] public async Task StopAsync()
     {
+        await _multiTarget.StopAsync();
+        MultiTargetState = "Stopped";
         await _engine.StopAsync();
         if (_sessionId > 0)
         {
@@ -236,3 +305,24 @@ public partial class MonitoringViewModel : ObservableObject
     }
 }
 
+
+/// <summary>One multi-target grid row (v2.0.0); status drives the cell colour in the page.</summary>
+public partial class TargetGridRow : ObservableObject
+{
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string _host = "";
+    [ObservableProperty] private string _group = "";
+    [ObservableProperty] private string _status = "Unknown";
+    [ObservableProperty] private string _latencyText = "—";
+    [ObservableProperty] private string _lastChecked = "—";
+
+    public string StatusColor => Status switch
+    {
+        "Ok" => "#37B26C",
+        "Warning" => "#D9A13B",
+        "Down" => "#E26666",
+        _ => "#93A5BC"
+    };
+
+    partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(StatusColor));
+}

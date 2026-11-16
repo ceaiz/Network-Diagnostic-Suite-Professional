@@ -1,0 +1,43 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Light theme (v2.0.0): mirrors every key of Colors.Dark.xaml. -->
+    <Color x:Key="Color.Window">#FFF2F5F9</Color>
+    <Color x:Key="Color.Sidebar">#FFE8EDF3</Color>
+    <Color x:Key="Color.Card">#FFFFFFFF</Color>
+    <Color x:Key="Color.CardBorder">#FFC9D4E0</Color>
+    <Color x:Key="Color.TextPrimary">#FF16222E</Color>
+    <Color x:Key="Color.TextSecondary">#FF4A5D72</Color>
+    <Color x:Key="Color.Accent">#FF2470B8</Color>
+    <Color x:Key="Color.AccentHover">#FF3E93DD</Color>
+    <Color x:Key="Color.Good">#FF1E7A46</Color>
+    <Color x:Key="Color.Warning">#FF96690F</Color>
+    <Color x:Key="Color.Critical">#FFB33535</Color>
+    <Color x:Key="Color.Info">#FF2470B8</Color>
+    <Color x:Key="Color.InputBg">#FFFFFFFF</Color>
+    <Color x:Key="Color.TitleBar">#FFE8EDF3</Color>
+    <Color x:Key="Color.StatusBar">#FFE2E8F0</Color>
+
+    <SolidColorBrush x:Key="Brush.Window" Color="{StaticResource Color.Window}"/>
+    <SolidColorBrush x:Key="Brush.Sidebar" Color="{StaticResource Color.Sidebar}"/>
+    <SolidColorBrush x:Key="Brush.SidebarHover" Color="#FFDCE4ED"/>
+    <SolidColorBrush x:Key="Brush.SidebarActive" Color="#FFCBDCF0"/>
+    <SolidColorBrush x:Key="Brush.Card" Color="{StaticResource Color.Card}"/>
+    <SolidColorBrush x:Key="Brush.CardBorder" Color="{StaticResource Color.CardBorder}"/>
+    <SolidColorBrush x:Key="Brush.TextPrimary" Color="{StaticResource Color.TextPrimary}"/>
+    <SolidColorBrush x:Key="Brush.TextSecondary" Color="{StaticResource Color.TextSecondary}"/>
+    <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}"/>
+    <SolidColorBrush x:Key="Brush.AccentHover" Color="{StaticResource Color.AccentHover}"/>
+    <SolidColorBrush x:Key="Brush.AccentText" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="Brush.Good" Color="{StaticResource Color.Good}"/>
+    <SolidColorBrush x:Key="Brush.Warning" Color="{StaticResource Color.Warning}"/>
+    <SolidColorBrush x:Key="Brush.Critical" Color="{StaticResource Color.Critical}"/>
+    <SolidColorBrush x:Key="Brush.Info" Color="{StaticResource Color.Info}"/>
+    <SolidColorBrush x:Key="Brush.InputBg" Color="{StaticResource Color.InputBg}"/>
+    <SolidColorBrush x:Key="Brush.InputBorder" Color="#FFB3C2D1"/>
+    <SolidColorBrush x:Key="Brush.TitleBar" Color="{StaticResource Color.TitleBar}"/>
+    <SolidColorBrush x:Key="Brush.StatusBar" Color="{StaticResource Color.StatusBar}"/>
+    <SolidColorBrush x:Key="Brush.RowHover" Color="#FFE8EEF5"/>
+    <SolidColorBrush x:Key="Brush.RowAlt" Color="#FFF5F8FB"/>
+    <SolidColorBrush x:Key="Brush.GridLine" Color="#FFD3DCE6"/>
+    <SolidColorBrush x:Key="Brush.PlotSurface" Color="#FFFFFFFF"/>
+</ResourceDictionary>

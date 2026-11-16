@@ -116,19 +116,35 @@ public sealed class JsonSettingsService : ISettingsService
 
     private static void ProtectSecrets(AppSettings settings)
     {
-        if (settings.Notifications is not { } n) return;
-        n.TelegramBotToken = SecretProtection.Protect(n.TelegramBotToken);
-        n.SmtpPassword = SecretProtection.Protect(n.SmtpPassword);
+        if (settings.Notifications is { } n)
+        {
+            n.TelegramBotToken = SecretProtection.Protect(n.TelegramBotToken);
+            n.SmtpPassword = SecretProtection.Protect(n.SmtpPassword);
+            // v2.0.0: webhook URLs embed a token for Discord/Slack endpoints — protect like a password.
+            n.WebhookUrl = SecretProtection.Protect(n.WebhookUrl);
+        }
+        // v2.0.0: SNMP community strings are credentials too.
+        foreach (var device in settings.SnmpDevices)
+            device.Community = SecretProtection.Protect(device.Community);
     }
 
     private void UnprotectSecrets(AppSettings settings)
     {
-        if (settings.Notifications is not { } n) return;
-        _loadedLegacySecrets =
-            SecretProtection.IsLegacyPlaintext(n.TelegramBotToken) ||
-            SecretProtection.IsLegacyPlaintext(n.SmtpPassword);
-        n.TelegramBotToken = SecretProtection.Unprotect(n.TelegramBotToken);
-        n.SmtpPassword = SecretProtection.Unprotect(n.SmtpPassword);
+        if (settings.Notifications is { } n)
+        {
+            _loadedLegacySecrets =
+                SecretProtection.IsLegacyPlaintext(n.TelegramBotToken) ||
+                SecretProtection.IsLegacyPlaintext(n.SmtpPassword) ||
+                SecretProtection.IsLegacyPlaintext(n.WebhookUrl);
+            n.TelegramBotToken = SecretProtection.Unprotect(n.TelegramBotToken);
+            n.SmtpPassword = SecretProtection.Unprotect(n.SmtpPassword);
+            n.WebhookUrl = SecretProtection.Unprotect(n.WebhookUrl);
+        }
+        foreach (var device in settings.SnmpDevices)
+        {
+            if (SecretProtection.IsLegacyPlaintext(device.Community)) _loadedLegacySecrets = true;
+            device.Community = SecretProtection.Unprotect(device.Community);
+        }
     }
 
     private void AtomicWrite(AppSettings settings)
