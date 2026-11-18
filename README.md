@@ -4,7 +4,7 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 2.0.0** · Created by **Amir (ceaiz)** and **Muse** ·
+**Version 2.0.1** · Created by **Amir (ceaiz)** and **Muse** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
@@ -13,6 +13,10 @@ Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessiona
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 2.0.1
+
+- **Tray icon fix** — the system-tray icon now shows the radar app icon in the released single-file build (it previously fell back to the generic Windows icon because `Assembly.Location` is empty for single-file publishes; the tray service now resolves the executable path via `Environment.ProcessPath`).
 
 ## What's new in 2.0.0
 

@@ -85,7 +85,12 @@ public sealed class TrayService : IDisposable
     {
         try
         {
-            var exe = System.Reflection.Assembly.GetEntryAssembly()?.Location;
+            // Single-file publishes have an empty Assembly.Location, so resolve
+            // the executable path from the process itself; the apphost exe
+            // carries the embedded application icon.
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe))
+                exe = System.Reflection.Assembly.GetEntryAssembly()?.Location;
             if (!string.IsNullOrEmpty(exe))
                 return Icon.ExtractAssociatedIcon(exe);
             return SystemIcons.Application;
