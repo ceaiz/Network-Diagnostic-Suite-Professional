@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.1 — 2026-11-18
+
+### Fixed
+
+- **System-tray icon** — in the released single-file build the tray icon fell back to the generic Windows application icon: `TrayService` read the executable path from `Assembly.Location`, which is empty for single-file publishes. It now resolves the path via `Environment.ProcessPath`, so the tray shows the radar app icon, matching the taskbar and window icon.
+
 ## 2.0.0 — 2026-11-16
 
 ### Added
