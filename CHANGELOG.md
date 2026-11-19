@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.1.0 — 2026-11-19
+
+### Added
+
+- **Live LAN topology map** — the topology builder now lays the network out radially (gateway in the centre, discovered devices evenly on a ring around it, local machine linked above the gateway) and stamps every node with a health band (`TopologyNodeHealth`: Ok / Warning / Critical / Down) classified from its measured latency against the app thresholds. The Topology page colours nodes green/yellow/red by that band, live probes (5 s) write their latency/reachability/health back into the graph (so node details, exports and the web dashboard see live values, not discovery-time ones), and while live mode is on a full LAN re-discovery repeats every `TopologyRediscoverySeconds` (default 120 s, clamped 30–3600) so joining/leaving devices appear/disappear.
+- **Web dashboard: LAN access, read-only share links, PWA** — new `DashboardAllowLan` setting: the dashboard server additionally binds the wildcard prefix so other devices on the local network can open it (token check unchanged; a refused bind surfaces with URL-ACL/firewall guidance). The server now issues a second, read-only token per run: requests carrying it may use every read route, while the POST control routes (`/api/monitoring/start|stop`, `/api/tools/run`) answer 403; Settings shows the share link and the LAN address. The page links a web app manifest, registers a service worker (app-shell cache only — API/SSE traffic is never cached) and serves a 192×192 radar PNG icon at `/icon.png`, making the dashboard installable as a PWA.
+- **DNS benchmark extension + Apply System DNS tool** — a named resolver catalog (`KnownDnsResolvers`) now backs the DNS tooling: Cloudflare, Google, Quad9 plus the Iranian providers **Shecan** (178.22.122.100 / 185.51.200.2), **Electro** (78.157.42.100 / 78.157.42.101) and **Radar** (10.202.10.10 / 10.202.10.11). The diagnostics DNS benchmark merges the catalog into the configured resolver list (defaults now include Shecan and Electro primaries), and the new Tools entry **Apply System DNS** sets the active adapter's DNS servers via netsh (catalog name or explicit IPs) or restores DHCP (`auto`) — Windows-only, with a clear "run as administrator" message when Windows refuses.
+- **Service monitoring (TCP port targets)** — multi-target monitoring gains a third probe kind, `TcpPort`: a socket connect check against the target's configured port, reporting connect latency; invalid ports report the target Down with a configuration error instead of probing. The Settings target grid gains the port column. (HTTP targets already existed since 2.0.0.)
+- **Bufferbloat test** — new Tools entry measuring latency idle, under download load and under upload load against the configured speed-test endpoints (Cloudflare by default, honestly labelled), graded A+ to F by the added-latency bands in the pure `BufferbloatGrader`.
+- **SNMP v3** — `SnmpDevice` gains USM fields (security name, auth protocol None/MD5/SHA-1/SHA-256, privacy None/DES/AES-128); v3 polls run SharpSnmpLib USM discovery + authenticated GET and GETBULK walk into the same mapping pipeline as v2c. Configuration errors (missing security name, privacy without auth, empty passwords) are reported as configuration errors before any network I/O. v3 passwords are DPAPI-protected at rest like community strings. MD5/SHA-1/DES remain available only because real agents still require them — they are never defaults.
+- **Floating mini widget** — optional always-on-top window (`FloatingWidgetEnabled`) showing monitoring state, average latency/availability and the multi-target health rollup, refreshed every 2 s; drag to move, click to raise the main window, ✕ hides it.
+- **Two-way Telegram (/status)** — opt-in `TelegramStatusCommandsEnabled`: the app polls the configured bot with getUpdates and answers a `/status` command **from the configured chat only** with the current monitoring status (state, average latency, availability, targets up/down). Other chats and other texts are ignored; the update offset is memory-only (see LIMITATIONS.md).
+- **Smart outage alert** — a pure `OutageCorrelator` evaluates the multi-target snapshots after each probe round: when ≥3 targets and ≥60% of all targets are Down simultaneously, one transition alert ("Likely ISP/uplink outage: N of M targets down…") fires through the normal alert path, and one recovery alert when the share drops back. Per-target alerts are unchanged.
+- **Dashboard widget ordering** — headline dashboard cards can be moved with ◀ ▶ buttons; the order persists in the new `DashboardWidgetOrder` setting and is applied on every refresh via the pure `WidgetOrder` helper (unknown/stale keys can never drop a card).
+
+### Changed
+
+- **GUI localization** — the deep pages' XAML-declared UI strings (Tools, Diagnostics, Monitoring, Analytics, History, Reports, Timeline, Topology, About and the rest of Settings) moved into the FA/EN string dictionaries with Persian translations, so Persian mode now covers the pages themselves, not only the window chrome and Dashboard/Settings basics. View-model-generated dynamic text (status lines, result output) remains English — see docs/LIMITATIONS.md.
+- **Dependencies (Dependabot, folded into this release)** — Microsoft.Data.Sqlite 10.0.0 → 10.0.14 and SQLitePCLRaw 2.1.12 → 2.1.13 (PR #7), CommunityToolkit.Mvvm 8.3.2 → 8.4.2 (PR #6), ClosedXML 0.104.2 → 0.105.1 (PR #5), actions/checkout 4 → 7 (PR #1), actions/setup-dotnet 4 → 6 (PR #2), actions/upload-artifact 4 → 7 (PR #3), softprops/action-gh-release 2 → 3 (PR #4). The .NET 11-line bumps (PRs #13 and #10) were deliberately NOT taken: the app targets .NET 10; they belong to a future retarget.
+
+### Notes
+
+- Settings files from earlier versions upgrade in place: every 2.1.0 block defaults to off/empty.
+- Test suite: 518 tests (417 unit, 99 integration, 2 performance). The dashboard HTTP integration tests (including the 2 new share-token/PWA tests) run in the Windows CI job; the Linux packaging sandbox cannot bind loopback listeners for them (see docs/LIMITATIONS.md).
+- Code signing remains unimplemented — still blocked on the `SIGNING_PFX` repository secrets, unchanged from 2.0.x.
+
 ## 2.0.1 — 2026-11-18
 
 ### Fixed
