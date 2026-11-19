@@ -18,7 +18,7 @@
 ### Changed
 
 - **GUI localization** — the deep pages' XAML-declared UI strings (Tools, Diagnostics, Monitoring, Analytics, History, Reports, Timeline, Topology, About and the rest of Settings) moved into the FA/EN string dictionaries with Persian translations, so Persian mode now covers the pages themselves, not only the window chrome and Dashboard/Settings basics. View-model-generated dynamic text (status lines, result output) remains English — see docs/LIMITATIONS.md.
-- **Dependencies (Dependabot, folded into this release)** — Microsoft.Data.Sqlite 10.0.0 → 10.0.14 and SQLitePCLRaw 2.1.12 → 2.1.13 (PR #7), CommunityToolkit.Mvvm 8.3.2 → 8.4.2 (PR #6), ClosedXML 0.104.2 → 0.105.1 (PR #5), actions/checkout 4 → 7 (PR #1), actions/setup-dotnet 4 → 6 (PR #2), actions/upload-artifact 4 → 7 (PR #3), softprops/action-gh-release 2 → 3 (PR #4). The .NET 11-line bumps (PRs #13 and #10) were deliberately NOT taken: the app targets .NET 10; they belong to a future retarget.
+- **Dependencies (Dependabot, folded into this release)** — Microsoft.Data.Sqlite 10.0.0 → 10.0.14 and SQLitePCLRaw 2.1.12 → 2.1.13 (PR #7), CommunityToolkit.Mvvm 8.3.2 → 8.4.2 (PR #6), ClosedXML 0.104.2 → 0.105.1 (PR #5). The GitHub Actions bumps (PRs #1–#4) could NOT be applied in this release: the GitHub App used for API pushes has no permission to write `.github/workflows/*` (403 from the API), so those four PRs stay open for a web-UI merge. The .NET 11-line bumps (PRs #13 and #10) were deliberately NOT taken: the app targets .NET 10; they belong to a future retarget.
 
 ### Notes
 

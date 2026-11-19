@@ -26,7 +26,7 @@ Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessiona
 - **Floating mini widget** — an optional always-on-top mini window with the current monitoring state, latency and target health.
 - **Two-way Telegram** — send **/status** to your bot (from the configured chat only) and it replies with the current monitoring status.
 - **Smart outage alerts** — when most targets go down at once, one correlated alert says the likely cause is the ISP/uplink instead of treating every destination as separately broken.
-- **Dashboard widgets** — headline cards can be reordered with ◀ ▶ and the order persists; dependency updates from Dependabot are folded in (SQLite 10.0.14, CommunityToolkit.Mvvm 8.4.2, ClosedXML 0.105.1, GitHub Actions majors).
+- **Dashboard widgets** — headline cards can be reordered with ◀ ▶ and the order persists; dependency updates from Dependabot are folded in (SQLite 10.0.14, CommunityToolkit.Mvvm 8.4.2, ClosedXML 0.105.1; the GitHub Actions bumps stay open as PRs #1–#4 because the API app cannot write workflow files).
 
 ## What's new in 2.0.1
 
