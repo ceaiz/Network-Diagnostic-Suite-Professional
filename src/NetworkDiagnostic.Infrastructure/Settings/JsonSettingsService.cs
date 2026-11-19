@@ -124,8 +124,13 @@ public sealed class JsonSettingsService : ISettingsService
             n.WebhookUrl = SecretProtection.Protect(n.WebhookUrl);
         }
         // v2.0.0: SNMP community strings are credentials too.
+        // v2.1.0: SNMP v3 auth/privacy passwords get the same protection.
         foreach (var device in settings.SnmpDevices)
+        {
             device.Community = SecretProtection.Protect(device.Community);
+            device.AuthPassword = SecretProtection.Protect(device.AuthPassword);
+            device.PrivPassword = SecretProtection.Protect(device.PrivPassword);
+        }
     }
 
     private void UnprotectSecrets(AppSettings settings)
@@ -142,8 +147,12 @@ public sealed class JsonSettingsService : ISettingsService
         }
         foreach (var device in settings.SnmpDevices)
         {
-            if (SecretProtection.IsLegacyPlaintext(device.Community)) _loadedLegacySecrets = true;
+            if (SecretProtection.IsLegacyPlaintext(device.Community)
+                || SecretProtection.IsLegacyPlaintext(device.AuthPassword)
+                || SecretProtection.IsLegacyPlaintext(device.PrivPassword)) _loadedLegacySecrets = true;
             device.Community = SecretProtection.Unprotect(device.Community);
+            device.AuthPassword = SecretProtection.Unprotect(device.AuthPassword);
+            device.PrivPassword = SecretProtection.Unprotect(device.PrivPassword);
         }
     }
 

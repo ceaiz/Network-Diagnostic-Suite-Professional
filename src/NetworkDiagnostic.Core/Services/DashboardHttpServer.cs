@@ -9,12 +9,36 @@ namespace NetworkDiagnostic.Core.Services;
 /// <summary>One ad-hoc probe request from POST /api/tools/run (v1.9.0).</summary>
 public sealed record DashboardProbeRequest(string Tool, string Target);
 
+/// <summary>Authorization level resolved per dashboard request (v2.1.0).</summary>
+public enum DashboardAuthLevel
+{
+    None,
+    ReadOnly,
+    Full
+}
+
 /// <summary>Immutable configuration for <see cref="DashboardHttpServer"/>.</summary>
 public sealed class DashboardServerOptions
 {
     public int Port { get; init; } = 8787;
     public bool RequireToken { get; init; } = true;
     public string AccessToken { get; init; } = string.Empty;
+    /// <summary>Read-only share token (v2.1.0): requests carrying this token
+    /// (query "t" or X-Dashboard-Token header) may use the read routes
+    /// (/api/snapshot, /api/topology, /events) but every POST control route
+    /// answers 403. Empty = share mode disabled.</summary>
+    public string ReadOnlyToken { get; init; } = string.Empty;
+    /// <summary>LAN access (v2.1.0): also bind the wildcard prefix so other
+    /// devices on the local network can reach the dashboard. Off by default;
+    /// on Windows this can require a URL ACL reservation or firewall
+    /// allowance — Start() surfaces the listener failure when it is refused.</summary>
+    public bool AllowLanAccess { get; init; } = false;
+    /// <summary>PWA manifest JSON served at /manifest.webmanifest (v2.1.0); null disables the route.</summary>
+    public string? WebAppManifest { get; init; }
+    /// <summary>Service-worker script served at /sw.js (v2.1.0); null disables the route.</summary>
+    public string? ServiceWorkerScript { get; init; }
+    /// <summary>PNG icon bytes served at /icon.png (v2.1.0), referenced by the manifest; null disables the route.</summary>
+    public byte[]? PwaIconPng { get; init; }
     public string Html { get; init; } = string.Empty;
     public Func<CancellationToken, Task<object?>> SnapshotProvider { get; init; } = _ => Task.FromResult<object?>(null);
     public Func<CancellationToken, Task<object?>> TopologyProvider { get; init; } = _ => Task.FromResult<object?>(null);
@@ -84,6 +108,8 @@ public sealed class DashboardHttpServer
         var listener = new HttpListener();
         listener.Prefixes.Add($"http://localhost:{_options.Port}/");
         listener.Prefixes.Add($"http://127.0.0.1:{_options.Port}/");
+        if (_options.AllowLanAccess)
+            listener.Prefixes.Add($"http://+:{_options.Port}/");
         try
         {
             listener.Start();
@@ -182,10 +208,20 @@ public sealed class DashboardHttpServer
         {
             if (path.StartsWith("/api/", StringComparison.Ordinal) || string.Equals(path, "/events", StringComparison.Ordinal))
             {
-                if (_options.RequireToken && !IsAuthorized(context.Request))
+                var level = GetAuthLevel(context.Request);
+                if (_options.RequireToken && level == DashboardAuthLevel.None)
                 {
                     context.Response.StatusCode = 401;
                     await WriteTextAsync(context, "Unauthorized", "text/plain; charset=utf-8", ct);
+                    return;
+                }
+                // Read-only share links (v2.1.0) may read but never control:
+                // the POST control routes answer 403 for the share token.
+                if (level == DashboardAuthLevel.ReadOnly
+                    && (path is "/api/monitoring/start" or "/api/monitoring/stop" or "/api/tools/run"))
+                {
+                    context.Response.StatusCode = 403;
+                    await WriteJsonAsync(context, new { ok = false, error = "This link is read-only." }, ct);
                     return;
                 }
             }
@@ -203,6 +239,22 @@ public sealed class DashboardHttpServer
                     break;
                 case "/":
                     await WriteTextAsync(context, _options.Html, "text/html; charset=utf-8", ct);
+                    break;
+                case "/manifest.webmanifest":
+                    if (_options.WebAppManifest is null) { context.Response.StatusCode = 404; await WriteTextAsync(context, "Not found", "text/plain; charset=utf-8", ct); }
+                    else await WriteTextAsync(context, _options.WebAppManifest, "application/manifest+json; charset=utf-8", ct);
+                    break;
+                case "/sw.js":
+                    if (_options.ServiceWorkerScript is null) { context.Response.StatusCode = 404; await WriteTextAsync(context, "Not found", "text/plain; charset=utf-8", ct); }
+                    else await WriteTextAsync(context, _options.ServiceWorkerScript, "text/javascript; charset=utf-8", ct);
+                    break;
+                case "/icon.png":
+                    if (_options.PwaIconPng is null) { context.Response.StatusCode = 404; await WriteTextAsync(context, "Not found", "text/plain; charset=utf-8", ct); }
+                    else
+                    {
+                        context.Response.ContentType = "image/png";
+                        await context.Response.OutputStream.WriteAsync(_options.PwaIconPng, ct);
+                    }
                     break;
                 case "/api/snapshot":
                     await WriteJsonAsync(context, await Safe(_options.SnapshotProvider, ct), ct);
@@ -243,16 +295,22 @@ public sealed class DashboardHttpServer
         // Other provider faults propagate to the generic 500 handler; details go to the log only.
     }
 
-    private bool IsAuthorized(HttpListenerRequest request)
+    /// <summary>Authorization level of one request (v2.1.0): Full for the
+    /// owner token, ReadOnly for the share token, None otherwise. When no
+    /// access token is configured at all, every request is Full (the
+    /// pre-2.1 behaviour when the token switch is off).</summary>
+    private DashboardAuthLevel GetAuthLevel(HttpListenerRequest request)
     {
-        if (string.IsNullOrEmpty(_options.AccessToken)) return true;
-        var query = request.QueryString["t"];
-        if (!string.IsNullOrEmpty(query) &&
-            string.Equals(query, _options.AccessToken, StringComparison.Ordinal))
-            return true;
-        var header = request.Headers["X-Dashboard-Token"];
-        return !string.IsNullOrEmpty(header) &&
-               string.Equals(header, _options.AccessToken, StringComparison.Ordinal);
+        if (string.IsNullOrEmpty(_options.AccessToken)) return DashboardAuthLevel.Full;
+        string? presented = request.QueryString["t"];
+        if (string.IsNullOrEmpty(presented)) presented = request.Headers["X-Dashboard-Token"];
+        if (string.IsNullOrEmpty(presented)) return DashboardAuthLevel.None;
+        if (string.Equals(presented, _options.AccessToken, StringComparison.Ordinal))
+            return DashboardAuthLevel.Full;
+        if (!string.IsNullOrEmpty(_options.ReadOnlyToken)
+            && string.Equals(presented, _options.ReadOnlyToken, StringComparison.Ordinal))
+            return DashboardAuthLevel.ReadOnly;
+        return DashboardAuthLevel.None;
     }
 
     /// <summary>

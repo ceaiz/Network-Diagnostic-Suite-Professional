@@ -5,9 +5,12 @@ namespace NetworkDiagnostic.Analytics;
 
 /// <summary>
 /// Builds a topology graph from verified information only: local adapters, the default gateway
-/// and ICMP-verified LAN devices. Devices hang off the gateway (star layout, dashed inferred
-/// relation), the local machine links to the gateway and to every verified device. A missing
-/// gateway is still drawn as an unreachable placeholder so the map never loses its root.
+/// and ICMP-verified LAN devices. Since v2.1.0 the layout is radial: the gateway sits in the
+/// centre, discovered devices are placed evenly on a ring around it (star layout, dashed
+/// inferred relation), the local machine links to the gateway, and every node carries a
+/// <see cref="TopologyNodeHealth"/> band (green/yellow/red on the live map) classified from
+/// its measured latency. A missing gateway is still drawn as an unreachable placeholder so
+/// the map never loses its centre.
 /// </summary>
 public sealed class TopologyService : ITopologyService
 {
@@ -18,20 +21,26 @@ public sealed class TopologyService : ITopologyService
 
         var local = inventory.Adapters.FirstOrDefault(a => a.Status == "Up" && a.IPv4.Count > 0);
         var localIp = local?.IPv4.FirstOrDefault() ?? "unknown";
-        nodes.Add(new TopologyNode("local", Environment.MachineName, localIp, local?.MacAddress, "Local", true, null, 0.5, 0.15));
+        // Radial layout (v2.1.0): gateway in the centre, local machine just
+        // above it, devices evenly spaced on a ring around the gateway.
+        nodes.Add(new TopologyNode("local", Environment.MachineName, localIp, local?.MacAddress, "Local", true, null, 0.5, 0.22,
+            TopologyNodeHealth.Ok));
 
         var gateway = inventory.DefaultGateway;
         if (!string.IsNullOrEmpty(gateway))
         {
             var gatewayHost = lanHosts.FirstOrDefault(h => h.Address == gateway);
+            var gatewayReachable = gatewayHost?.Responded ?? false;
             nodes.Add(new TopologyNode("gateway", "Default gateway", gateway, null, "Gateway",
-                gatewayHost?.Responded ?? false, gatewayHost?.LatencyMs, 0.5, 0.75));
-            edges.Add(new TopologyEdge("local", "gateway", "default route", gatewayHost?.Responded ?? false));
+                gatewayReachable, gatewayHost?.LatencyMs, 0.5, 0.5,
+                TopologyHealth.Classify(gatewayReachable, gatewayHost?.LatencyMs)));
+            edges.Add(new TopologyEdge("local", "gateway", "default route", gatewayReachable));
         }
         else
         {
-            // Placeholder keeps the map rooted even when the default gateway cannot be read.
-            nodes.Add(new TopologyNode("gateway", "Default gateway", "?", null, "Gateway", false, null, 0.5, 0.75));
+            // Placeholder keeps the map centred even when the default gateway cannot be read.
+            nodes.Add(new TopologyNode("gateway", "Default gateway", "?", null, "Gateway", false, null, 0.5, 0.5,
+                TopologyNodeHealth.Down));
             edges.Add(new TopologyEdge("local", "gateway", "default route (unavailable)", false));
         }
 
@@ -40,11 +49,13 @@ public sealed class TopologyService : ITopologyService
         for (var i = 0; i < count; i++)
         {
             var host = devices[i];
-            var angle = count == 1 ? Math.PI / 2 : Math.PI * (0.15 + 0.7 * i / (count - 1));
-            var x = 0.5 + 0.42 * Math.Cos(angle);
-            var y = 0.78 + 0.22 * Math.Sin(angle);
+            // Even ring placement, starting at the top and going clockwise.
+            var angle = -Math.PI / 2 + 2 * Math.PI * i / Math.Max(count, 1);
+            var x = 0.5 + 0.38 * Math.Cos(angle);
+            var y = 0.5 + 0.36 * Math.Sin(angle);
             nodes.Add(new TopologyNode($"lan_{host.Address}", Classify(host), host.Address,
-                host.MacAddress, "LanDevice", host.Responded, host.LatencyMs, x, y));
+                host.MacAddress, "LanDevice", host.Responded, host.LatencyMs, x, y,
+                TopologyHealth.Classify(host.Responded, host.LatencyMs)));
             edges.Add(new TopologyEdge("gateway", $"lan_{host.Address}", "same subnet (ICMP verified)", true));
         }
 
