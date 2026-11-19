@@ -125,6 +125,11 @@ public partial class DashboardViewModel : ObservableObject
             var uptime = _refreshCount == 0 ? 0 : _internetUpCount * 100.0 / _refreshCount;
             TopCards.Add(new StatItem("UPTIME", $"{uptime:F0}%", uptime >= 99 ? "Good" : uptime >= 90 ? "Warning" : "Critical",
                 $"Internet reachable in {_internetUpCount}/{_refreshCount} dashboard snapshots"));
+            // Widget order (v2.1.0): the user's saved headline-card order wins
+            // over the canonical build order; unknown cards keep their place.
+            var orderedTop = Core.Utils.WidgetOrder.Apply(TopCards.ToList(), c => c.Title, _settings.Current.DashboardWidgetOrder);
+            TopCards.Clear();
+            foreach (var card in orderedTop) TopCards.Add(card);
             HasData = true;
 
             Stats.Clear();
@@ -156,6 +161,9 @@ public partial class DashboardViewModel : ObservableObject
             Stats.Add(new StatItem("NETWORK QUALITY", $"{score}/100", score >= 75 ? "Good" : score >= 50 ? "Warning" : "Critical",
                 "Configurable weighted score"));
             Stats.Add(new StatItem("MONITORING TARGETS", "1.1.1.1 + gateway", "Info", "Start live monitoring for continuous checks"));
+            var orderedStats = Core.Utils.WidgetOrder.Apply(Stats.ToList(), c => c.Title, _settings.Current.DashboardWidgetOrder);
+            Stats.Clear();
+            foreach (var card in orderedStats) Stats.Add(card);
 
             if (RecentEvents.Count == 0)
             {
@@ -172,6 +180,31 @@ public partial class DashboardViewModel : ObservableObject
             EmptyMessage = "Snapshot failed: " + ex.Message;
         }
         finally { IsBusy = false; }
+    }
+
+    /// <summary>Moves one headline widget one step left/right (v2.1.0) and
+    /// persists the new order to settings (DashboardWidgetOrder).</summary>
+    [RelayCommand]
+    private void MoveCardLeft(string? title) => MoveCard(title, -1);
+
+    [RelayCommand]
+    private void MoveCardRight(string? title) => MoveCard(title, +1);
+
+    private void MoveCard(string? title, int delta)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return;
+        var index = -1;
+        for (var i = 0; i < TopCards.Count; i++)
+            if (string.Equals(TopCards[i].Title, title, StringComparison.OrdinalIgnoreCase)) { index = i; break; }
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= TopCards.Count) return;
+        TopCards.Move(index, target);
+        try
+        {
+            _settings.Current.DashboardWidgetOrder = [.. TopCards.Select(c => c.Title)];
+            _settings.Save(_settings.Current);
+        }
+        catch (Exception) { /* persisting the order is best-effort */ }
     }
 }
 

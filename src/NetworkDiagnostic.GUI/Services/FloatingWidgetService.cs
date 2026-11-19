@@ -1,0 +1,76 @@
+using System.Windows.Threading;
+using NetworkDiagnostic.GUI.Controls;
+using NetworkDiagnostic.GUI.ViewModels;
+using NetworkDiagnostic.Monitoring;
+
+namespace NetworkDiagnostic.GUI.Services;
+
+/// <summary>
+/// Floating mini widget host (v2.1.0): owns the
+/// <see cref="MiniWidgetWindow"/> and refreshes it every 2 s from the
+/// monitoring view model (state, average latency, availability) and the
+/// multi-target monitor's snapshots (target health rollup). Show/Hide are
+/// idempotent; the Settings toggle and startup path drive it.
+/// </summary>
+public sealed class FloatingWidgetService
+{
+    private readonly MonitoringViewModel _monitoring;
+    private readonly MultiTargetMonitor _multiTarget;
+    private readonly DispatcherTimer _timer;
+    private MiniWidgetWindow? _window;
+
+    /// <summary>Raised when the user clicks the widget: bring the main window forward.</summary>
+    public event EventHandler? ShowMainWindowRequested;
+
+    public FloatingWidgetService(MonitoringViewModel monitoring, MultiTargetMonitor multiTarget)
+    {
+        _monitoring = monitoring;
+        _multiTarget = multiTarget;
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _timer.Tick += (_, _) => Refresh();
+    }
+
+    public bool IsVisible => _window is { IsVisible: true };
+
+    public void Show()
+    {
+        if (_window is null)
+        {
+            _window = new MiniWidgetWindow();
+            _window.Activated2 += (_, _) => ShowMainWindowRequested?.Invoke(this, EventArgs.Empty);
+        }
+        Refresh();
+        _window.Show();
+        _timer.Start();
+    }
+
+    public void Hide()
+    {
+        _timer.Stop();
+        _window?.Hide();
+    }
+
+    private void Refresh()
+    {
+        if (_window is null) return;
+        var snapshots = _multiTarget.Snapshots;
+        string targetsText;
+        string health;
+        if (snapshots.Count == 0)
+        {
+            targetsText = "Targets —";
+            health = _monitoring.IsRunning ? "Ok" : "Unknown";
+        }
+        else
+        {
+            var down = snapshots.Count(s => s.Status == TargetStatus.Down);
+            var warn = snapshots.Count(s => s.Status == TargetStatus.Warning);
+            targetsText = $"Targets {snapshots.Count - down}/{snapshots.Count} up";
+            health = down > 0 ? "Down" : warn > 0 ? "Warning" : "Ok";
+        }
+        var latency = _monitoring.SampleCount > 0
+            ? $"Latency {_monitoring.AvgLatency:F0} ms · {_monitoring.AvailabilityPercent:F1}% up"
+            : "Latency —";
+        _window.UpdateStatus(_monitoring.State, latency, targetsText, health);
+    }
+}

@@ -97,7 +97,7 @@ public partial class DiagnosticsViewModel : ObservableObject
         var options = new DiagnosticRunOptions(
             $"{(quick ? "Quick" : "Selected")} run {DateTime.Now:yyyy-MM-dd HH:mm}", Target.Trim(),
             s.PingCount, s.PingTimeoutMs, s.PingIntervalMs, s.TraceMaxHops, s.DnsTimeoutMs, s.HttpTimeoutMs,
-            s.BandwidthMb, s.DnsResolvers, s.ToWeights(),
+            s.BandwidthMb, Network.KnownDnsResolvers.BenchmarkResolvers(s.DnsResolvers), s.ToWeights(),
             RunPing: quick || RunPing,
             RunDnsBenchmark: quick ? false : RunDnsBenchmark,
             RunTraceroute: quick ? false : RunTraceroute,

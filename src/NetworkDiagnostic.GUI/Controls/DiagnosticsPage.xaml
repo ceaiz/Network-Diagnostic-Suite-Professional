@@ -10,37 +10,37 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
         <StackPanel Grid.Column="0" Margin="0,0,14,0">
-            <TextBlock Text="Diagnostics" Style="{StaticResource PageTitle}"/>
-            <GroupBox Header="Target">
+            <TextBlock Text="{DynamicResource Str.Nav.Diagnostics}" Style="{StaticResource PageTitle}"/>
+            <GroupBox Header="{DynamicResource Str.Diagnostics.Target}">
                 <StackPanel>
-                    <TextBlock Text="Host name or IP address" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"/>
+                    <TextBlock Text="{DynamicResource Str.Diagnostics.HostOrIp}" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5"/>
                     <TextBox Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,10" AutomationProperties.Name="Diagnostics target host or IP"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button Command="{Binding RunQuickCommand}" Content="Quick test" Margin="0,0,8,0"
-                                ToolTip="Fast preset: inventory, ping and HTTP probe only."/>
-                        <Button Command="{Binding RunAsyncCommand}" Content="Run selected tests" Margin="0,0,8,0"
-                                ToolTip="Runs exactly the tests checked below — nothing more."/>
-                        <Button Command="{Binding CancelCommand}" Content="Cancel" IsEnabled="{Binding IsBusy}"/>
+                        <Button Command="{Binding RunQuickCommand}" Content="{DynamicResource Str.Diagnostics.QuickTest}" Margin="0,0,8,0"
+                                ToolTip="{DynamicResource Str.Diagnostics.QuickTestToolTip}"/>
+                        <Button Command="{Binding RunAsyncCommand}" Content="{DynamicResource Str.Diagnostics.RunSelected}" Margin="0,0,8,0"
+                                ToolTip="{DynamicResource Str.Diagnostics.RunSelectedToolTip}"/>
+                        <Button Command="{Binding CancelCommand}" Content="{DynamicResource Str.Common.Cancel}" IsEnabled="{Binding IsBusy}"/>
                     </StackPanel>
-                    <TextBlock Text="Selected tests count:" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5" Margin="0,10,0,0"/>
+                    <TextBlock Text="{DynamicResource Str.Diagnostics.SelectedCount}" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11.5" Margin="0,10,0,0"/>
                     <TextBlock Text="{Binding SelectedTestCount}" FontWeight="Bold" Margin="0,2,0,0"/>
                 </StackPanel>
             </GroupBox>
-            <GroupBox Header="Selected tests">
+            <GroupBox Header="{DynamicResource Str.Diagnostics.SelectedTests}">
                 <StackPanel>
-                    <CheckBox Content="Ping (gateway + target)" IsChecked="{Binding RunPing}" Margin="0,2"/>
-                    <CheckBox Content="DNS benchmark" IsChecked="{Binding RunDnsBenchmark}" Margin="0,2"/>
-                    <CheckBox Content="Traceroute" IsChecked="{Binding RunTraceroute}" Margin="0,2"/>
-                    <CheckBox Content="HTTP/HTTPS probe" IsChecked="{Binding RunHttp}" Margin="0,2"/>
-                    <CheckBox Content="TLS certificate check" IsChecked="{Binding RunTls}" Margin="0,2"/>
-                    <CheckBox Content="TCP port scan" IsChecked="{Binding RunPorts}" Margin="0,2"/>
-                    <CheckBox Content="LAN discovery" IsChecked="{Binding RunLanScan}" Margin="0,2"/>
-                    <CheckBox Content="Bandwidth test (uses data)" IsChecked="{Binding RunBandwidth}" Margin="0,2"
-                              ToolTip="Downloads/uploads 1-100 MB per direction against speed.cloudflare.com"/>
-                    <CheckBox Content="Path MTU estimate" IsChecked="{Binding RunMtu}" Margin="0,2"/>
+                    <CheckBox Content="{DynamicResource Str.Diagnostics.TestPing}" IsChecked="{Binding RunPing}" Margin="0,2"/>
+                    <CheckBox Content="{DynamicResource Str.Diagnostics.TestDns}" IsChecked="{Binding RunDnsBenchmark}" Margin="0,2"/>
+                    <CheckBox Content="{DynamicResource Str.Diagnostics.TestTraceroute}" IsChecked="{Binding RunTraceroute}" Margin="0,2"/>
+                    <CheckBox Content="{DynamicResource Str.Diagnostics.TestHttp}" IsChecked="{Binding RunHttp}" Margin="0,2"/>
+                    <CheckBox Content="{DynamicResource Str.Diagnostics.TestTls}" IsChecked="{Binding RunTls}" Margin="0,2"/>
+                    <CheckBox Content="{DynamicResource Str.Diagnostics.TestPorts}" IsChecked="{Binding RunPorts}" Margin="0,2"/>
+                    <CheckBox Content="{DynamicResource Str.Diagnostics.TestLan}" IsChecked="{Binding RunLanScan}" Margin="0,2"/>
+                    <CheckBox Content="{DynamicResource Str.Diagnostics.TestBandwidth}" IsChecked="{Binding RunBandwidth}" Margin="0,2"
+                              ToolTip="{DynamicResource Str.Diagnostics.BandwidthToolTip}"/>
+                    <CheckBox Content="{DynamicResource Str.Diagnostics.TestMtu}" IsChecked="{Binding RunMtu}" Margin="0,2"/>
                 </StackPanel>
             </GroupBox>
-            <GroupBox Header="Live test status">
+            <GroupBox Header="{DynamicResource Str.Diagnostics.LiveStatus}">
                 <ListBox ItemsSource="{Binding StageStatus}" BorderThickness="0" Background="Transparent"
                          ScrollViewer.VerticalScrollBarVisibility="Auto" MinHeight="190" MaxHeight="300">
                     <ListBox.ItemTemplate>
@@ -63,12 +63,12 @@
             </GroupBox>
             <Border Style="{StaticResource CardBorder}">
                 <StackPanel>
-                    <TextBlock Text="STATUS" Style="{StaticResource SectionLabel}"/>
+                    <TextBlock Text="{DynamicResource Str.Diagnostics.StatusLabel}" Style="{StaticResource SectionLabel}"/>
                     <ProgressBar IsIndeterminate="{Binding IsBusy}" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
                     <TextBlock Text="{Binding ProgressText}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding ResultSummary}" Margin="0,6,0,0" TextWrapping="Wrap" FontWeight="SemiBold"/>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="Quality:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="{DynamicResource Str.Diagnostics.Quality}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBlock Text="{Binding QualityScore, TargetNullValue='—'}" FontSize="22" FontWeight="Bold">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -90,7 +90,7 @@
                         <TextBlock Text=" / 100" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Command="{Binding ExportCommand}" Content="Export run (JSON)" Height="28" Padding="10,3"/>
+                        <Button Command="{Binding ExportCommand}" Content="{DynamicResource Str.Diagnostics.ExportRun}" Height="28" Padding="10,3"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -103,7 +103,7 @@
             </Grid.RowDefinitions>
             <Border Grid.Row="0" Style="{StaticResource CardBorder}">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="FINDINGS AND RECOMMENDATIONS" Style="{StaticResource SectionLabel}"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Str.Diagnostics.Findings}" Style="{StaticResource SectionLabel}"/>
                     <ListBox ItemsSource="{Binding Findings}" ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -116,10 +116,10 @@
                                     </StackPanel>
                                     <TextBlock Text="{Binding Evidence}" FontSize="12" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                     <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0">
-                                        <Run Text="Possible cause: " FontWeight="SemiBold"/><Run Text="{Binding PossibleCause, Mode=OneWay}"/>
+                                        <Run Text="{DynamicResource Str.Diagnostics.PossibleCause}" FontWeight="SemiBold"/><Run Text="{Binding PossibleCause, Mode=OneWay}"/>
                                     </TextBlock>
                                     <TextBlock FontSize="12" TextWrapping="Wrap">
-                                        <Run Text="Recommendation: " FontWeight="SemiBold"/><Run Text="{Binding Recommendation, Mode=OneWay}"/>
+                                        <Run Text="{DynamicResource Str.Common.Recommendation}" FontWeight="SemiBold"/><Run Text="{Binding Recommendation, Mode=OneWay}"/>
                                     </TextBlock>
                                 </StackPanel>
                             </DataTemplate>
@@ -130,7 +130,7 @@
             <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource Brush.CardBorder}"/>
             <Border Grid.Row="2" Style="{StaticResource CardBorder}">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="RUN LOG AND WARNINGS" Style="{StaticResource SectionLabel}"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Str.Diagnostics.RunLog}" Style="{StaticResource SectionLabel}"/>
                     <ListBox ItemsSource="{Binding Warnings}" FontSize="12" Foreground="{DynamicResource Brush.Warning}" MaxHeight="46">
                         <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
                     </ListBox>

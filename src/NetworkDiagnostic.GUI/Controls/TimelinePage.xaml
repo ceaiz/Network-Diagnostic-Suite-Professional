@@ -10,15 +10,15 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0">
-            <TextBlock Text="Event Timeline" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="{DynamicResource Str.Nav.EventTimeline}" Style="{StaticResource PageTitle}"/>
             <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" Content="Apply filters" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    <Button DockPanel.Dock="Right" Command="{Binding ExportCommand}" Content="Export JSON" Margin="8,0,0,0" VerticalAlignment="Center"
-                            ToolTip="Saves the filtered events into a new Exports/Test_…/Logs folder"/>
+                    <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" Content="{DynamicResource Str.Timeline.ApplyFilters}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    <Button DockPanel.Dock="Right" Command="{Binding ExportCommand}" Content="{DynamicResource Str.Common.ExportJson}" Margin="8,0,0,0" VerticalAlignment="Center"
+                            ToolTip="{DynamicResource Str.Timeline.ExportToolTip}"/>
                     <StackPanel Orientation="Horizontal">
                         <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="240" VerticalAlignment="Center" AutomationProperties.Name="Search events"
-                                 ToolTip="Search message, target and evidence"/>
+                                 ToolTip="{DynamicResource Str.Timeline.SearchToolTip}"/>
                         <ComboBox ItemsSource="{Binding Severities}" SelectedItem="{Binding SelectedSeverity}" Width="130" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Severity filter"/>
                         <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Width="130" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Category filter"/>
                         <TextBlock Text="{Binding StatusText}" Margin="14,0,0,0" VerticalAlignment="Center"
@@ -49,7 +49,7 @@
                 </ListBox.ItemTemplate>
             </ListBox>
         </Border>
-        <TextBlock Grid.Row="1" Text="No events match the current filters." HorizontalAlignment="Center" VerticalAlignment="Center"
+        <TextBlock Grid.Row="1" Text="{DynamicResource Str.Timeline.NoEvents}" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Foreground="{DynamicResource Brush.TextSecondary}" FontSize="13"
                    Visibility="{Binding IsEventsEmpty, Converter={StaticResource BoolToVis}}"/>
     </Grid>

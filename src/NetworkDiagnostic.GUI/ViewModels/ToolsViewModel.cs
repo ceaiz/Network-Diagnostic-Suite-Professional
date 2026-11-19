@@ -26,7 +26,8 @@ public enum ToolKind
     Whois, ArpTable, RouteTable, NetworkInterfaces, PublicIpInfo, MacLookup, HttpHeaders,
     SslCertificate, SpeedTest, WiFiAnalyzer, ContinuousTraceroute,
     WakeOnLan, NtpCheck, NatCheck,
-    LanDiscovery, InternetSpeedTest, SnmpPoll, PacketCapture, Plugins
+    LanDiscovery, InternetSpeedTest, SnmpPoll, PacketCapture, Plugins,
+    Bufferbloat, DnsApply
 }
 
 public sealed record ToolDefinition(ToolKind Kind, string Name, string Glyph, string Description,
@@ -127,6 +128,10 @@ public partial class ToolsViewModel : ObservableObject
                 "Interface IP", "192.168.1.10", true, "Seconds,Packets (bounded)", "10,1000", true, "10,1000"),
             new(ToolKind.Plugins, "Plugins", "\uE943", "User plugin tools from the plugins folder. Run with an empty detail field lists the discovered plugins; enter a plugin id in the detail field to run it (the target field becomes its {target} argument). Gates (master switch + manifest enabled) surface as result text.",
                 "Target (optional, {target})", "", false, "Plugin id (blank = list)", "plugin id", false),
+            new(ToolKind.Bufferbloat, "Bufferbloat Test", "\uE9D5", "Latency under load (v2.1.0): measures ping idle, then while a download and an upload saturate the link, and grades the increase A+ to F. Uses the configured speed-test endpoints (Cloudflare by default) and real data, like the speed test.",
+                "(configured endpoint)", "", false, "", "", false),
+            new(ToolKind.DnsApply, "Apply System DNS", "\uE704", "One-click system DNS (v2.1.0, Windows): set the active adapter's DNS to a known resolver — target is a catalog name (Shecan, Electro, Radar, Cloudflare, Google, Quad9) or comma-separated IPs — or 'auto' to restore DHCP-assigned DNS. Needs the app running as administrator; the result says so when Windows refuses.",
+                "Resolver name or IPs, or auto", "Shecan", true, "", "", false),
         ];
         _selectedTool = Tools[0];
         Target = "1.1.1.1";
@@ -255,6 +260,8 @@ public partial class ToolsViewModel : ObservableObject
                 case ToolKind.SnmpPoll: await RunSnmpPollAsync(s, ct); break;
                 case ToolKind.PacketCapture: await RunPacketCaptureAsync(ct); break;
                 case ToolKind.Plugins: await RunPluginsAsync(ct); break;
+                case ToolKind.Bufferbloat: await RunBufferbloatAsync(s, ct); break;
+                case ToolKind.DnsApply: RunDnsApply(); break;
                 default: throw new InvalidOperationException("Unknown tool.");
             }
             StatusText = $"{tool.Name} finished.";
@@ -425,6 +432,52 @@ public partial class ToolsViewModel : ObservableObject
             foreach (var h in history.Take(5))
                 Append($"    {h.TimestampUtc.ToLocalTime():MM-dd HH:mm}  ↓ {h.DownloadMbps:F1}  ↑ {h.UploadMbps:F1} Mbps  {h.LatencyMs:F0} ms");
         }
+    }
+
+    private async Task RunBufferbloatAsync(AppSettings s, CancellationToken ct)
+    {
+        Append("Measuring bufferbloat… (idle latency, then latency under download and upload load — this uses data)");
+        StatusText = "Bufferbloat test running…";
+        using var service = new BufferbloatService();
+        var result = await service.MeasureAsync(s.SpeedTest ?? new SpeedTestSettings(), ct);
+        Append($"  Idle latency:            {result.IdleLatencyMs:F0} ms");
+        Append($"  Latency under download:  {result.LoadedDownloadLatencyMs:F0} ms");
+        Append($"  Latency under upload:    {result.LoadedUploadLatencyMs:F0} ms");
+        Append($"  Bufferbloat grade:       {result.Grade}");
+        Append($"  Server:                  {result.ServerUrl} (the speed-test endpoint — results reflect the endpoint and path too)");
+        if (result.Error is not null) Append($"  [warn] {result.Error}");
+    }
+
+    private void RunDnsApply()
+    {
+        var service = new SystemDnsService();
+        var input = Target.Trim();
+        SystemDnsChangeResult result;
+        if (input.Equals("auto", StringComparison.OrdinalIgnoreCase)
+            || input.Equals("dhcp", StringComparison.OrdinalIgnoreCase)
+            || input.Equals("restore", StringComparison.OrdinalIgnoreCase))
+        {
+            result = service.RestoreAutomatic();
+        }
+        else if (KnownDnsResolvers.Find(input) is { } known)
+        {
+            var servers = new List<string> { known.Primary };
+            if (known.Secondary is not null) servers.Add(known.Secondary);
+            Append($"Applying {known.Name} DNS ({string.Join(", ", servers)})…");
+            result = service.Apply(servers);
+        }
+        else
+        {
+            var servers = input.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(ip => System.Net.IPAddress.TryParse(ip, out _)).ToList();
+            if (servers.Count == 0)
+            {
+                Append("  [error] Enter a catalog name (Shecan, Electro, Radar, Cloudflare, Google, Quad9), comma-separated DNS IPs, or 'auto'.");
+                return;
+            }
+            result = service.Apply(servers);
+        }
+        Append($"  {(result.Success ? "[ok]" : "[error]")} {result.Message}");
     }
 
     private async Task RunSnmpPollAsync(AppSettings s, CancellationToken ct)

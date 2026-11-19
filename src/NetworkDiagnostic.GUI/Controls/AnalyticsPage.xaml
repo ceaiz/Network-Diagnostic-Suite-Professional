@@ -8,8 +8,8 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,0,0,0">
-            <TextBlock Text="Network Analytics" Style="{StaticResource PageTitle}"/>
-            <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" Content="Analyze latest session" VerticalAlignment="Top"/>
+            <TextBlock Text="{DynamicResource Str.Analytics.Title}" Style="{StaticResource PageTitle}"/>
+            <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" Content="{DynamicResource Str.Analytics.AnalyzeLatest}" VerticalAlignment="Top"/>
         </DockPanel>
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
@@ -19,7 +19,7 @@
             <StackPanel Grid.Column="0" Margin="0,0,14,0">
                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock Text="NETWORK QUALITY SCORE" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Analytics.QualityScore}" Style="{StaticResource SectionLabel}"/>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding QualityScore}" FontSize="52" FontWeight="Bold">
                                 <TextBlock.Style>
@@ -41,12 +41,12 @@
                 </Border>
                 <Border Style="{StaticResource CardBorder}">
                     <StackPanel>
-                        <TextBlock Text="SCORE COMPONENTS" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Analytics.ScoreComponents}" Style="{StaticResource SectionLabel}"/>
                         <DataGrid ItemsSource="{Binding Components}" MinHeight="180">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Component" Binding="{Binding Name}" Width="*"/>
-                                <DataGridTextColumn Header="Score" Binding="{Binding Score}" Width="70"/>
-                                <DataGridTextColumn Header="Weight" Binding="{Binding Weight}" Width="70"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Analytics.Component}" Binding="{Binding Name}" Width="*"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Common.Score}" Binding="{Binding Score}" Width="70"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Analytics.Weight}" Binding="{Binding Weight}" Width="70"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </StackPanel>
@@ -62,7 +62,7 @@
                 </Border>
                 <Border Grid.Row="1" Style="{StaticResource CardBorder}">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="FINDINGS" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Str.Common.Findings}" Style="{StaticResource SectionLabel}"/>
                         <ListBox ItemsSource="{Binding Findings}" ScrollViewer.VerticalScrollBarVisibility="Auto">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -75,7 +75,7 @@
                                         </StackPanel>
                                         <TextBlock Text="{Binding Evidence}" FontSize="12" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                         <TextBlock FontSize="12" TextWrapping="Wrap">
-                                            <Run Text="Recommendation: " FontWeight="SemiBold"/><Run Text="{Binding Recommendation, Mode=OneWay}"/>
+                                            <Run Text="{DynamicResource Str.Common.Recommendation}" FontWeight="SemiBold"/><Run Text="{Binding Recommendation, Mode=OneWay}"/>
                                         </TextBlock>
                                     </StackPanel>
                                 </DataTemplate>

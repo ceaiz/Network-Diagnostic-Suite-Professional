@@ -21,6 +21,7 @@ public partial class TopologyViewModel : ObservableObject
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
     private readonly DispatcherTimer _liveTimer;
+    private readonly DispatcherTimer _rediscoveryTimer;
     private TopologyGraph? _graph;
     private bool _probing;
 
@@ -30,6 +31,14 @@ public partial class TopologyViewModel : ObservableObject
         _inventory = inventory; _lan = lan; _topology = topology; _ping = ping; _settings = settings; _notifier = notifier;
         _liveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _liveTimer.Tick += async (_, _) => await ProbeNodesAsync();
+        // Live re-discovery (v2.1.0): while live mode is on, a full LAN scan
+        // repeats on the configured interval so devices that join or leave
+        // appear/disappear, not just change colour.
+        _rediscoveryTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(Math.Clamp(settings.Current.TopologyRediscoverySeconds, 30, 3600))
+        };
+        _rediscoveryTimer.Tick += async (_, _) => { if (IsLive && !IsBusy) await RefreshAsync(CancellationToken.None); };
     }
 
     [ObservableProperty] private bool _isBusy;
@@ -60,8 +69,8 @@ public partial class TopologyViewModel : ObservableObject
                 NodeSummaries.Add($"{node.Kind,-10} {node.IpAddress,-16} {(node.Reachable ? "online" : "offline")} {node.Label}");
             GraphReady?.Invoke(this, _graph);
             StatusText = $"Topology built: {_graph.Nodes.Count} node(s), {_graph.Edges.Count} link(s). " +
-                         "Drag nodes, zoom with the wheel; green = online, gray = offline.";
-            if (IsLive) _liveTimer.Start(); // restart the cycle after a manual rebuild
+                         "Drag nodes, zoom with the wheel; green = ok, yellow = slow, red = down/critical.";
+            if (IsLive) { _liveTimer.Start(); _rediscoveryTimer.Start(); } // restart the cycle after a manual rebuild
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -78,6 +87,7 @@ public partial class TopologyViewModel : ObservableObject
         if (IsLive)
         {
             _liveTimer.Stop();
+            _rediscoveryTimer.Stop();
             IsLive = false;
             StatusText = "Live node status stopped.";
         }
@@ -90,7 +100,9 @@ public partial class TopologyViewModel : ObservableObject
             }
             IsLive = true;
             _liveTimer.Start();
-            StatusText = "Live node status running — every node is pinged every 5 seconds.";
+            _rediscoveryTimer.Start();
+            StatusText = "Live node status running — every node is pinged every 5 seconds, " +
+                         $"and the LAN is re-discovered every {Math.Clamp(_settings.Current.TopologyRediscoverySeconds, 30, 3600)} seconds.";
             _ = ProbeNodesAsync();
         }
     }
@@ -113,6 +125,23 @@ public partial class TopologyViewModel : ObservableObject
             }
             _ = App.Current.Dispatcher.InvokeAsync(() =>
             {
+                // Write live values back into the graph (v2.1.0) so node
+                // details, exports and the web dashboard see the latest ping,
+                // not just the discovery-time values.
+                if (_graph is not null)
+                {
+                    var byId = results.ToDictionary(r => r.Node.Id, r => r.Ms);
+                    var updated = _graph.Nodes.Select(n => byId.TryGetValue(n.Id, out var ms)
+                        ? n with
+                        {
+                            Reachable = ms is not null,
+                            LatencyMs = ms,
+                            Health = TopologyHealth.Classify(ms is not null, ms,
+                                _settings.Current.LatencyWarningMs, _settings.Current.LatencyCriticalMs)
+                        }
+                        : n).ToList();
+                    _graph = new TopologyGraph(updated, _graph.Edges, DateTimeOffset.UtcNow);
+                }
                 foreach (var (node, ms) in results)
                 {
                     NodeLiveStatus?.Invoke(this, (node.Id, ms is not null, ms));
@@ -147,7 +176,7 @@ public partial class TopologyViewModel : ObservableObject
 
     public void SelectNode(TopologyNode node)
     {
-        SelectedNodeDetails = $"{node.Label}\nIP: {node.IpAddress}\nType: {node.Kind}\nStatus: {(node.Reachable ? "online (measured)" : "offline / not verified")}"
+        SelectedNodeDetails = $"{node.Label}\nIP: {node.IpAddress}\nType: {node.Kind}\nStatus: {(node.Reachable ? "online (measured)" : "offline / not verified")}\nHealth: {node.Health}"
             + (node.MacAddress is null ? "" : $"\nMAC: {node.MacAddress}")
             + (node.MacAddress is null ? "" : $"\nVendor: {Network.MacVendorService.Lookup(node.MacAddress).Vendor ?? "unknown"}")
             + (node.LatencyMs.HasValue ? $"\nLatency: {node.LatencyMs:F1} ms" : "");

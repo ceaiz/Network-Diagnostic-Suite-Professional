@@ -10,106 +10,106 @@
             <TextBlock Text="{DynamicResource Str.Settings}" Style="{StaticResource PageTitle}"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                 <Button Command="{Binding SaveCommand}" Content="{DynamicResource Str.Save}" Margin="4,0"/>
-                <Button Command="{Binding ResetCommand}" Content="Reset to defaults" Margin="4,0"
-                        ToolTip="Restore all settings to their default values."/>
+                <Button Command="{Binding ResetCommand}" Content="{DynamicResource Str.Settings.ResetDefaults}" Margin="4,0"
+                        ToolTip="{DynamicResource Str.Settings.ResetToolTip}"/>
             </StackPanel>
         </DockPanel>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel MaxWidth="860" HorizontalAlignment="Left">
-                <GroupBox Header="Diagnostics defaults">
+                <GroupBox Header="{DynamicResource Str.Settings.DiagnosticsDefaults}">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Ping count (1-1000)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.PingCount}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding PingCount}" AutomationProperties.Name="Ping count"/>
-                            <TextBlock Text="Ping timeout (ms, 100-120000)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.PingTimeout}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding PingTimeoutMs}" AutomationProperties.Name="Ping timeout in milliseconds"/>
-                            <TextBlock Text="Ping interval (ms, 10-10000)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.PingInterval}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding PingIntervalMs}" AutomationProperties.Name="Ping interval in milliseconds"/>
-                            <TextBlock Text="Trace max hops (1-64)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.TraceMaxHops}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding TraceMaxHops}" AutomationProperties.Name="Traceroute maximum hops"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                            <TextBlock Text="DNS timeout (ms, 100-30000)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.DnsTimeout}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding DnsTimeoutMs}" AutomationProperties.Name="DNS timeout in milliseconds"/>
-                            <TextBlock Text="HTTP timeout (ms, 500-120000)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.HttpTimeout}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding HttpTimeoutMs}" AutomationProperties.Name="HTTP timeout in milliseconds"/>
-                            <TextBlock Text="Monitoring interval (s, 1-3600)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.MonitorInterval}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding MonitorIntervalSeconds}" AutomationProperties.Name="Monitoring interval in seconds"/>
-                            <TextBlock Text="Bandwidth test size (MB/direction, 1-100)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.BandwidthSize}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding BandwidthMb}" AutomationProperties.Name="Bandwidth test size in megabytes"/>
                         </StackPanel>
                     </Grid>
                 </GroupBox>
-                <GroupBox Header="Alert thresholds and resolvers">
+                <GroupBox Header="{DynamicResource Str.Settings.AlertThresholds}">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Latency warning (ms)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.LatencyWarning}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding LatencyWarningMs}" AutomationProperties.Name="Latency warning threshold in milliseconds"/>
-                            <TextBlock Text="Packet loss warning (%)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.LossWarning}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding LossWarningPercent}" AutomationProperties.Name="Packet loss warning threshold in percent"/>
-                            <TextBlock Text="Jitter warning (ms)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.JitterWarning}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding JitterWarningMs}" AutomationProperties.Name="Jitter warning threshold in milliseconds"/>
-                            <TextBlock Text="Certificate expiry warning (days)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.CertExpiryWarning}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding CertExpiryWarningDays}" AutomationProperties.Name="Certificate expiry warning in days"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                            <TextBlock Text="DNS resolvers (comma separated; 'System' uses the OS resolver)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.DnsResolvers}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding DnsResolversText}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="60" AutomationProperties.Name="DNS resolvers, comma separated"/>
                         </StackPanel>
                     </Grid>
                 </GroupBox>
-                <GroupBox Header="Monitoring probe targets">
+                <GroupBox Header="{DynamicResource Str.Settings.ProbeTargets}">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Internet probe host (IP or hostname)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.InternetProbeHost}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding InternetProbeHost}" AutomationProperties.Name="Internet probe host"/>
-                            <TextBlock Text="DNS probe name (hostname resolved every sample)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.DnsProbeName}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding DnsProbeHost}" AutomationProperties.Name="DNS probe name"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                            <TextBlock Text="HTTP probe URL (absolute http/https URL)" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.HttpProbeUrl}" Style="{StaticResource SectionLabel}"/>
                             <TextBox Text="{Binding HttpProbeUrl}" AutomationProperties.Name="HTTP probe URL"/>
-                            <TextBlock Text="Blank or invalid values fall back to the safe defaults at runtime."
+                            <TextBlock Text="{DynamicResource Str.Settings.ProbeFallback}"
                                        FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Grid>
                 </GroupBox>
-                <GroupBox Header="Monitoring profile">
+                <GroupBox Header="{DynamicResource Str.Settings.Profile}">
                     <StackPanel>
-                        <TextBlock Text="Active profile (blank = global settings above)" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.ActiveProfile}" Style="{StaticResource SectionLabel}"/>
                         <ComboBox ItemsSource="{Binding ProfileNames}" SelectedItem="{Binding ActiveMonitoringProfile}"
                                   AutomationProperties.Name="Active monitoring profile"/>
-                        <TextBlock Text="A profile can override the gateway, the probe targets, the monitoring interval and the alert thresholds. Blank fields and invalid values fall back to the global settings."
+                        <TextBlock Text="{DynamicResource Str.Settings.ProfileHint}"
                                    FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                         <Grid Margin="0,10,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="Profiles" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.Profiles}" Style="{StaticResource SectionLabel}"/>
                                 <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
                                          DisplayMemberPath="Name" Height="150"
                                          AutomationProperties.Name="Monitoring profiles"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <Button Content="Add profile" Command="{Binding AddProfileCommand}" Margin="0,0,8,0"/>
-                                    <Button Content="Delete profile" Command="{Binding DeleteProfileCommand}"/>
+                                    <Button Content="{DynamicResource Str.Settings.AddProfile}" Command="{Binding AddProfileCommand}" Margin="0,0,8,0"/>
+                                    <Button Content="{DynamicResource Str.Settings.DeleteProfile}" Command="{Binding DeleteProfileCommand}"/>
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="14,0,0,0" DataContext="{Binding SelectedProfile}">
-                                <TextBlock Text="Name" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Common.Name}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Profile name"/>
-                                <TextBlock Text="Gateway target (blank = Monitoring page field / auto)" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.ProfileGateway}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding GatewayTarget}" AutomationProperties.Name="Profile gateway target"/>
-                                <TextBlock Text="Internet host / DNS name" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.ProfileInternetDns}" Style="{StaticResource SectionLabel}"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <TextBox Text="{Binding InternetHost}" AutomationProperties.Name="Profile internet host"/>
                                     <TextBox Grid.Column="1" Margin="8,0,0,0" Text="{Binding DnsName}" AutomationProperties.Name="Profile DNS name"/>
                                 </Grid>
-                                <TextBlock Text="HTTP URL" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.HttpUrlLabel}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding HttpUrl}" AutomationProperties.Name="Profile HTTP URL"/>
-                                <TextBlock Text="Interval (s) / Latency warn (ms) / Loss warn (%) / Jitter warn (ms) — blank = global" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.ProfileNumbers}" Style="{StaticResource SectionLabel}"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <TextBox Text="{Binding IntervalSeconds}" AutomationProperties.Name="Profile interval seconds"/>
@@ -121,283 +121,316 @@
                         </Grid>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Alert reminders and maintenance window">
+                <GroupBox Header="{DynamicResource Str.Settings.Reminders}">
                     <StackPanel>
-                        <TextBlock Text="Repeat a still-ongoing alert every (minutes, 0 = off)" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.AlertRepeat}" Style="{StaticResource SectionLabel}"/>
                         <TextBox Text="{Binding AlertRepeatMinutes}" AutomationProperties.Name="Alert repeat minutes"/>
-                        <CheckBox Content="Play a sound when a monitoring alert is raised"
+                        <CheckBox Content="{DynamicResource Str.Settings.SoundOnAlert}"
                                   IsChecked="{Binding SoundOnAlert}" Margin="0,8,0,2"/>
-                        <TextBlock Text="Maintenance window — alerts are silenced between start and end (overnight wraps; days like Mon, Tue — blank = every day)" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.MaintenanceWindow}" Style="{StaticResource SectionLabel}"/>
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
                             <TextBox Text="{Binding MaintenanceStart}" AutomationProperties.Name="Maintenance window start"/>
                             <TextBox Grid.Column="1" Margin="8,0,0,0" Text="{Binding MaintenanceEnd}" AutomationProperties.Name="Maintenance window end"/>
                             <TextBox Grid.Column="2" Margin="8,0,0,0" Text="{Binding MaintenanceDays}" AutomationProperties.Name="Maintenance window days"/>
                         </Grid>
-                        <TextBlock Text="Leave start/end blank for no maintenance window. Samples keep recording while alerts are silenced."
+                        <TextBlock Text="{DynamicResource Str.Settings.MaintenanceHint}"
                                    FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Scheduled diagnostics">
+                <GroupBox Header="{DynamicResource Str.Settings.Scheduled}">
                     <StackPanel>
-                        <CheckBox Content="Run a diagnostic automatically on a schedule (while the app is running)"
+                        <CheckBox Content="{DynamicResource Str.Settings.ScheduledRun}"
                                   IsChecked="{Binding SchedulingEnabled}" Margin="0,2"/>
-                        <CheckBox Content="Use Windows Task Scheduler — runs even when the app is closed (the task launches the app headlessly)"
+                        <CheckBox Content="{DynamicResource Str.Settings.ScheduledTaskScheduler}"
                                   IsChecked="{Binding SchedulingUseTaskScheduler}" Margin="0,6,0,2"/>
                         <Grid Margin="0,6,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="Run type" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.RunType}" Style="{StaticResource SectionLabel}"/>
                                 <ComboBox ItemsSource="{Binding SchedulingRunKinds}" SelectedItem="{Binding SchedulingRunKind}"
                                           AutomationProperties.Name="Scheduled run type"/>
-                                <TextBlock Text="Target (blank = default)" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.ScheduledTarget}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding SchedulingTarget}" AutomationProperties.Name="Scheduled run target"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                                <TextBlock Text="Every (hours, 1-168)" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.EveryHours}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding SchedulingEveryHours}" AutomationProperties.Name="Scheduled run interval in hours"/>
-                                <CheckBox Content="Export a Technical report (JSON, TXT, HTML, XLSX) after each run"
+                                <CheckBox Content="{DynamicResource Str.Settings.ScheduledExport}"
                                           IsChecked="{Binding SchedulingExportReport}" Margin="0,10,0,2"/>
                             </StackPanel>
                         </Grid>
-                        <TextBlock Text="A schedule that has never run is due immediately; reports land in the Exports folder, one run folder per run."
+                        <TextBlock Text="{DynamicResource Str.Settings.ScheduledHint}"
                                    FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Weekly report email">
+                <GroupBox Header="{DynamicResource Str.Settings.WeeklyEmail}">
                     <StackPanel>
-                        <CheckBox Content="Email an uptime summary of the last 7 days once a week (uses the SMTP channel under Notifications)"
+                        <CheckBox Content="{DynamicResource Str.Settings.WeeklyEmailContent}"
                                   IsChecked="{Binding WeeklyReportEnabled}" Margin="0,2"/>
                         <Grid Margin="0,6,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="Day" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.Day}" Style="{StaticResource SectionLabel}"/>
                                 <ComboBox ItemsSource="{Binding WeekDays}" SelectedItem="{Binding WeeklyReportDay}"
                                           AutomationProperties.Name="Weekly report day"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                                <TextBlock Text="Time (HH:mm, local)" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.Time}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding WeeklyReportTime}" AutomationProperties.Name="Weekly report time"/>
                             </StackPanel>
                         </Grid>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Application behaviour">
+                <GroupBox Header="{DynamicResource Str.Settings.AppBehaviour}">
                     <StackPanel>
-                        <CheckBox Content="Close button minimizes to the system tray (background monitoring keeps running; exit from the tray menu → Exit)"
+                        <CheckBox Content="{DynamicResource Str.Settings.CloseToTray}"
                                   IsChecked="{Binding CloseToTray}" Margin="0,2"/>
-                        <CheckBox Content="Check GitHub Releases for a newer version at startup"
+                        <CheckBox Content="{DynamicResource Str.Settings.CheckUpdates}"
                                   IsChecked="{Binding CheckUpdatesOnStart}" Margin="0,6,0,2"/>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Appearance and language (v2.0.0)">
+                <GroupBox Header="{DynamicResource Str.Settings.Appearance}">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,2">
-                            <TextBlock Text="Theme:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.Theme}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <ComboBox ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding Theme}" Width="110" VerticalAlignment="Center" AutomationProperties.Name="GUI theme"/>
-                            <TextBlock Text="GUI language:" VerticalAlignment="Center" Margin="18,0,8,0"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.GuiLanguage}" VerticalAlignment="Center" Margin="18,0,8,0"/>
                             <ComboBox ItemsSource="{Binding GuiLanguages}" SelectedItem="{Binding GuiLanguage}" Width="90" VerticalAlignment="Center" AutomationProperties.Name="GUI language"/>
-                            <TextBlock Text="en = English, fa = Persian (RTL). Applied on Save." VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.LanguageHint}" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{DynamicResource Brush.TextSecondary}"/>
                         </StackPanel>
-                        <TextBlock Text="GeoIP endpoint template (optional, {ip} placeholder — empty = built-in provider; used by the traceroute route map)" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.GeoIp}" Style="{StaticResource SectionLabel}"/>
                         <TextBox Text="{Binding GeoIpEndpoint}" AutomationProperties.Name="GeoIP endpoint template"/>
-                        <CheckBox Content="Dashboard auto-refresh (30 s) starts enabled" IsChecked="{Binding DashboardAutoRefresh}" Margin="0,8,0,0"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.DashboardAutoRefresh}" IsChecked="{Binding DashboardAutoRefresh}" Margin="0,8,0,0"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.FloatingWidget}" IsChecked="{Binding FloatingWidgetEnabled}" Margin="0,8,0,0"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="{DynamicResource Str.Settings.TopologyRediscovery}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding TopologyRediscoverySeconds}" Width="70" VerticalAlignment="Center" AutomationProperties.Name="Topology rediscovery interval in seconds"/>
+                        </StackPanel>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Web dashboard (local, read-only)">
+                <GroupBox Header="{DynamicResource Str.Settings.WebDashboard}">
                     <StackPanel>
-                        <CheckBox Content="Start the web dashboard automatically with the app"
+                        <CheckBox Content="{DynamicResource Str.Settings.WebDashboardAuto}"
                                   IsChecked="{Binding DashboardEnabled}" Margin="0,2"/>
-                        <CheckBox Content="Require an access token for the dashboard API (recommended; the app opens the browser with the token included)"
+                        <CheckBox Content="{DynamicResource Str.Settings.WebDashboardToken}"
                                   IsChecked="{Binding RequireDashboardToken}" Margin="0,8,0,2"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.WebDashboardLan}"
+                                  IsChecked="{Binding DashboardAllowLan}" Margin="0,8,0,2"/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <TextBlock Text="Port:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="{DynamicResource Str.Common.Port}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBox Text="{Binding DashboardPort}" Width="80" VerticalAlignment="Center" AutomationProperties.Name="Dashboard port"/>
                             <TextBlock Text="{Binding DashboardStatus}" VerticalAlignment="Center" Margin="14,0,0,0"
                                        Foreground="{DynamicResource Brush.TextSecondary}"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <TextBlock Text="Language:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.DashboardLanguage}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <ComboBox ItemsSource="{Binding DashboardLanguages}" SelectedItem="{Binding DashboardLanguage}"
                                       Width="90" VerticalAlignment="Center" AutomationProperties.Name="Dashboard language"/>
-                            <TextBlock Text="en = English, fa = Persian (RTL). Applies when the dashboard restarts (saving restarts it)."
+                            <TextBlock Text="{DynamicResource Str.Settings.DashboardLanguageHint}"
                                        VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{DynamicResource Brush.TextSecondary}"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <Button Command="{Binding ToggleDashboardCommand}" Content="Start / stop dashboard" Margin="0,0,8,0"/>
-                            <Button Command="{Binding OpenDashboardCommand}" Content="Open in browser"/>
+                            <Button Command="{Binding ToggleDashboardCommand}" Content="{DynamicResource Str.Settings.ToggleDashboard}" Margin="0,0,8,0"/>
+                            <Button Command="{Binding OpenDashboardCommand}" Content="{DynamicResource Str.Settings.OpenBrowser}" Margin="0,0,8,0"/>
+                            <Button Command="{Binding OpenDashboardShareCommand}" Content="{DynamicResource Str.Settings.OpenShareLink}"/>
                         </StackPanel>
-                        <TextBlock Text="The dashboard binds to 127.0.0.1 only and pushes live data over Server-Sent Events — the browser page never reloads."
+                        <TextBlock Text="{DynamicResource Str.Settings.ShareLink}" Style="{StaticResource SectionLabel}"/>
+                        <TextBox Text="{Binding DashboardShareUrl}" IsReadOnly="True" AutomationProperties.Name="Dashboard read-only share URL"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.LanAddress}" Style="{StaticResource SectionLabel}"/>
+                        <TextBox Text="{Binding DashboardLanUrl}" IsReadOnly="True" AutomationProperties.Name="Dashboard LAN URL"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.WebDashboardHint}"
                                    FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Alert notifications (Telegram and email)">
+                <GroupBox Header="{DynamicResource Str.Settings.Notifications}">
                     <StackPanel>
-                        <CheckBox Content="Send monitoring alerts as notifications"
+                        <CheckBox Content="{DynamicResource Str.Settings.NotificationsEnabled}"
                                   IsChecked="{Binding NotificationsEnabled}" Margin="0,2"/>
-                        <TextBlock Text="Telegram" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
-                        <CheckBox Content="Send alerts via a Telegram bot"
+                        <TextBlock Text="{DynamicResource Str.Settings.Telegram}" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.TelegramEnabled}"
                                   IsChecked="{Binding TelegramEnabled}" Margin="0,2"/>
-                        <TextBlock Text="Bot token (from @BotFather)" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.TelegramToken}" Style="{StaticResource SectionLabel}"/>
                         <TextBox Text="{Binding TelegramBotToken}" AutomationProperties.Name="Telegram bot token"/>
-                        <TextBlock Text="Chat ID (your user/group/channel ID — message @userinfobot to find yours)" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.TelegramChatId}" Style="{StaticResource SectionLabel}"/>
                         <TextBox Text="{Binding TelegramChatId}" AutomationProperties.Name="Telegram chat ID"/>
-                        <TextBlock Text="Webhook (Generic / Discord / Slack)" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
-                        <CheckBox Content="Send alerts to a webhook URL" IsChecked="{Binding WebhookEnabled}" Margin="0,2"/>
-                        <TextBlock Text="Webhook URL (treated as a credential — stored DPAPI-protected)" Style="{StaticResource SectionLabel}"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.TelegramStatus}"
+                                  IsChecked="{Binding TelegramStatusCommandsEnabled}" Margin="0,8,0,2"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.Webhook}" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.WebhookEnabled}" IsChecked="{Binding WebhookEnabled}" Margin="0,2"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.WebhookUrl}" Style="{StaticResource SectionLabel}"/>
                         <PasswordBox x:Name="WebhookUrlBox" Loaded="WebhookUrl_Loaded" PasswordChanged="WebhookUrl_PasswordChanged" AutomationProperties.Name="Webhook URL"/>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <TextBlock Text="Payload format:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.WebhookFormat}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <ComboBox ItemsSource="{Binding WebhookFormats}" SelectedItem="{Binding WebhookFormat}" Width="110" VerticalAlignment="Center" AutomationProperties.Name="Webhook format"/>
                         </StackPanel>
-                        <TextBlock Text="Email (SMTP)" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
-                        <CheckBox Content="Send alerts via email (SMTP)"
+                        <TextBlock Text="{DynamicResource Str.Settings.Email}" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.EmailEnabled}"
                                   IsChecked="{Binding SmtpEnabled}" Margin="0,2"/>
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="SMTP host" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.SmtpHost}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding SmtpHost}" AutomationProperties.Name="SMTP host"/>
-                                <TextBlock Text="Username (optional — leave blank for servers without authentication)" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.SmtpUsername}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding SmtpUsername}" AutomationProperties.Name="SMTP username"/>
-                                <TextBlock Text="From address" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.SmtpFrom}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding SmtpFrom}" AutomationProperties.Name="Email from address"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                                <TextBlock Text="SMTP port (1-65535, usually 587)" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.SmtpPort}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding SmtpPort}" AutomationProperties.Name="SMTP port"/>
-                                <TextBlock Text="Password" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.Password}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding SmtpPassword}" AutomationProperties.Name="SMTP password"/>
-                                <TextBlock Text="To address" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.SmtpTo}" Style="{StaticResource SectionLabel}"/>
                                 <TextBox Text="{Binding SmtpTo}" AutomationProperties.Name="Email to address"/>
                             </StackPanel>
                         </Grid>
-                        <CheckBox Content="Use SSL/TLS"
+                        <CheckBox Content="{DynamicResource Str.Settings.SmtpSsl}"
                                   IsChecked="{Binding SmtpUseSsl}" Margin="0,8,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <Button Command="{Binding SendTestNotificationCommand}" Content="Send test notification" Margin="0,0,8,0"
-                                    ToolTip="Sends a test message through the enabled channels using the values on this page (no need to save first)."/>
+                            <Button Command="{Binding SendTestNotificationCommand}" Content="{DynamicResource Str.Settings.SendTest}" Margin="0,0,8,0"
+                                    ToolTip="{DynamicResource Str.Settings.SendTestToolTip}"/>
                         </StackPanel>
-                        <TextBlock Text="Notifications are off by default. The bot token and email password are stored in plain text in settings.json — do not reuse a password used anywhere else."
+                        <TextBlock Text="{DynamicResource Str.Settings.NotificationsHint}"
                                    FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Multi-target monitoring (v2.0.0)">
+                <GroupBox Header="{DynamicResource Str.Settings.MultiTarget}">
                     <StackPanel>
-                        <CheckBox Content="Enable multi-target monitoring (grid on the Live Monitoring page, starts with the engine)" IsChecked="{Binding MultiTargetEnabled}" Margin="0,2"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.MultiTargetEnabled}" IsChecked="{Binding MultiTargetEnabled}" Margin="0,2"/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <TextBlock Text="Interval (s):" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="{DynamicResource Str.Common.IntervalSeconds}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBox Text="{Binding MultiTargetIntervalSeconds}" Width="70" VerticalAlignment="Center" AutomationProperties.Name="Multi-target interval in seconds"/>
-                            <TextBlock Text="Muted groups (comma-separated):" VerticalAlignment="Center" Margin="18,0,8,0"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.MutedGroups}" VerticalAlignment="Center" Margin="18,0,8,0"/>
                             <TextBox Text="{Binding MutedTargetGroupsText}" Width="260" VerticalAlignment="Center" AutomationProperties.Name="Muted target groups"/>
                         </StackPanel>
                         <DataGrid ItemsSource="{Binding MonitorTargetEdits}" SelectedItem="{Binding SelectedMonitorTarget}"
                                   AutoGenerateColumns="False" CanUserAddRows="False" MaxHeight="220" Margin="0,10,0,0" HeadersVisibility="Column">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Name" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
-                                <DataGridTextColumn Header="Host" Binding="{Binding Host, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
-                                <DataGridTextColumn Header="Group" Binding="{Binding Group, UpdateSourceTrigger=PropertyChanged}" Width="110"/>
-                                <DataGridTextColumn Header="Kind (Ping/Http)" Binding="{Binding Kind, UpdateSourceTrigger=PropertyChanged}" Width="110"/>
-                                <DataGridTextColumn Header="HTTP URL" Binding="{Binding HttpUrl, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
-                                <DataGridCheckBoxColumn Header="Alerts" Binding="{Binding AlertsEnabled}" Width="60"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Common.Name}" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Common.Host}" Binding="{Binding Host, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Common.Group}" Binding="{Binding Group, UpdateSourceTrigger=PropertyChanged}" Width="110"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Settings.TargetKind}" Binding="{Binding Kind, UpdateSourceTrigger=PropertyChanged}" Width="130"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Settings.HttpUrlLabel}" Binding="{Binding HttpUrl, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Settings.TargetTcpPort}" Binding="{Binding Port, UpdateSourceTrigger=PropertyChanged}" Width="70"/>
+                                <DataGridCheckBoxColumn Header="{DynamicResource Str.Settings.TargetAlerts}" Binding="{Binding AlertsEnabled}" Width="60"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <Button Command="{Binding AddMonitorTargetCommand}" Content="Add target" Margin="0,0,8,0"/>
-                            <Button Command="{Binding RemoveMonitorTargetCommand}" Content="Remove selected" Style="{StaticResource GhostButton}"/>
+                            <Button Command="{Binding AddMonitorTargetCommand}" Content="{DynamicResource Str.Settings.AddTarget}" Margin="0,0,8,0"/>
+                            <Button Command="{Binding RemoveMonitorTargetCommand}" Content="{DynamicResource Str.Settings.RemoveSelected}" Style="{StaticResource GhostButton}"/>
                         </StackPanel>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="LAN discovery and speed test (v2.0.0)">
+                <GroupBox Header="{DynamicResource Str.Settings.LanDiscovery}">
                     <StackPanel>
-                        <CheckBox Content="Raise a network event when a scan finds a device that is not in the baseline" IsChecked="{Binding DiscoveryAlertOnNewDevice}" Margin="0,2"/>
-                        <TextBlock Text="Subnet override CIDR (optional — empty = primary local subnet)" Style="{StaticResource SectionLabel}"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.DiscoveryAlert}" IsChecked="{Binding DiscoveryAlertOnNewDevice}" Margin="0,2"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.SubnetOverride}" Style="{StaticResource SectionLabel}"/>
                         <TextBox Text="{Binding DiscoverySubnetOverride}" AutomationProperties.Name="Discovery subnet override"/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <TextBlock Text="Scan timeout (ms):" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.ScanTimeout}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBox Text="{Binding DiscoveryScanTimeoutMs}" Width="70" VerticalAlignment="Center" AutomationProperties.Name="Discovery scan timeout"/>
                         </StackPanel>
-                        <TextBlock Text="Speed test download URL" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.SpeedDownloadUrl}" Style="{StaticResource SectionLabel}"/>
                         <TextBox Text="{Binding SpeedTestDownloadUrl}" AutomationProperties.Name="Speed test download URL"/>
-                        <TextBlock Text="Speed test upload URL" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.SpeedUploadUrl}" Style="{StaticResource SectionLabel}"/>
                         <TextBox Text="{Binding SpeedTestUploadUrl}" AutomationProperties.Name="Speed test upload URL"/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <TextBlock Text="Download bytes:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.DownloadBytes}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBox Text="{Binding SpeedTestDownloadBytes}" Width="110" VerticalAlignment="Center" AutomationProperties.Name="Speed test download bytes"/>
                         </StackPanel>
-                        <CheckBox Content="Run a speed test during scheduled runs" IsChecked="{Binding SpeedTestScheduledEnabled}" Margin="0,8,0,0"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.SpeedScheduled}" IsChecked="{Binding SpeedTestScheduledEnabled}" Margin="0,8,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <TextBlock Text="At most every (hours, 0 = every scheduled run):" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.SpeedInterval}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBox Text="{Binding SpeedTestScheduledIntervalHours}" Width="60" VerticalAlignment="Center" AutomationProperties.Name="Scheduled speed test interval in hours"/>
                         </StackPanel>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="SNMP devices (v2.0.0)">
+                <GroupBox Header="{DynamicResource Str.Settings.SnmpDevices}">
                     <StackPanel>
                         <ItemsControl ItemsSource="{Binding SnmpDeviceEdits}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="0,3">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="70"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Grid.Column="0" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" AutomationProperties.Name="SNMP device name"/>
-                                        <TextBox Grid.Column="1" Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" AutomationProperties.Name="SNMP device host"/>
-                                        <TextBox Grid.Column="2" Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" AutomationProperties.Name="SNMP device port"/>
-                                        <PasswordBox Grid.Column="3" Loaded="SnmpCommunity_Loaded" PasswordChanged="SnmpCommunity_PasswordChanged" AutomationProperties.Name="SNMP community string"/>
-                                    </Grid>
+                                    <StackPanel Margin="0,3">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="70"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" AutomationProperties.Name="SNMP device name"/>
+                                            <TextBox Grid.Column="1" Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" AutomationProperties.Name="SNMP device host"/>
+                                            <TextBox Grid.Column="2" Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" AutomationProperties.Name="SNMP device port"/>
+                                            <PasswordBox Grid.Column="3" Loaded="SnmpCommunity_Loaded" PasswordChanged="SnmpCommunity_PasswordChanged" AutomationProperties.Name="SNMP community string"/>
+                                        </Grid>
+                                        <Grid Margin="0,4,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="60"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="90"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="80"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0" Text="{Binding Version, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" AutomationProperties.Name="SNMP version (V2c or V3)"/>
+                                            <TextBox Grid.Column="1" Text="{Binding SecurityName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" AutomationProperties.Name="SNMP v3 security name"/>
+                                            <TextBox Grid.Column="2" Text="{Binding AuthProtocol, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" AutomationProperties.Name="SNMP v3 auth protocol"/>
+                                            <TextBox Grid.Column="3" Text="{Binding AuthPassword, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" AutomationProperties.Name="SNMP v3 auth password"/>
+                                            <TextBox Grid.Column="4" Text="{Binding PrivProtocol, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" AutomationProperties.Name="SNMP v3 privacy protocol"/>
+                                            <TextBox Grid.Column="5" Text="{Binding PrivPassword, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="SNMP v3 privacy password"/>
+                                        </Grid>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="Columns: name · host · port · community (password field). Poll from Tools → SNMP Poll." FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,4,0,0"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.SnmpHint}" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <Button Command="{Binding AddSnmpDeviceCommand}" Content="Add device" Margin="0,0,8,0"/>
-                            <Button Command="{Binding RemoveSnmpDeviceCommand}" Content="Remove last selected" Style="{StaticResource GhostButton}"/>
+                            <Button Command="{Binding AddSnmpDeviceCommand}" Content="{DynamicResource Str.Settings.AddDevice}" Margin="0,0,8,0"/>
+                            <Button Command="{Binding RemoveSnmpDeviceCommand}" Content="{DynamicResource Str.Settings.RemoveDevice}" Style="{StaticResource GhostButton}"/>
                         </StackPanel>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Plugins (v2.0.0)">
+                <GroupBox Header="{DynamicResource Str.Settings.Plugins}">
                     <StackPanel>
-                        <CheckBox Content="Enable plugin execution (master switch — each manifest must also enable itself)" IsChecked="{Binding PluginsEnabled}" Margin="0,2"/>
-                        <TextBlock Text="Plugins folder (relative = under the app data directory)" Style="{StaticResource SectionLabel}"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.PluginsEnabled}" IsChecked="{Binding PluginsEnabled}" Margin="0,2"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.PluginsFolder}" Style="{StaticResource SectionLabel}"/>
                         <TextBox Text="{Binding PluginsFolder}" AutomationProperties.Name="Plugins folder"/>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Data and reports">
+                <GroupBox Header="{DynamicResource Str.Settings.DataReports}">
                     <StackPanel>
-                        <TextBlock Text="Report output directory (leave relative to use Documents\NetworkDiagnosticSuite)" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Settings.ReportDirectory}" Style="{StaticResource SectionLabel}"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBox Text="{Binding ReportDirectory}" AutomationProperties.Name="Report output directory"/>
-                            <Button Grid.Column="1" Command="{Binding PickReportFolderCommand}" Content="Browse…" Margin="8,0,0,0"/>
+                            <Button Grid.Column="1" Command="{Binding PickReportFolderCommand}" Content="{DynamicResource Str.Settings.Browse}" Margin="8,0,0,0"/>
                         </Grid>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <Button Command="{Binding OpenExportsFolderCommand}" Content="Open exports folder"
-                                    ToolTip="Opens Documents\NetworkDiagnosticSuite\Exports where every run gets its own Test_… folder"/>
+                            <Button Command="{Binding OpenExportsFolderCommand}" Content="{DynamicResource Str.Settings.OpenExports}"
+                                    ToolTip="{DynamicResource Str.Settings.OpenExportsToolTip}"/>
                         </StackPanel>
-                        <CheckBox Content="Enable demo data for empty charts (clearly labeled; never mixed with real measurements)"
+                        <CheckBox Content="{DynamicResource Str.Settings.DemoData}"
                                   IsChecked="{Binding EnableDemoData}" Margin="0,12,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                            <Button Command="{Binding BackupDatabaseCommand}" Content="Backup database" Margin="0,0,8,0"/>
+                            <Button Command="{Binding BackupDatabaseCommand}" Content="{DynamicResource Str.Settings.BackupDatabase}" Margin="0,0,8,0"/>
                             <TextBox Text="{Binding PurgeDays}" Width="50" VerticalAlignment="Center" AutomationProperties.Name="Purge sessions older than this many days"/>
-                            <TextBlock Text="days" VerticalAlignment="Center" Margin="6,0,8,0"/>
-                            <Button Command="{Binding PurgeOldCommand}" Content="Purge sessions older than…"/>
+                            <TextBlock Text="{DynamicResource Str.Common.Days}" VerticalAlignment="Center" Margin="6,0,8,0"/>
+                            <Button Command="{Binding PurgeOldCommand}" Content="{DynamicResource Str.Settings.Purge}"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <TextBlock Text="Auto-delete history older than" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.AutoDelete}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBox Text="{Binding HistoryRetentionDays}" Width="50" VerticalAlignment="Center" AutomationProperties.Name="Automatic history retention in days"/>
-                            <TextBlock Text="days at startup (0 = keep everything)" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            <TextBlock Text="{DynamicResource Str.Settings.RetentionSuffix}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                            <Button Command="{Binding ExportSettingsCommand}" Content="Export settings…" Margin="0,0,8,0"/>
-                            <Button Command="{Binding ImportSettingsCommand}" Content="Import settings…" Margin="0,0,8,0"/>
-                            <Button Command="{Binding CollectSupportBundleCommand}" Content="Collect support bundle"/>
+                            <Button Command="{Binding ExportSettingsCommand}" Content="{DynamicResource Str.Settings.ExportSettings}" Margin="0,0,8,0"/>
+                            <Button Command="{Binding ImportSettingsCommand}" Content="{DynamicResource Str.Settings.ImportSettings}" Margin="0,0,8,0"/>
+                            <Button Command="{Binding CollectSupportBundleCommand}" Content="{DynamicResource Str.Settings.SupportBundle}"/>
                         </StackPanel>
                         <TextBlock Text="{Binding SettingsPath}" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,10,0,0"
                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding SettingsPath}"/>
