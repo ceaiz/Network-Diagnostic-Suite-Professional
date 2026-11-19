@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using Lextm.SharpSnmpLib;
 using Lextm.SharpSnmpLib.Messaging;
+using Lextm.SharpSnmpLib.Security;
 using NetworkDiagnostic.Core.Options;
 
 namespace NetworkDiagnostic.Network;
@@ -85,10 +86,23 @@ public sealed class SnmpMonitorService
         {
             // SharpSnmpLib's synchronous calls take an explicit timeout in ms —
             // run them off the caller's thread so the timeout, not the socket, bounds the wait.
+            if (device.Version == SnmpProtocolVersion.V3)
+            {
+                // v3 (v2.1.0): validate the USM configuration before any network
+                // I/O so a misconfigured device reports a clear config error.
+                var privacy = BuildPrivacyProvider(device);
+                var user = new OctetString(device.SecurityName.Trim());
+                return await Task.Run(() => PollCoreV3(displayName, host, endpoint, user, privacy), ct)
+                    .ConfigureAwait(false);
+            }
             return await Task.Run(() => PollCore(displayName, host, endpoint, new OctetString(community)), ct)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (ArgumentException ex)
+        {
+            return Unreachable(displayName, host, ex.Message);
+        }
         catch (Exception ex)
         {
             return Unreachable(displayName, host, Describe(ex));
@@ -159,6 +173,121 @@ public sealed class SnmpMonitorService
         {
             // The device answered the system GET, so it is reachable; surface the
             // walk failure as a warning rather than discarding the whole poll.
+            walkWarning = $"Interface walk failed: {Describe(ex)}";
+        }
+
+        return new SnmpDeviceStatus(
+            displayName,
+            host,
+            Reachable: true,
+            SnmpMapping.GetSysName(varbinds),
+            SnmpMapping.GetUptime(varbinds),
+            SnmpMapping.MapInterfaces(varbinds),
+            walkWarning);
+    }
+
+    /// <summary>
+    /// Builds the SharpSnmpLib privacy provider for an SNMP v3 device (v2.1.0)
+    /// from its USM settings. Throws <see cref="ArgumentException"/> with a
+    /// user-facing message for invalid combinations (no security name, privacy
+    /// without authentication, missing passwords) — callers surface it as a
+    /// configuration error, never as a network failure.
+    /// </summary>
+    // MD5/SHA-1/DES are offered only because real-world SNMP agents still
+    // require them; they are never a default (None/SHA-256/AES are the sane
+    // picks) and the settings UI labels the full protocol set. The obsolete
+    // warnings are therefore expected for these three user-selected branches.
+#pragma warning disable CS0618
+    internal static IPrivacyProvider BuildPrivacyProvider(SnmpDevice device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        if (string.IsNullOrWhiteSpace(device.SecurityName))
+            throw new ArgumentException("SNMP v3 requires a security name (user name).");
+        if (device.PrivProtocol != SnmpPrivProtocol.None && device.AuthProtocol == SnmpAuthProtocol.None)
+            throw new ArgumentException("SNMP v3 privacy requires an authentication protocol (privacy without authentication is not allowed).");
+
+        IAuthenticationProvider auth = device.AuthProtocol switch
+        {
+            SnmpAuthProtocol.None => DefaultAuthenticationProvider.Instance,
+            SnmpAuthProtocol.Md5 => new MD5AuthenticationProvider(new OctetString(RequirePassword(device.AuthPassword, "authentication"))),
+            SnmpAuthProtocol.Sha1 => new SHA1AuthenticationProvider(new OctetString(RequirePassword(device.AuthPassword, "authentication"))),
+            SnmpAuthProtocol.Sha256 => new SHA256AuthenticationProvider(new OctetString(RequirePassword(device.AuthPassword, "authentication"))),
+            _ => throw new ArgumentException($"Unsupported SNMP v3 authentication protocol: {device.AuthProtocol}.")
+        };
+
+        return device.PrivProtocol switch
+        {
+            SnmpPrivProtocol.None => new DefaultPrivacyProvider(auth),
+            SnmpPrivProtocol.Des => new DESPrivacyProvider(new OctetString(RequirePassword(device.PrivPassword, "privacy")), auth),
+            SnmpPrivProtocol.Aes128 => new AESPrivacyProvider(new OctetString(RequirePassword(device.PrivPassword, "privacy")), auth),
+            _ => throw new ArgumentException($"Unsupported SNMP v3 privacy protocol: {device.PrivProtocol}.")
+        };
+
+        static string RequirePassword(string? password, string kind) =>
+            string.IsNullOrWhiteSpace(password)
+                ? throw new ArgumentException($"SNMP v3 {kind} is configured but its password is empty.")
+                : password;
+    }
+#pragma warning restore CS0618
+
+    /// <summary>SNMP v3 poll (v2.1.0): USM discovery, then an authenticated GET
+    /// of the system group and a GETBULK walk of the ifTable — the same data
+    /// shape as the v2c path, mapped by the same <see cref="SnmpMapping"/> helpers.</summary>
+    private SnmpDeviceStatus PollCoreV3(string displayName, string host, IPEndPoint endpoint,
+        OctetString user, IPrivacyProvider privacy)
+    {
+        // 1) USM discovery: the agent's report carries engine id/boots/time,
+        //    without which authenticated v3 messages cannot be built.
+        ReportMessage report;
+        try
+        {
+            var discovery = Messenger.GetNextDiscovery(SnmpType.GetRequestPdu);
+            report = discovery.GetResponse(_timeoutMs, endpoint);
+        }
+        catch (Exception ex)
+        {
+            return Unreachable(displayName, host, Describe(ex));
+        }
+
+        var systemVariables = new List<Variable>
+        {
+            new(new ObjectIdentifier(SnmpMapping.SysUpTimeOid)),
+            new(new ObjectIdentifier(SnmpMapping.SysNameOid)),
+        };
+        IList<Variable> systemResult;
+        try
+        {
+            var request = new GetRequestMessage(
+                VersionCode.V3, Messenger.NextMessageId, Messenger.NextRequestId,
+                user, OctetString.Empty, systemVariables, privacy,
+                Messenger.MaxMessageSize, report);
+            var response = request.GetResponse(_timeoutMs, endpoint);
+            if (response.Pdu().ErrorStatus.ToInt32() != 0)
+                return Unreachable(displayName, host,
+                    $"SNMP v3 agent returned an error: {response.Pdu().ErrorStatus}. Check the security name and credentials.");
+            systemResult = response.Pdu().Variables;
+        }
+        catch (Exception ex)
+        {
+            return Unreachable(displayName, host, Describe(ex));
+        }
+
+        var varbinds = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var variable in systemResult) Merge(varbinds, variable);
+
+        string? walkWarning = null;
+        try
+        {
+            var walked = new List<Variable>();
+            Messenger.BulkWalk(
+                VersionCode.V3, endpoint, user, OctetString.Empty,
+                new ObjectIdentifier(SnmpMapping.IfTableOid), walked,
+                _timeoutMs, maxRepetitions: 10, WalkMode.WithinSubtree,
+                privacy, report);
+            foreach (var variable in walked) Merge(varbinds, variable);
+        }
+        catch (Exception ex)
+        {
             walkWarning = $"Interface walk failed: {Describe(ex)}";
         }
 

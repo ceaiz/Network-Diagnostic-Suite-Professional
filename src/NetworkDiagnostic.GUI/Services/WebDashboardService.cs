@@ -27,6 +27,7 @@ public sealed class WebDashboardService
     private readonly Microsoft.Extensions.Logging.ILogger<WebDashboardService> _logger;
     private DashboardHttpServer? _server;
     private string _token = DashboardHttpServer.GenerateAccessToken();
+    private string _readOnlyToken = DashboardHttpServer.GenerateAccessToken();
     private readonly List<EventDto> _events = [];
     private readonly object _eventsSync = new();
     private volatile string? _publicIp;
@@ -42,6 +43,36 @@ public sealed class WebDashboardService
         {
             var require = _settings.Current.RequireDashboardToken;
             return require ? $"{Url}?t={_token}" : Url;
+        }
+    }
+
+    /// <summary>Read-only share URL (v2.1.0): carries the share token, which the
+    /// server honours for read routes only — control endpoints answer 403.
+    /// Meaningful while the dashboard is running.</summary>
+    public string ShareUrl => $"http://localhost:{Port}/?t={_readOnlyToken}";
+
+    /// <summary>Best LAN URL (v2.1.0) for opening the dashboard from another
+    /// device when LAN access is enabled: the first up adapter's IPv4 address.
+    /// Falls back to the localhost URL when no LAN address is found.</summary>
+    public string LanUrl
+    {
+        get
+        {
+            try
+            {
+                foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (nic.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                    foreach (var addr in nic.GetIPProperties().UnicastAddresses)
+                    {
+                        if (addr.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+                            && !System.Net.IPAddress.IsLoopback(addr.Address))
+                            return $"http://{addr.Address}:{Port}/";
+                    }
+                }
+            }
+            catch (Exception) { /* cosmetic helper — fall through to localhost */ }
+            return Url;
         }
     }
     public int Port => _settings.Current.DashboardPort is >= 1024 and <= 65535 ? _settings.Current.DashboardPort : 8787;
@@ -74,11 +105,17 @@ public sealed class WebDashboardService
     {
         if (IsRunning) return;
         _token = DashboardHttpServer.GenerateAccessToken();
+        _readOnlyToken = DashboardHttpServer.GenerateAccessToken();
         var server = new DashboardHttpServer(new DashboardServerOptions
         {
             Port = Port,
             RequireToken = _settings.Current.RequireDashboardToken,
             AccessToken = _token,
+            ReadOnlyToken = _readOnlyToken,
+            AllowLanAccess = _settings.Current.DashboardAllowLan,
+            WebAppManifest = DashboardAssets.Manifest,
+            ServiceWorkerScript = DashboardAssets.ServiceWorker,
+            PwaIconPng = DashboardAssets.IconPng,
             Html = DashboardAssets.ForLanguage(_settings.Current.DashboardLanguage),
             SnapshotProvider = BuildSnapshotAsync,
             TopologyProvider = BuildTopologyAsync,
@@ -93,7 +130,10 @@ public sealed class WebDashboardService
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast($"Web dashboard could not start on port {Port}: {ex.Message}", "Warning");
+            var guidance = _settings.Current.DashboardAllowLan
+                ? " LAN access is on: Windows may require a URL ACL reservation (run the app once as administrator) or a firewall allowance for this port."
+                : string.Empty;
+            _notifier.ShowToast($"Web dashboard could not start on port {Port}: {ex.Message}{guidance}", "Warning");
             return;
         }
         _server = server;

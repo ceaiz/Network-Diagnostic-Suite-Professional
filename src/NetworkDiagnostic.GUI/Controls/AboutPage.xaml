@@ -3,33 +3,33 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="760" HorizontalAlignment="Left" Margin="0,0,0,24">
-            <TextBlock Text="About" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="{DynamicResource Str.Nav.About}" Style="{StaticResource PageTitle}"/>
             <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Text="{Binding ProductName}" FontSize="22" FontWeight="Bold"/>
                     <TextBlock Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0">
-                        <Run Text="Version "/><Run Text="{Binding Version, Mode=OneWay}"/>
+                        <Run Text="{DynamicResource Str.About.Version}"/><Run Text="{Binding Version, Mode=OneWay}"/>
                     </TextBlock>
                     <TextBlock Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,0">
-                        <Run Text="Runtime: "/><Run Text="{Binding Runtime, Mode=OneWay}"/>
+                        <Run Text="{DynamicResource Str.About.Runtime}"/><Run Text="{Binding Runtime, Mode=OneWay}"/>
                     </TextBlock>
                     <TextBlock Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap">
-                        <Run Text="OS: "/><Run Text="{Binding OperatingSystem, Mode=OneWay}"/>
+                        <Run Text="{DynamicResource Str.About.Os}"/><Run Text="{Binding OperatingSystem, Mode=OneWay}"/>
                     </TextBlock>
                     <TextBlock Margin="0,12,0,0" FontSize="14">
-                        <Run Text="Developed by: " Foreground="{DynamicResource Brush.TextSecondary}"/>
+                        <Run Text="{DynamicResource Str.About.DevelopedBy}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                         <Run Text="{Binding Developer, Mode=OneWay}" FontWeight="Bold"/>
                     </TextBlock>
                     <TextBlock Margin="0,4,0,0" FontSize="13">
-                        <Run Text="Official GitHub: " Foreground="{DynamicResource Brush.TextSecondary}"/>
+                        <Run Text="{DynamicResource Str.About.OfficialGitHub}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                         <Hyperlink NavigateUri="{Binding GithubUrl, Mode=OneWay}" RequestNavigate="GitHubLink_RequestNavigate"
                                    Foreground="{DynamicResource Brush.Accent}">
                             <Run Text="{Binding GithubUrl, Mode=OneWay}"/>
                         </Hyperlink>
                     </TextBlock>
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button Command="{Binding CheckForUpdateCommand}" Content="Check for updates" Height="30" Padding="12,3" Margin="0,0,10,0"/>
-                        <Button Command="{Binding OpenGitHubCommand}" Content="Open GitHub page" Height="30" Padding="12,3"/>
+                        <Button Command="{Binding CheckForUpdateCommand}" Content="{DynamicResource Str.About.CheckForUpdates}" Height="30" Padding="12,3" Margin="0,0,10,0"/>
+                        <Button Command="{Binding OpenGitHubCommand}" Content="{DynamicResource Str.About.OpenGitHub}" Height="30" Padding="12,3"/>
                     </StackPanel>
                     <TextBlock Text="{Binding UpdateStatus}" FontSize="12" Margin="0,8,0,0"
                                Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"/>
@@ -44,9 +44,9 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <Button Command="{Binding DownloadUpdateCommand}" Content="Download &amp; verify update" Height="30" Padding="12,3" Margin="0,0,10,0"
+                        <Button Command="{Binding DownloadUpdateCommand}" Content="{DynamicResource Str.About.DownloadUpdate}" Height="30" Padding="12,3" Margin="0,0,10,0"
                                 AutomationProperties.Name="Download and verify update"/>
-                        <Button Command="{Binding InstallUpdateCommand}" Content="Install update" Height="30" Padding="12,3"
+                        <Button Command="{Binding InstallUpdateCommand}" Content="{DynamicResource Str.About.InstallUpdate}" Height="30" Padding="12,3"
                                 IsEnabled="{Binding CanInstallUpdate}" AutomationProperties.Name="Install update"/>
                     </StackPanel>
                     <ProgressBar Value="{Binding UpdateDownloadProgress}" Minimum="0" Maximum="100" Height="8" Margin="0,8,0,0">

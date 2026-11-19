@@ -12,7 +12,7 @@
         </Grid.ColumnDefinitions>
         <Border Grid.Column="0" Style="{StaticResource CardBorder}" Margin="0,0,14,0">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="NETWORK TOOLS" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
+                <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Str.Tools.Title}" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
                 <ListBox ItemsSource="{Binding Tools}" SelectedItem="{Binding SelectedTool}"
                          BorderThickness="0" Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Auto">
                     <ListBox.ItemTemplate>
@@ -51,11 +51,11 @@
                             <TextBox Text="{Binding DetailInput, UpdateSourceTrigger=PropertyChanged}" Width="220" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding SelectedTool.DetailLabel}"/>
                         </StackPanel>
                         <StackPanel VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0,0,0,1">
-                            <Button Command="{Binding RunCommand}" Content="Run" Width="90" Height="30" Margin="0,0,8,0"
+                            <Button Command="{Binding RunCommand}" Content="{DynamicResource Str.Run}" Width="90" Height="30" Margin="0,0,8,0"
                                     IsEnabled="{Binding IsNotBusy}" FontWeight="SemiBold"/>
-                            <Button Command="{Binding CancelCommand}" Content="Cancel" Height="30" Margin="0,0,8,0" IsEnabled="{Binding IsBusy}"/>
-                            <Button Command="{Binding ExportCommand}" Content="Export output" Height="30"
-                                    ToolTip="Saves the output as TXT + JSON into a new Exports/Test_…/Network folder"/>
+                            <Button Command="{Binding CancelCommand}" Content="{DynamicResource Str.Common.Cancel}" Height="30" Margin="0,0,8,0" IsEnabled="{Binding IsBusy}"/>
+                            <Button Command="{Binding ExportCommand}" Content="{DynamicResource Str.Tools.ExportOutput}" Height="30"
+                                    ToolTip="{DynamicResource Str.Tools.ExportToolTip}"/>
                         </StackPanel>
                     </StackPanel>
                 </StackPanel>
@@ -65,7 +65,7 @@
                            Foreground="{DynamicResource Brush.TextSecondary}"/>
             </Border>
             <StackPanel Grid.Row="2">
-                <CheckBox Content="Map (traceroute route map)" IsChecked="{Binding ShowRouteMap}" Margin="0,0,0,6"
+                <CheckBox Content="{DynamicResource Str.Tools.RouteMap}" IsChecked="{Binding ShowRouteMap}" Margin="0,0,0,6"
                           AutomationProperties.Name="Toggle traceroute route map"/>
                 <vis:RouteMapView Hops="{Binding RoutePoints}" MinHeight="220" Margin="0,0,0,10">
                     <vis:RouteMapView.Style>

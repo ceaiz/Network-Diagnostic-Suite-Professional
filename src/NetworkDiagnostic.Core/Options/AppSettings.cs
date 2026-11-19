@@ -18,7 +18,11 @@ public sealed class AppSettings
     public int HttpTimeoutMs { get; set; } = 8000;
     public int MonitorIntervalSeconds { get; set; } = 5;
     public int BandwidthMb { get; set; } = 10;
-    public List<string> DnsResolvers { get; set; } = ["System", "1.1.1.1", "8.8.8.8", "9.9.9.9"];
+    // DNS benchmark comparison set. v2.1.0 adds the Iranian providers Shecan
+    // (178.22.122.100) and Electro (78.157.42.100) to the defaults — see
+    // Network.KnownDnsResolvers for the full named catalog. Existing settings
+    // files keep whatever list they already have.
+    public List<string> DnsResolvers { get; set; } = ["System", "1.1.1.1", "8.8.8.8", "9.9.9.9", "178.22.122.100", "78.157.42.100"];
     public double LatencyWarningMs { get; set; } = 150;
     public double LatencyCriticalMs { get; set; } = 400;
     public double LossWarningPercent { get; set; } = 2;
@@ -110,6 +114,34 @@ public sealed class AppSettings
     /// "https://ipwho.is/{ip}". Empty = the built-in provider. Lets the traceroute
     /// map use a self-hosted or alternative lookup; failures fall back gracefully.</summary>
     public string GeoIpEndpoint { get; set; } = string.Empty;
+
+    // ---- v2.1.0 additions. Every value defaults to off/empty so a pre-2.1
+    // settings file deserializes to exactly the old behaviour. ----
+
+    /// <summary>Web dashboard LAN access (v2.1.0): when true the dashboard also
+    /// binds beyond loopback so phones/other machines on the local network can
+    /// open it. Off by default; the token check is unchanged, and on Windows
+    /// binding a non-loopback prefix can require a URL ACL / firewall allowance —
+    /// see docs/LIMITATIONS.md.</summary>
+    public bool DashboardAllowLan { get; set; } = false;
+
+    /// <summary>Dashboard widget order (v2.1.0): card keys in the user's chosen
+    /// order for the desktop Dashboard page. Empty = built-in order.</summary>
+    public List<string> DashboardWidgetOrder { get; set; } = [];
+
+    /// <summary>Two-way Telegram (v2.1.0): when true (and Telegram notifications
+    /// are configured) the app polls the bot for a /status command sent from the
+    /// configured chat and replies with the current monitoring status.</summary>
+    public bool TelegramStatusCommandsEnabled { get; set; } = false;
+
+    /// <summary>Floating mini widget (v2.1.0): a small always-on-top window with
+    /// the current ping/status, shown at startup when true.</summary>
+    public bool FloatingWidgetEnabled { get; set; } = false;
+
+    /// <summary>Live topology (v2.1.0): while the Topology page's live mode is on,
+    /// a full LAN re-discovery runs on this interval (seconds, clamped 30–3600)
+    /// in addition to the 5-second per-node ping probes.</summary>
+    public int TopologyRediscoverySeconds { get; set; } = 120;
 
     /// <summary>Outbound alert notifications (Telegram bot + SMTP email).
     /// Everything is off by default with empty credentials. A settings file written

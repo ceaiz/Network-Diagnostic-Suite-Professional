@@ -4,15 +4,29 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 2.0.1** · Created by **Amir (ceaiz)** and **Muse** ·
+**Version 2.1.0** · Created by **Amir (ceaiz)** and **Muse** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
-> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **475 tests**: 376 unit,
-> 97 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
+> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **518 tests**: 417 unit,
+> 99 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 2.1.0
+
+- **Live LAN topology map** — the topology view is now radial and alive: the gateway sits in the centre with discovered devices on a ring around it, every node is coloured by health (green ok · yellow slow · red down/critical) from live 5-second ping probes, node details/exports carry the latest measured latency, and while live mode is on the LAN is re-discovered on a configurable interval so devices that join or leave show up.
+- **Web dashboard completion** — opt-in **LAN access** (token still required; Windows URL-ACL/firewall guidance when binding is refused), a **read-only share link** (the share token can read everything but control endpoints answer 403), and **PWA** support (manifest, service worker, icon — installable from the browser, works from a phone on the same network). Live SSE updates and the responsive layout were already there and are unchanged.
+- **DNS benchmark + one-click DNS** — the benchmark now also compares the Iranian resolvers **Shecan** (178.22.122.100) and **Electro** (78.157.42.100), and a new **Apply System DNS** tool sets the active adapter's DNS to a catalog resolver (Shecan, Electro, Radar, Cloudflare, Google, Quad9) or restores DHCP with one run (Windows, elevation-aware).
+- **Service monitoring** — multi-target entries can now be **TCP port checks** (in addition to Ping and HTTP): a target watches a service port and reports connect latency.
+- **Bufferbloat test** — latency idle vs under download/upload load against the configured speed-test endpoints, graded **A+ to F**.
+- **SNMP v3** — SNMP devices can now be polled with USM authentication (MD5/SHA-1/SHA-256) and privacy (DES/AES-128); v3 passwords are DPAPI-protected like the other credentials.
+- **Fuller localization** — the deep tool pages' XAML UI strings are now in the FA/EN resource dictionaries (Persian mode covers the pages, not just the chrome); see LIMITATIONS.md for the remaining boundary.
+- **Floating mini widget** — an optional always-on-top mini window with the current monitoring state, latency and target health.
+- **Two-way Telegram** — send **/status** to your bot (from the configured chat only) and it replies with the current monitoring status.
+- **Smart outage alerts** — when most targets go down at once, one correlated alert says the likely cause is the ISP/uplink instead of treating every destination as separately broken.
+- **Dashboard widgets** — headline cards can be reordered with ◀ ▶ and the order persists; dependency updates from Dependabot are folded in (SQLite 10.0.14, CommunityToolkit.Mvvm 8.4.2, ClosedXML 0.105.1; the GitHub Actions bumps stay open as PRs #1–#4 because the API app cannot write workflow files).
 
 ## What's new in 2.0.1
 

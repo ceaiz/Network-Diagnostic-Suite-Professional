@@ -16,7 +16,7 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,0">
             <TextBlock Text="{DynamicResource Str.Dashboard}" Style="{StaticResource PageTitle}"/>
             <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" VerticalAlignment="Top" AutomationProperties.Name="Refresh dashboard"
-                    ToolTip="Refresh the dashboard snapshot"
+                    ToolTip="{DynamicResource Str.Dashboard.RefreshToolTip}"
                     IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
                     Content="{Binding IsBusy, Converter={StaticResource BusyText}}"/>
             <CheckBox DockPanel.Dock="Right" Content="{DynamicResource Str.AutoRefresh}" IsChecked="{Binding AutoRefresh}"
@@ -56,16 +56,31 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <local:StatCard Title="{Binding Title}" Value="{Binding Value}"
-                                            Status="{Binding Status}" Detail="{Binding Detail}"
-                                            SparkPoints="{Binding Spark}"/>
+                            <Grid>
+                                <local:StatCard Title="{Binding Title}" Value="{Binding Value}"
+                                                Status="{Binding Status}" Detail="{Binding Detail}"
+                                                SparkPoints="{Binding Spark}"/>
+                                <!-- Widget reorder (v2.1.0): ◀ ▶ move the card; the order persists in settings. -->
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,6,0">
+                                    <Button Content="◀" Padding="5,1" FontSize="10" Background="Transparent" BorderThickness="0"
+                                            Foreground="{DynamicResource Brush.TextSecondary}"
+                                            ToolTip="{DynamicResource Str.Dashboard.MoveLeft}"
+                                            Command="{Binding DataContext.MoveCardLeftCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding Title}"/>
+                                    <Button Content="▶" Padding="5,1" FontSize="10" Background="Transparent" BorderThickness="0"
+                                            Foreground="{DynamicResource Brush.TextSecondary}"
+                                            ToolTip="{DynamicResource Str.Dashboard.MoveRight}"
+                                            Command="{Binding DataContext.MoveCardRightCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding Title}"/>
+                                </StackPanel>
+                            </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock Text="LATENCY (MS) — DASHBOARD SNAPSHOTS" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="{DynamicResource Str.Dashboard.LatencySnapshots}" Style="{StaticResource SectionLabel}"/>
                         <vis:ChartView x:Name="LatencyChart" MinHeight="150"/>
                     </StackPanel>
                 </Border>

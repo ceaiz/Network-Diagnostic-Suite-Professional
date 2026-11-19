@@ -33,6 +33,7 @@ public sealed class MultiTargetMonitor
     // Probe timeouts mirror MonitoringEngine's per-probe budgets.
     private const int PingTimeoutMs = 1200;
     private const int HttpTimeoutMs = 2500;
+    private const int TcpTimeoutMs = 2000;
 
     private readonly IPingService _ping;
     private readonly IHttpProbeService _http;
@@ -53,6 +54,12 @@ public sealed class MultiTargetMonitor
     /// reconfigured (threshold, muted groups, maintenance predicate) and seeded
     /// with the run's targets on every start; recorded state survives a restart.</summary>
     public TargetStatusTracker Tracker { get; } = new();
+
+    /// <summary>Smart outage correlation (v2.1.0): after each probe round the
+    /// snapshots are evaluated for a simultaneous mass outage; a transition
+    /// raises one correlated "likely ISP/uplink" alert through the same
+    /// <see cref="TargetAlertRaised"/> path as per-target alerts.</summary>
+    public OutageCorrelator OutageCorrelator { get; } = new();
 
     public MonitoringState State { get { lock (_sync) { return _loop is null || _loop.IsCompleted ? MonitoringState.Stopped : _paused ? MonitoringState.Paused : MonitoringState.Running; } } }
 
@@ -110,6 +117,7 @@ public sealed class MultiTargetMonitor
             if (_loop is not null && !_loop.IsCompleted)
                 throw new InvalidOperationException("A multi-target monitoring loop is already running. Stop it before starting a new one.");
             _paused = false;
+            OutageCorrelator.Reset();
             Tracker.Configure(latencyWarningMs, mutedTargetGroups, alertsSuppressed);
             Tracker.RegisterTargets(usable);
             _cts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
@@ -190,6 +198,21 @@ public sealed class MultiTargetMonitor
             try { await Task.WhenAll(probes); }
             catch (OperationCanceledException) { break; }
 
+            // Smart outage correlation (v2.1.0): one explanatory alert when a
+            // round leaves most targets down at once, and one on recovery.
+            try
+            {
+                if (OutageCorrelator.Evaluate(Tracker.GetSnapshots(), DateTimeOffset.UtcNow) is { } outageEvent)
+                {
+                    TargetAlertRaised?.Invoke(this, outageEvent);
+                    if (_events is not null) await _events.RecordAsync(outageEvent);
+                }
+            }
+            catch (Exception ex)
+            {
+                RaiseFault(ex);
+            }
+
             var elapsed = DateTimeOffset.UtcNow - started;
             var remaining = TimeSpan.FromSeconds(intervalSeconds) - elapsed;
             if (remaining > TimeSpan.Zero)
@@ -245,6 +268,17 @@ public sealed class MultiTargetMonitor
                 return result is null
                     ? new TargetProbeOutcome(false, null, started, "HTTP probe returned no result.")
                     : new TargetProbeOutcome(result.Success, result.TotalMs, started, result.Error);
+            }
+            if (target.Kind == MonitorTargetKind.TcpPort)
+            {
+                // TCP connect check (v2.1.0): reachable = the connect completes
+                // within the budget; latency = connect time. A refused connect
+                // still proves the host is up at IP level, but the monitored
+                // service is down, which is what this target kind watches.
+                if (target.Port is < 1 or > 65535)
+                    return new TargetProbeOutcome(false, null, started,
+                        $"TCP target has no valid port configured (port {target.Port}).");
+                return await TcpPortProbe.ProbeAsync(target.Host.Trim(), target.Port, TcpTimeoutMs, started, ct);
             }
             var ping = await _ping.PingOnceAsync(target.Host.Trim(), PingTimeoutMs, ct);
             return ping is null

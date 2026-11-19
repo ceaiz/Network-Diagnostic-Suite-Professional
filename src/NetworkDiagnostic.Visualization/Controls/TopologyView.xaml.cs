@@ -40,6 +40,8 @@ public partial class TopologyView : UserControl
 
     private static readonly Brush OnlineBrush = new SolidColorBrush(Color.FromRgb(0x37, 0xB2, 0x6C));
     private static readonly Brush OfflineBrush = new SolidColorBrush(Color.FromRgb(0x6B, 0x76, 0x88));
+    private static readonly Brush WarningBrush = new SolidColorBrush(Color.FromRgb(0xD9, 0xA1, 0x3B));
+    private static readonly Brush DownBrush = new SolidColorBrush(Color.FromRgb(0xD9, 0x57, 0x57));
     private static readonly Brush LocalBrush = new SolidColorBrush(Color.FromRgb(0x2E, 0x9E, 0x5C));
     private static readonly Brush GatewayBrush = new SolidColorBrush(Color.FromRgb(0xE0, 0x7B, 0x39));
     private static readonly Brush EdgeSolid = new SolidColorBrush(Color.FromRgb(0x5B, 0x9B, 0xD5));
@@ -153,7 +155,12 @@ public partial class TopologyView : UserControl
     public void UpdateNodeStatus(string nodeId, bool reachable, double? latencyMs)
     {
         if (!_nodes.TryGetValue(nodeId, out var visual)) return;
-        var node = visual.Node with { Reachable = reachable, LatencyMs = latencyMs };
+        var node = visual.Node with
+        {
+            Reachable = reachable,
+            LatencyMs = latencyMs,
+            Health = TopologyHealth.Classify(reachable, latencyMs)
+        };
         visual.Node = node;
         visual.Badge.Background = BrushFor(node);
         visual.Label.Text = node.Label + (latencyMs is not null ? $"  ({latencyMs:F0} ms)" : "");
@@ -187,8 +194,17 @@ public partial class TopologyView : UserControl
     private static Brush BrushFor(TopologyNode node) => node.Kind switch
     {
         "Local" => LocalBrush,
-        "Gateway" => node.Reachable ? GatewayBrush : OfflineBrush,
-        _ => node.Reachable ? OnlineBrush : OfflineBrush
+        "Gateway" => node.Reachable ? GatewayBrush : DownBrush,
+        // v2.1.0: device nodes colour by health band — green ok, yellow slow,
+        // red critical/down, gray when never measured.
+        _ => node.Health switch
+        {
+            TopologyNodeHealth.Ok => OnlineBrush,
+            TopologyNodeHealth.Warning => WarningBrush,
+            TopologyNodeHealth.Critical => DownBrush,
+            TopologyNodeHealth.Down => DownBrush,
+            _ => node.Reachable ? OnlineBrush : OfflineBrush
+        }
     };
 
     private static string GlyphFor(string kind) => kind switch

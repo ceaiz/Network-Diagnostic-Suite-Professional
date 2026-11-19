@@ -43,6 +43,12 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _dashboardEnabled = true;
     [ObservableProperty] private int _dashboardPort = 8787;
     [ObservableProperty] private bool _requireDashboardToken = true;
+    [ObservableProperty] private bool _dashboardAllowLan;
+    [ObservableProperty] private bool _telegramStatusCommandsEnabled;
+    [ObservableProperty] private bool _floatingWidgetEnabled;
+    [ObservableProperty] private int _topologyRediscoverySeconds = 120;
+    [ObservableProperty] private string _dashboardShareUrl = "";
+    [ObservableProperty] private string _dashboardLanUrl = "";
     [ObservableProperty] private string _dashboardLanguage = "en";
     public string[] DashboardLanguages { get; } = ["en", "fa"];
     [ObservableProperty] private bool _checkUpdatesOnStart = true;
@@ -181,6 +187,10 @@ public partial class SettingsViewModel : ObservableObject
         ReportDirectory = s.ReportDirectory;
         CloseToTray = s.CloseToTray; DashboardEnabled = s.DashboardEnabled; DashboardPort = s.DashboardPort;
         RequireDashboardToken = s.RequireDashboardToken;
+        DashboardAllowLan = s.DashboardAllowLan;
+        TelegramStatusCommandsEnabled = s.TelegramStatusCommandsEnabled;
+        FloatingWidgetEnabled = s.FloatingWidgetEnabled;
+        TopologyRediscoverySeconds = s.TopologyRediscoverySeconds;
         DashboardLanguage = string.Equals(s.DashboardLanguage, "fa", StringComparison.OrdinalIgnoreCase) ? "fa" : "en";
         InternetProbeHost = s.InternetProbeHost; DnsProbeHost = s.DnsProbeHost; HttpProbeUrl = s.HttpProbeUrl;
         Profiles.Clear();
@@ -243,7 +253,8 @@ public partial class SettingsViewModel : ObservableObject
             MonitorTargetEdits.Add(new MonitorTargetEdit
             {
                 Name = target.Name, Host = target.Host, Group = target.Group,
-                Kind = target.Kind.ToString(), HttpUrl = target.HttpUrl, AlertsEnabled = target.AlertsEnabled
+                Kind = target.Kind.ToString(), HttpUrl = target.HttpUrl, Port = target.Port,
+                AlertsEnabled = target.AlertsEnabled
             });
         }
         SelectedMonitorTarget = MonitorTargetEdits.Count > 0 ? MonitorTargetEdits[0] : null;
@@ -262,7 +273,10 @@ public partial class SettingsViewModel : ObservableObject
             if (device is null) continue;
             SnmpDeviceEdits.Add(new SnmpDeviceEdit
             {
-                Name = device.Name, Host = device.Host, Port = device.Port, Community = device.Community
+                Name = device.Name, Host = device.Host, Port = device.Port, Community = device.Community,
+                Version = device.Version.ToString(), SecurityName = device.SecurityName,
+                AuthProtocol = device.AuthProtocol.ToString(), AuthPassword = device.AuthPassword,
+                PrivProtocol = device.PrivProtocol.ToString(), PrivPassword = device.PrivPassword
             });
         }
         SelectedSnmpDevice = SnmpDeviceEdits.Count > 0 ? SnmpDeviceEdits[0] : null;
@@ -283,6 +297,11 @@ public partial class SettingsViewModel : ObservableObject
         EnableDemoData = EnableDemoData, ReportDirectory = ReportDirectory,
         CloseToTray = CloseToTray, DashboardEnabled = DashboardEnabled,
         DashboardPort = DashboardPort, RequireDashboardToken = RequireDashboardToken,
+        DashboardAllowLan = DashboardAllowLan,
+        TelegramStatusCommandsEnabled = TelegramStatusCommandsEnabled,
+        FloatingWidgetEnabled = FloatingWidgetEnabled,
+        TopologyRediscoverySeconds = TopologyRediscoverySeconds,
+        DashboardWidgetOrder = _settings.Current.DashboardWidgetOrder ?? [],
         DashboardLanguage = DashboardLanguage,
         CheckUpdatesOnStart = CheckUpdatesOnStart,
         InternetProbeHost = InternetProbeHost, DnsProbeHost = DnsProbeHost, HttpProbeUrl = HttpProbeUrl,
@@ -357,6 +376,7 @@ public partial class SettingsViewModel : ObservableObject
                 Group = edit.Group.Trim(),
                 Kind = Enum.TryParse<MonitorTargetKind>(edit.Kind, ignoreCase: true, out var kind) ? kind : MonitorTargetKind.Ping,
                 HttpUrl = edit.HttpUrl.Trim(),
+                Port = edit.Port,
                 AlertsEnabled = edit.AlertsEnabled
             });
         }
@@ -374,7 +394,13 @@ public partial class SettingsViewModel : ObservableObject
                 Name = edit.Name.Trim(),
                 Host = edit.Host.Trim(),
                 Port = edit.Port is >= 1 and <= 65535 ? edit.Port : 161,
-                Community = string.IsNullOrWhiteSpace(edit.Community) ? "public" : edit.Community
+                Community = string.IsNullOrWhiteSpace(edit.Community) ? "public" : edit.Community,
+                Version = Enum.TryParse<SnmpProtocolVersion>(edit.Version, ignoreCase: true, out var ver) ? ver : SnmpProtocolVersion.V2c,
+                SecurityName = edit.SecurityName.Trim(),
+                AuthProtocol = Enum.TryParse<SnmpAuthProtocol>(edit.AuthProtocol, ignoreCase: true, out var ap) ? ap : SnmpAuthProtocol.None,
+                AuthPassword = edit.AuthPassword,
+                PrivProtocol = Enum.TryParse<SnmpPrivProtocol>(edit.PrivProtocol, ignoreCase: true, out var pp) ? pp : SnmpPrivProtocol.None,
+                PrivPassword = edit.PrivPassword
             });
         }
         return result;
@@ -448,6 +474,13 @@ public partial class SettingsViewModel : ObservableObject
         _ = dashboard.StopAsync();
         if (DashboardEnabled) _ = dashboard.StartAsync();
         RefreshDashboardStatus();
+        // v2.1.0 live toggles: Telegram /status polling and the floating widget
+        // follow the saved switches without an app restart.
+        var telegramStatus = App.GetService<TelegramStatusService>();
+        if (TelegramStatusCommandsEnabled) telegramStatus.Start();
+        else _ = telegramStatus.StopAsync();
+        var widget = App.GetService<FloatingWidgetService>();
+        if (FloatingWidgetEnabled) widget.Show(); else widget.Hide();
         _ = SyncTaskSchedulerAsync();
         _notifier.ShowToast("Settings saved.", "Good");
         _notifier.SetStatus("Settings saved.");
@@ -547,6 +580,16 @@ public partial class SettingsViewModel : ObservableObject
     {
         var dashboard = App.GetService<WebDashboardService>();
         DashboardStatus = dashboard.IsRunning ? $"Running at {dashboard.Url}" : "Stopped.";
+        DashboardShareUrl = dashboard.IsRunning ? dashboard.ShareUrl : "";
+        DashboardLanUrl = dashboard.IsRunning ? dashboard.LanUrl : "";
+    }
+
+    /// <summary>Opens the read-only share link in the browser (v2.1.0).</summary>
+    [RelayCommand]
+    private void OpenDashboardShare()
+    {
+        var dashboard = App.GetService<WebDashboardService>();
+        if (dashboard.IsRunning) WebDashboardService.OpenInBrowser(dashboard.ShareUrl);
     }
 
     [RelayCommand]
@@ -691,7 +734,7 @@ public partial class ProfileEdit : ObservableObject
 }
 
 
-/// <summary>One editable multi-target monitoring row (v2.0.0).</summary>
+/// <summary>One editable multi-target monitoring row (v2.0.0; Port added v2.1.0 for TcpPort targets).</summary>
 public partial class MonitorTargetEdit : ObservableObject
 {
     [ObservableProperty] private string _name = "";
@@ -699,14 +742,21 @@ public partial class MonitorTargetEdit : ObservableObject
     [ObservableProperty] private string _group = "";
     [ObservableProperty] private string _kind = "Ping";
     [ObservableProperty] private string _httpUrl = "";
+    [ObservableProperty] private int _port;
     [ObservableProperty] private bool _alertsEnabled = true;
 }
 
-/// <summary>One editable SNMP device row (v2.0.0).</summary>
+/// <summary>One editable SNMP device row (v2.0.0; v3 USM fields added v2.1.0).</summary>
 public partial class SnmpDeviceEdit : ObservableObject
 {
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private string _host = "";
     [ObservableProperty] private int _port = 161;
     [ObservableProperty] private string _community = "public";
+    [ObservableProperty] private string _version = "V2c";
+    [ObservableProperty] private string _securityName = "";
+    [ObservableProperty] private string _authProtocol = "None";
+    [ObservableProperty] private string _authPassword = "";
+    [ObservableProperty] private string _privProtocol = "None";
+    [ObservableProperty] private string _privPassword = "";
 }

@@ -11,11 +11,14 @@ public enum WebhookFormat
     Slack
 }
 
-/// <summary>Probe kind for a multi-target monitoring entry (v2.0.0).</summary>
+/// <summary>Probe kind for a multi-target monitoring entry (v2.0.0).
+/// <see cref="TcpPort"/> was added in v2.1.0.</summary>
 public enum MonitorTargetKind
 {
     Ping,
-    Http
+    Http,
+    /// <summary>TCP connect check against <see cref="MonitorTarget.Port"/> (v2.1.0).</summary>
+    TcpPort
 }
 
 /// <summary>One host watched by the multi-target live monitor (v2.0.0).
@@ -29,6 +32,9 @@ public sealed class MonitorTarget
     public MonitorTargetKind Kind { get; set; } = MonitorTargetKind.Ping;
     /// <summary>Only used when <see cref="Kind"/> is Http; empty means https:// + Host.</summary>
     public string HttpUrl { get; set; } = string.Empty;
+    /// <summary>Only used when <see cref="Kind"/> is TcpPort (v2.1.0); values outside
+    /// 1–65535 make the probe report the target Down with a configuration error.</summary>
+    public int Port { get; set; } = 0;
     public bool AlertsEnabled { get; set; } = true;
 }
 
@@ -59,15 +65,51 @@ public sealed class SpeedTestSettings
     public int ScheduledIntervalHours { get; set; } = 0;
 }
 
+/// <summary>SNMP protocol version for a polled device. v3 support was added in v2.1.0.</summary>
+public enum SnmpProtocolVersion
+{
+    V2c = 2,
+    V3 = 3
+}
+
+/// <summary>SNMP v3 authentication protocol (v2.1.0).</summary>
+public enum SnmpAuthProtocol
+{
+    None,
+    Md5,
+    Sha1,
+    Sha256
+}
+
+/// <summary>SNMP v3 privacy (encryption) protocol (v2.1.0).</summary>
+public enum SnmpPrivProtocol
+{
+    None,
+    Des,
+    Aes128
+}
+
 /// <summary>One SNMP-polled device (router/switch, v2.0.0). The community string is a
 /// credential: it is DPAPI-protected at rest by the settings service, like the
-/// Telegram bot token. Only SNMP v2c is polled in v2.0.0 (see docs/LIMITATIONS.md).</summary>
+/// Telegram bot token. SNMP v3 (auth/privacy) was added in v2.1.0; the v3 passwords
+/// get the same DPAPI protection as the community string.</summary>
 public sealed class SnmpDevice
 {
     public string Name { get; set; } = string.Empty;
     public string Host { get; set; } = string.Empty;
     public int Port { get; set; } = 161;
     public string Community { get; set; } = "public";
+
+    // ---- v2.1.0: SNMP v3 (USM). Ignored unless Version is V3. ----
+    public SnmpProtocolVersion Version { get; set; } = SnmpProtocolVersion.V2c;
+    /// <summary>v3 security name (user name).</summary>
+    public string SecurityName { get; set; } = string.Empty;
+    public SnmpAuthProtocol AuthProtocol { get; set; } = SnmpAuthProtocol.None;
+    /// <summary>v3 authentication password (credential, DPAPI-protected at rest).</summary>
+    public string AuthPassword { get; set; } = string.Empty;
+    public SnmpPrivProtocol PrivProtocol { get; set; } = SnmpPrivProtocol.None;
+    /// <summary>v3 privacy password (credential, DPAPI-protected at rest).</summary>
+    public string PrivPassword { get; set; } = string.Empty;
 }
 
 /// <summary>User plugin tools (v2.0.0): scripts declared by JSON manifests in a folder.

@@ -19,6 +19,10 @@ public static class DashboardAssets
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10161F">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
 <title>Network Diagnostic Suite Professional</title>
 <style>
 :root{
@@ -583,10 +587,59 @@ async function bootstrap(){
 bootstrap();
 connect();
 window.addEventListener("resize", ()=>{ if(lastSnap) render(lastSnap); });
+<script>
+if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(() => {}); }
 </script>
 </body>
 </html>
 """;
+
+    /// <summary>PWA web app manifest (v2.1.0), served at /manifest.webmanifest.</summary>
+    public const string Manifest = """
+{
+  "name": "Network Diagnostic Suite Professional",
+  "short_name": "NetDiag",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#10161F",
+  "theme_color": "#10161F",
+  "icons": [
+    { "src": "/icon.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }
+  ]
+}
+""";
+
+    /// <summary>
+    /// Service worker (v2.1.0), served at /sw.js: caches the app shell (the page
+    /// itself and the icon) so the installed PWA opens instantly; API and event
+    /// traffic is never cached — live data must always come from the network.
+    /// </summary>
+    public const string ServiceWorker = """
+const CACHE = "netdiag-shell-v1";
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(["/", "/icon.png"])).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", e => { e.waitUntil(self.clients.claim()); });
+self.addEventListener("fetch", e => {
+  const url = new URL(e.request.url);
+  if (url.pathname.startsWith("/api/") || url.pathname === "/events") return;
+  e.respondWith(fetch(e.request).then(r => {
+    const copy = r.clone();
+    caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+    return r;
+  }).catch(() => caches.match(e.request)));
+});
+""";
+
+    /// <summary>
+    /// The PWA icon (v2.1.0): a 192×192 PNG of the radar mark (concentric cyan
+    /// rings with a glowing centre node on dark navy, matching the app icon),
+    /// embedded as base64 so the dashboard stays a zero-file deployment.
+    /// </summary>
+    public static byte[] IconPng { get; } = Convert.FromBase64String(IconPngBase64);
+
+    private const string IconPngBase64 = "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";
 
     /// <summary>
     /// Returns the dashboard page in the requested language ("en" default, "fa"

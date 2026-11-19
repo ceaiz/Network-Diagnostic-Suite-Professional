@@ -10,19 +10,19 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0">
-            <TextBlock Text="History" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="{DynamicResource Str.Nav.History}" Style="{StaticResource PageTitle}"/>
             <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Command="{Binding RefreshCommand}" Content="Refresh" Margin="0,0,8,0"/>
-                        <Button Command="{Binding ExportSelectedCommand}" Content="Export JSON" Margin="0,0,8,0"/>
-                        <Button Command="{Binding ImportCommand}" Content="Import" Margin="0,0,8,0"/>
-                        <Button Command="{Binding BackupCommand}" Content="Backup DB" Margin="0,0,8,0"/>
-                        <Button Command="{Binding DeleteSelectedCommand}" Content="Delete selected" Margin="0"/>
+                        <Button Command="{Binding RefreshCommand}" Content="{DynamicResource Str.Refresh}" Margin="0,0,8,0"/>
+                        <Button Command="{Binding ExportSelectedCommand}" Content="{DynamicResource Str.Common.ExportJson}" Margin="0,0,8,0"/>
+                        <Button Command="{Binding ImportCommand}" Content="{DynamicResource Str.History.Import}" Margin="0,0,8,0"/>
+                        <Button Command="{Binding BackupCommand}" Content="{DynamicResource Str.History.BackupDb}" Margin="0,0,8,0"/>
+                        <Button Command="{Binding DeleteSelectedCommand}" Content="{DynamicResource Str.Common.DeleteSelected}" Margin="0"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="260" VerticalAlignment="Center" AutomationProperties.Name="Search session history"
-                                 ToolTip="Filter by session name"/>
+                                 ToolTip="{DynamicResource Str.History.FilterToolTip}"/>
                         <TextBlock Text="{Binding StatusText}" Margin="14,0,0,0" VerticalAlignment="Center"
                                    Foreground="{DynamicResource Brush.TextSecondary}"/>
                     </StackPanel>
@@ -37,25 +37,25 @@
             <Border Style="{StaticResource CardBorder}">
                 <DataGrid ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Session" Binding="{Binding Name}" Width="*"/>
-                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="90"/>
-                        <DataGridTextColumn Header="Started" Binding="{Binding StartedText}" Width="140"/>
-                        <DataGridTextColumn Header="Quality" Binding="{Binding ScoreText}" Width="70"/>
-                        <DataGridTextColumn Header="Avg latency" Binding="{Binding LatencyText}" Width="90"/>
-                        <DataGridTextColumn Header="Avg loss" Binding="{Binding LossText}" Width="80"/>
-                        <DataGridTextColumn Header="Events" Binding="{Binding EventCount}" Width="64"/>
+                        <DataGridTextColumn Header="{DynamicResource Str.Common.Session}" Binding="{Binding Name}" Width="*"/>
+                        <DataGridTextColumn Header="{DynamicResource Str.Common.Type}" Binding="{Binding Type}" Width="90"/>
+                        <DataGridTextColumn Header="{DynamicResource Str.Common.Started}" Binding="{Binding StartedText}" Width="140"/>
+                        <DataGridTextColumn Header="{DynamicResource Str.Common.Quality}" Binding="{Binding ScoreText}" Width="70"/>
+                        <DataGridTextColumn Header="{DynamicResource Str.Common.AvgLatency}" Binding="{Binding LatencyText}" Width="90"/>
+                        <DataGridTextColumn Header="{DynamicResource Str.History.AvgLoss}" Binding="{Binding LossText}" Width="80"/>
+                        <DataGridTextColumn Header="{DynamicResource Str.History.Events}" Binding="{Binding EventCount}" Width="64"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Border>
             <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="12,0,0,0">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="SESSION DETAILS" Style="{StaticResource SectionLabel}"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Str.History.SessionDetails}" Style="{StaticResource SectionLabel}"/>
                     <ListBox ItemsSource="{Binding SelectedDetails}" FontSize="12.5" ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2"/></DataTemplate></ListBox.ItemTemplate>
                     </ListBox>
                 </DockPanel>
             </Border>
-            <TextBlock Grid.Column="0" Text="No sessions to show." HorizontalAlignment="Center" VerticalAlignment="Center"
+            <TextBlock Grid.Column="0" Text="{DynamicResource Str.Common.NoSessions}" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Foreground="{DynamicResource Brush.TextSecondary}" FontSize="13"
                        Visibility="{Binding IsSessionsEmpty, Converter={StaticResource BoolToVis}}"/>
         </Grid>

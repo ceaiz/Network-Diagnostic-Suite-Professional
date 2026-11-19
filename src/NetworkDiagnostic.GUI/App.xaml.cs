@@ -149,6 +149,25 @@ public partial class App : Application
         services.AddSingleton<UiNotifier>();
         services.AddSingleton<IUiNotifier>(sp => sp.GetRequiredService<UiNotifier>());
         services.AddSingleton<WebDashboardService>();
+        // Two-way Telegram /status commands (v2.1.0). The status text is built
+        // lazily per command from the live view model + multi-target snapshots.
+        services.AddSingleton<TelegramStatusService>(sp => new TelegramStatusService(
+            sp.GetRequiredService<ISettingsService>(),
+            () =>
+            {
+                var monitoring = sp.GetRequiredService<MonitoringViewModel>();
+                var multi = sp.GetRequiredService<MultiTargetMonitor>();
+                var snapshots = multi.Snapshots;
+                var down = snapshots.Count(s => s.Status == TargetStatus.Down);
+                var targets = snapshots.Count == 0
+                    ? "Multi-target monitoring: no targets configured."
+                    : $"Targets: {snapshots.Count - down}/{snapshots.Count} up, {down} down.";
+                var latency = monitoring.SampleCount > 0
+                    ? $"Average latency {monitoring.AvgLatency:F0} ms, availability {monitoring.AvailabilityPercent:F1}%."
+                    : "No monitoring samples yet.";
+                return $"Network status — monitoring: {monitoring.State}. {latency} {targets}";
+            }));
+        services.AddSingleton<FloatingWidgetService>();
         services.AddSingleton<ScheduledRunService>();
         services.AddSingleton<CliRunner>();
         services.AddSingleton<TaskSchedulerService>();
@@ -244,6 +263,17 @@ public partial class App : Application
         if (settings.DashboardEnabled)
             _ = _services.GetRequiredService<WebDashboardService>().StartAsync();
 
+        // Two-way Telegram /status (v2.1.0): opt-in; the service itself also
+        // no-ops until Telegram notifications are configured.
+        if (settings.TelegramStatusCommandsEnabled)
+            _services.GetRequiredService<TelegramStatusService>().Start();
+
+        // Floating mini widget (v2.1.0): opt-in at startup; Settings toggles it live.
+        var floatingWidget = _services.GetRequiredService<FloatingWidgetService>();
+        floatingWidget.ShowMainWindowRequested += (_, _) => _ = Dispatcher.InvokeAsync(ShowMainWindow);
+        if (settings.FloatingWidgetEnabled)
+            floatingWidget.Show();
+
         // Scheduled diagnostics: started unconditionally — the service checks
         // the opt-in schedule every 30 s and no-ops while it is disabled.
         _services.GetRequiredService<ScheduledRunService>().Start();
@@ -320,6 +350,9 @@ public partial class App : Application
 
             (_services?.GetService<MainWindow>())?.PrepareRealExit();
             _services?.GetService<TrayService>()?.Dispose();
+            var telegramStatus = _services?.GetService<TelegramStatusService>();
+            if (telegramStatus is not null) await telegramStatus.StopAsync();
+            _services?.GetService<FloatingWidgetService>()?.Hide();
             var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger), StopSchedulerSafeAsync(logger));
             var finished = await Task.WhenAny(cleanup, Task.Delay(TimeSpan.FromSeconds(5)));
             if (finished != cleanup)
