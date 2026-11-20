@@ -48,6 +48,8 @@ public sealed class DiscoverySettings
     public string SubnetOverride { get; set; } = string.Empty;
     /// <summary>Per-host probe timeout for the sweep, milliseconds (clamped 50–5000 by the service).</summary>
     public int ScanTimeoutMs { get; set; } = 400;
+    /// <summary>Interval between automatic device-watch scans (v2.2.0), seconds (clamped 60–86400).</summary>
+    public int WatchIntervalSeconds { get; set; } = 300;
 }
 
 /// <summary>Built-in speed test settings (v2.0.0). Defaults target Cloudflare's
@@ -63,6 +65,15 @@ public sealed class SpeedTestSettings
     public int DownloadBytes { get; set; } = 25_000_000;
     public bool ScheduledEnabled { get; set; } = false;
     public int ScheduledIntervalHours { get; set; } = 0;
+    /// <summary>ISP quality-drop alerts (v2.2.0): after each scheduled speed test,
+    /// compare the result with the median of the previous successful runs and
+    /// raise an alert when download or upload drops by more than
+    /// <see cref="BaselineDropThresholdPercent"/> percent.</summary>
+    public bool BaselineAlertEnabled { get; set; } = false;
+    /// <summary>How many previous successful runs form the baseline median (clamped 2–50).</summary>
+    public int BaselineSampleCount { get; set; } = 5;
+    /// <summary>Drop percentage that counts as a material quality drop (clamped 5–90).</summary>
+    public double BaselineDropThresholdPercent { get; set; } = 30;
 }
 
 /// <summary>SNMP protocol version for a polled device. v3 support was added in v2.1.0.</summary>

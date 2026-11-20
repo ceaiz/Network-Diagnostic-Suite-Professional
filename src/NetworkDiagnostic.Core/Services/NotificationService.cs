@@ -34,6 +34,51 @@ public sealed class NotificationService : INotificationService, IDisposable
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
     private readonly ISmtpSender _smtp;
+    private readonly AppDiagnosticsLog? _diagnostics;
+    private NotificationAttempt? _lastAttempt;
+
+    public NotificationAttempt? LastAttempt => _lastAttempt;
+    public event EventHandler<NotificationAttempt>? AttemptCompleted;
+
+    private NotificationAttempt RecordAttempt(string subject, NotificationResult result, bool isTest)
+    {
+        var attempt = new NotificationAttempt(DateTimeOffset.UtcNow, subject, result, isTest);
+        _lastAttempt = attempt;
+        try
+        {
+            _diagnostics?.Add(DiagnosticsCategories.Notifications,
+                result.Success
+                    ? $"Notification sent ({(isTest ? "test" : "real")}): {subject} via {string.Join(", ", result.ChannelsAttempted)}"
+                    : $"Notification not sent ({(isTest ? "test" : "real")}): {subject} — {(result.Errors.Count > 0 ? result.Errors[0] : "no channels attempted")}");
+        }
+        catch { /* diagnostics must never break sending */ }
+        try { AttemptCompleted?.Invoke(this, attempt); } catch { }
+        return attempt;
+    }
+
+    /// <summary>Pure gate evaluation for a REAL alert: returns blocking reasons
+    /// (master off; no usable channel; per-channel enabled-but-incomplete).
+    /// Empty list means a real alert would be attempted.</summary>
+    public static IReadOnlyList<string> EvaluateRealAlertGates(NotificationSettings settings)
+    {
+        var reasons = new List<string>();
+        if (settings is null)
+        {
+            reasons.Add("Notification settings are unavailable.");
+            return reasons;
+        }
+        if (!settings.Enabled)
+            reasons.Add("Blocked: the master notifications switch (Notifications.Enabled) is off.");
+        if (settings.TelegramEnabled && (string.IsNullOrWhiteSpace(settings.TelegramBotToken) || string.IsNullOrWhiteSpace(settings.TelegramChatId)))
+            reasons.Add("Telegram is enabled but its bot token or chat ID is blank.");
+        if (settings.WebhookEnabled && !(Uri.TryCreate(settings.WebhookUrl, UriKind.Absolute, out var wh) && (wh.Scheme == Uri.UriSchemeHttps || wh.Scheme == Uri.UriSchemeHttp)))
+            reasons.Add("Webhook is enabled but its URL is missing or invalid.");
+        if (settings.SmtpEnabled && (string.IsNullOrWhiteSpace(settings.SmtpHost) || settings.SmtpPort is < 1 or > 65535 || string.IsNullOrWhiteSpace(settings.SmtpFrom) || string.IsNullOrWhiteSpace(settings.SmtpTo)))
+            reasons.Add("Email (SMTP) is enabled but its host, port, From or To is incomplete.");
+        if (!settings.HasUsableChannel)
+            reasons.Add("No notification channel is enabled and configured.");
+        return reasons;
+    }
 
     /// <param name="settings">Settings source; re-read on every send.</param>
     /// <param name="http">Injected for tests (pass an <see cref="HttpClient"/> built
@@ -41,12 +86,13 @@ public sealed class NotificationService : INotificationService, IDisposable
     /// and owns its own client.</param>
     /// <param name="smtpSender">Injected for tests; defaults to the real
     /// <see cref="SmtpClient"/> wrapper.</param>
-    public NotificationService(ISettingsService settings, HttpClient? http = null, ISmtpSender? smtpSender = null)
+    public NotificationService(ISettingsService settings, HttpClient? http = null, ISmtpSender? smtpSender = null, AppDiagnosticsLog? diagnostics = null)
     {
         _settings = settings;
         _ownsHttp = http is null;
         _http = http ?? new HttpClient { Timeout = Timeout };
         _smtp = smtpSender ?? new SmtpMailSender();
+        _diagnostics = diagnostics;
     }
 
     public void Notify(NetworkEvent alert)
@@ -63,21 +109,25 @@ public sealed class NotificationService : INotificationService, IDisposable
         }
     }
 
-    public Task<NotificationResult> SendAsync(NetworkEvent alert, CancellationToken ct = default)
+    public async Task<NotificationResult> SendAsync(NetworkEvent alert, CancellationToken ct = default)
     {
         var (subject, body) = NotificationMessage.Build(alert);
-        return SendCoreAsync(CurrentSettings(), requireMasterSwitch: true,
+        var result = await SendCoreAsync(CurrentSettings(), requireMasterSwitch: true,
             subject, body, alert.Severity.ToString(), alert.Timestamp, ct);
+        RecordAttempt(subject, result, isTest: false);
+        return result;
     }
 
-    public Task<NotificationResult> SendTestAsync(NotificationSettings? settingsOverride = null, CancellationToken ct = default)
+    public async Task<NotificationResult> SendTestAsync(NotificationSettings? settingsOverride = null, CancellationToken ct = default)
     {
         var testEvent = NotificationMessage.BuildTestEvent();
         var (subject, body) = NotificationMessage.Build(testEvent);
         // A test is an explicit user action, so it ignores the master switch but
         // still honours the per-channel switches (see NotificationSettings).
-        return SendCoreAsync(settingsOverride ?? CurrentSettings(), requireMasterSwitch: false,
+        var result = await SendCoreAsync(settingsOverride ?? CurrentSettings(), requireMasterSwitch: false,
             subject, body, testEvent.Severity.ToString(), testEvent.Timestamp, ct);
+        RecordAttempt(subject, result, isTest: true);
+        return result;
     }
 
     public Task<NotificationResult> SendEmailAsync(string subject, string body, CancellationToken ct = default)
@@ -130,7 +180,7 @@ public sealed class NotificationService : INotificationService, IDisposable
         try
         {
             if (requireMasterSwitch && !settings.Enabled)
-                return NotificationResult.NoChannelsConfigured;
+                return NotificationResult.MasterSwitchOff;
             if (!settings.HasUsableChannel)
                 return NotificationResult.NoChannelsConfigured;
 

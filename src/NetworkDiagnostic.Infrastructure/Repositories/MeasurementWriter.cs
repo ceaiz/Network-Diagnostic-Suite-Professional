@@ -178,6 +178,59 @@ public sealed class MeasurementWriter : IMeasurementPersistence
         cmd.Parameters.AddWithValue("$c", inventory.CapturedAt.ToString("O"));
         await cmd.ExecuteNonQueryAsync();
     }
+
+    // ── Topology snapshots (v2.2.0, migration v4) ──────────────────────────
+    // graph_json stores the serialized Domain TopologyGraph (the real model);
+    // taken_utc is its own column, so callers rebuild an Analytics
+    // TopologySnapshot as new TopologySnapshot(graph, takenUtc) without this
+    // project needing a reference to Analytics.
+
+    public async Task<long> SaveTopologySnapshotAsync(TopologyGraph graph, DateTimeOffset takenUtc)
+    {
+        var options = new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+        return await SaveTopologySnapshotAsync(takenUtc, JsonSerializer.Serialize(graph, options));
+    }
+
+    public async Task<long> SaveTopologySnapshotAsync(DateTimeOffset takenUtc, string graphJson)
+    {
+        await using var c = _db.OpenConnection();
+        await using var cmd = c.CreateCommand();
+        cmd.CommandText = "INSERT INTO topology_snapshots(taken_utc,graph_json) VALUES($t,$g); SELECT last_insert_rowid();";
+        cmd.Parameters.AddWithValue("$t", takenUtc.ToString("O"));
+        cmd.Parameters.AddWithValue("$g", graphJson);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+    }
+
+    public async Task<TopologySnapshotRecord?> LoadLatestTopologySnapshotAsync()
+    {
+        await using var c = _db.OpenConnection();
+        await using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT id,taken_utc,graph_json FROM topology_snapshots ORDER BY taken_utc DESC, id DESC LIMIT 1";
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync()) return null;
+        return new TopologySnapshotRecord(r.GetInt64(0), DateTimeOffset.Parse(r.GetString(1)), r.GetString(2));
+    }
+
+    public async Task<TopologySnapshotRecord?> LoadTopologySnapshotAsync(long id)
+    {
+        await using var c = _db.OpenConnection();
+        await using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT id,taken_utc,graph_json FROM topology_snapshots WHERE id=$id";
+        cmd.Parameters.AddWithValue("$id", id);
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync()) return null;
+        return new TopologySnapshotRecord(r.GetInt64(0), DateTimeOffset.Parse(r.GetString(1)), r.GetString(2));
+    }
+}
+
+/// <summary>One row of topology_snapshots (v2.2.0).</summary>
+public sealed record TopologySnapshotRecord(long Id, DateTimeOffset TakenUtc, string GraphJson)
+{
+    public TopologyGraph? DeserializeGraph()
+    {
+        var options = new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+        return JsonSerializer.Deserialize<TopologyGraph>(GraphJson, options);
+    }
 }
 
 /// <summary>Persists and broadcasts network events.</summary>

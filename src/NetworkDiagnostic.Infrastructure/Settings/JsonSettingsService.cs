@@ -3,6 +3,7 @@ using System.Text.Json;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Validation;
+using NetworkDiagnostic.Core.Services;
 using Microsoft.Extensions.Logging;
 
 namespace NetworkDiagnostic.Infrastructure.Settings;
@@ -28,8 +29,19 @@ public sealed class JsonSettingsService : ISettingsService
     private bool _loadedLegacySecrets;
     private readonly ILogger<JsonSettingsService>? _logger;
 
-    public JsonSettingsService(string? directoryOverride = null, ILogger<JsonSettingsService>? logger = null)
+    public JsonSettingsService(string? directoryOverride = null, ILogger<JsonSettingsService>? logger = null, AppDiagnosticsLog? diagnostics = null)
     {
+        // v2.2.0: surface silent DPAPI unprotect failures (previously a secret
+        // silently became "") into the diagnostics log / logger when provided.
+        // SecretProtection.LastError is always set regardless of wiring.
+        if (diagnostics is not null || logger is not null)
+        {
+            SecretProtection.OnError = message =>
+            {
+                diagnostics?.Add(DiagnosticsCategories.Service, message);
+                logger?.LogWarning("{SecretError}", message);
+            };
+        }
         _directory = directoryOverride
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetworkDiagnosticSuiteProfessional");
         Directory.CreateDirectory(_directory);
