@@ -99,12 +99,22 @@ public partial class App : Application
         services.AddSingleton<IMeasurementPersistence>(sp => sp.GetRequiredService<MeasurementWriter>());
         services.AddSingleton<EventRepository>();
         services.AddSingleton<IEventRecorder>(sp => sp.GetRequiredService<EventRepository>());
-        services.AddSingleton<ISettingsService, JsonSettingsService>();
+        // v2.2.0: factory registration so JsonSettingsService receives the
+        // diagnostics log — that activates SecretProtection.OnError wiring, so
+        // a DPAPI-unprotect failure (a secret silently becoming "") is visible
+        // in the Diagnostics Log page instead of failing silently.
+        services.AddSingleton<ISettingsService>(sp =>
+            new JsonSettingsService(null, null, sp.GetRequiredService<AppDiagnosticsLog>()));
+        // App diagnostics log (v2.2.0): the in-memory record of dashboard /
+        // notification / telegram / multi-target / discovery / topology events
+        // that used to fail silently; shown on the Diagnostics Log page.
+        services.AddSingleton<AppDiagnosticsLog>();
         // Alert notifications (Telegram + SMTP email). The factory form is used so
         // no HttpClient registration is needed: the service creates its own client
         // and reads the current settings on every send.
         services.AddSingleton<INotificationService>(sp =>
-            new NotificationService(sp.GetRequiredService<ISettingsService>()));
+            new NotificationService(sp.GetRequiredService<ISettingsService>(), null, null,
+                sp.GetRequiredService<AppDiagnosticsLog>()));
 
         services.AddSingleton<IPingService, PingService>();
         services.AddSingleton<DnsCache>();
@@ -166,8 +176,46 @@ public partial class App : Application
                     ? $"Average latency {monitoring.AvgLatency:F0} ms, availability {monitoring.AvailabilityPercent:F1}%."
                     : "No monitoring samples yet.";
                 return $"Network status — monitoring: {monitoring.State}. {latency} {targets}";
-            }));
+            },
+            http: null,
+            targetsProvider: () =>
+            {
+                // /targets (v2.2.0): per-target lines from the live snapshots.
+                var multi = sp.GetRequiredService<MultiTargetMonitor>();
+                var snapshots = multi.Snapshots;
+                if (multi.State == MonitoringState.Stopped || snapshots.Count == 0)
+                    return "Multi-target monitor is not running.";
+                return string.Join("\n", snapshots.Select(t =>
+                    $"{t.Name} ({t.Host}): {t.Status}" +
+                    (t.LastLatencyMs is { } ms ? $", {ms:F0} ms" : ", no sample yet")));
+            },
+            reportProvider: () =>
+            {
+                // /report (v2.2.0): the latest stored session summary when one
+                // exists, else the live monitoring state. The provider runs on
+                // the Telegram polling thread (no UI dispatcher involved), so
+                // the one-row store read is awaited inline with a fallback.
+                try
+                {
+                    var sessions = sp.GetRequiredService<ISessionStore>()
+                        .ListSessionsAsync(new SessionFilter(null, null, null, null, 1))
+                        .GetAwaiter().GetResult();
+                    if (sessions.Count > 0)
+                    {
+                        var last = sessions[0];
+                        return $"Latest session: {last.Name} ({last.Type}), started {last.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm}, " +
+                               $"{last.SampleCount} sample(s)" +
+                               (last.QualityScore is { } q ? $", quality {q}/100" : "") +
+                               (last.AvgLatencyMs is { } avg ? $", avg latency {avg:F0} ms" : "") + ".";
+                    }
+                }
+                catch (Exception) { /* fall through to the live summary */ }
+                var monitoring = sp.GetRequiredService<MonitoringViewModel>();
+                return $"No stored sessions yet. Monitoring: {monitoring.State}, {monitoring.SampleCount} sample(s) this session.";
+            },
+            diagnostics: sp.GetRequiredService<AppDiagnosticsLog>()));
         services.AddSingleton<FloatingWidgetService>();
+        services.AddSingleton<DeviceWatchService>();
         services.AddSingleton<ScheduledRunService>();
         services.AddSingleton<CliRunner>();
         services.AddSingleton<TaskSchedulerService>();
@@ -185,6 +233,7 @@ public partial class App : Application
         services.AddSingleton<ReportsViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<AboutViewModel>();
+        services.AddSingleton<AppDiagnosticsViewModel>();
         services.AddSingleton<MainWindow>();
 
         _services = services.BuildServiceProvider();
@@ -278,6 +327,10 @@ public partial class App : Application
         // the opt-in schedule every 30 s and no-ops while it is disabled.
         _services.GetRequiredService<ScheduledRunService>().Start();
 
+        // Device watch (v2.2.0): also unconditional — its loop polls only while
+        // DeviceWatchEnabled is on, re-reading the setting every cycle.
+        _services.GetRequiredService<DeviceWatchService>().Start();
+
         // Weekly uptime report email: also unconditional — the service checks
         // its own opt-in setting every minute and no-ops while disabled.
         _services.GetRequiredService<WeeklyReportService>().Start();
@@ -353,7 +406,7 @@ public partial class App : Application
             var telegramStatus = _services?.GetService<TelegramStatusService>();
             if (telegramStatus is not null) await telegramStatus.StopAsync();
             _services?.GetService<FloatingWidgetService>()?.Hide();
-            var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger), StopSchedulerSafeAsync(logger));
+            var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger), StopSchedulerSafeAsync(logger), StopDeviceWatchSafeAsync(logger));
             var finished = await Task.WhenAny(cleanup, Task.Delay(TimeSpan.FromSeconds(5)));
             if (finished != cleanup)
                 logger?.LogWarning("Exit cleanup timed out after 5 s — continuing shutdown.");
@@ -384,6 +437,16 @@ public partial class App : Application
             if (scheduler is { IsRunning: true }) await scheduler.StopAsync();
         }
         catch (Exception ex) { logger?.LogWarning(ex, "Scheduler stop failed during exit"); }
+    }
+
+    private async Task StopDeviceWatchSafeAsync(ILogger<App>? logger)
+    {
+        try
+        {
+            var watch = _services?.GetService<DeviceWatchService>();
+            if (watch is { IsRunning: true }) await watch.StopAsync();
+        }
+        catch (Exception ex) { logger?.LogWarning(ex, "Device watch stop failed during exit"); }
     }
 
     private async Task StopMonitorSafeAsync(ILogger<App>? logger)

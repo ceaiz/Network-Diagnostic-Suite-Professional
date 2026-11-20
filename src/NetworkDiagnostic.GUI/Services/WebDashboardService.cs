@@ -25,6 +25,7 @@ public sealed class WebDashboardService
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
     private readonly Microsoft.Extensions.Logging.ILogger<WebDashboardService> _logger;
+    private readonly AppDiagnosticsLog? _diagnostics;
     private DashboardHttpServer? _server;
     private string _token = DashboardHttpServer.GenerateAccessToken();
     private string _readOnlyToken = DashboardHttpServer.GenerateAccessToken();
@@ -34,8 +35,10 @@ public sealed class WebDashboardService
     private DateTimeOffset _publicIpChecked = DateTimeOffset.MinValue;
 
     public bool IsRunning => _server is { IsRunning: true };
+    /// <summary>URL scheme for every dashboard URL (v2.2.0 HTTPS toggle).</summary>
+    private string Scheme => _settings.Current.DashboardUseHttps ? "https" : "http";
     /// <summary>Clean URL for status display (no token).</summary>
-    public string Url => $"http://localhost:{Port}/";
+    public string Url => $"{Scheme}://localhost:{Port}/";
     /// <summary>URL to open in a browser — carries the access token when one is required.</summary>
     public string BrowserUrl
     {
@@ -49,7 +52,7 @@ public sealed class WebDashboardService
     /// <summary>Read-only share URL (v2.1.0): carries the share token, which the
     /// server honours for read routes only — control endpoints answer 403.
     /// Meaningful while the dashboard is running.</summary>
-    public string ShareUrl => $"http://localhost:{Port}/?t={_readOnlyToken}";
+    public string ShareUrl => $"{Scheme}://localhost:{Port}/?t={_readOnlyToken}";
 
     /// <summary>Best LAN URL (v2.1.0) for opening the dashboard from another
     /// device when LAN access is enabled: the first up adapter's IPv4 address.
@@ -67,7 +70,7 @@ public sealed class WebDashboardService
                     {
                         if (addr.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
                             && !System.Net.IPAddress.IsLoopback(addr.Address))
-                            return $"http://{addr.Address}:{Port}/";
+                            return $"{Scheme}://{addr.Address}:{Port}/";
                     }
                 }
             }
@@ -82,7 +85,8 @@ public sealed class WebDashboardService
     public WebDashboardService(MonitoringViewModel monitoring, TopologyViewModel topology,
         NetworkInventoryService inventory, IPingService ping, IDnsService dns, IHttpProbeService http,
         ISettingsService settings, IUiNotifier notifier,
-        Microsoft.Extensions.Logging.ILogger<WebDashboardService> logger)
+        Microsoft.Extensions.Logging.ILogger<WebDashboardService> logger,
+        AppDiagnosticsLog? diagnostics = null)
     {
         _monitoring = monitoring;
         _topology = topology;
@@ -93,6 +97,7 @@ public sealed class WebDashboardService
         _settings = settings;
         _notifier = notifier;
         _logger = logger;
+        _diagnostics = diagnostics;
 
         _monitoring.PropertyChanged += (_, e) =>
         {
@@ -101,14 +106,45 @@ public sealed class WebDashboardService
         };
     }
 
+    /// <summary>The app data directory (same construction as the composition
+    /// root in App.xaml.cs and JsonSettingsService's default): the dashboard
+    /// certificate lives there next to settings.json and data.db.</summary>
+    private static string AppDataDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "NetworkDiagnosticSuiteProfessional");
+
     public async Task StartAsync()
     {
         if (IsRunning) return;
         _token = DashboardHttpServer.GenerateAccessToken();
         _readOnlyToken = DashboardHttpServer.GenerateAccessToken();
+        var useHttps = _settings.Current.DashboardUseHttps;
+        string? certThumbprint = null;
+        if (useHttps)
+        {
+            // HTTPS (v2.2.0): make sure the self-signed dashboard certificate
+            // exists before the server tries to bind the https:// prefix. The
+            // http.sys binding itself is a one-time elevated netsh step — if the
+            // bind then fails, the failure toast carries the exact commands.
+            try
+            {
+                (certThumbprint, _) = DashboardCertificate.EnsureCertificate(AppDataDirectory);
+                _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                    $"Dashboard HTTPS certificate ready (thumbprint {certThumbprint}).");
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                    "Dashboard HTTPS certificate creation failed: " + ex.Message);
+                _logger.LogWarning(ex, "Dashboard HTTPS certificate creation failed.");
+                _notifier.ShowToast($"Web dashboard could not prepare its HTTPS certificate: {ex.Message}", "Warning");
+                return;
+            }
+        }
         var server = new DashboardHttpServer(new DashboardServerOptions
         {
             Port = Port,
+            UseHttps = useHttps,
             RequireToken = _settings.Current.RequireDashboardToken,
             AccessToken = _token,
             ReadOnlyToken = _readOnlyToken,
@@ -133,11 +169,23 @@ public sealed class WebDashboardService
             var guidance = _settings.Current.DashboardAllowLan
                 ? " LAN access is on: Windows may require a URL ACL reservation (run the app once as administrator) or a firewall allowance for this port."
                 : string.Empty;
+            if (useHttps && certThumbprint is not null)
+            {
+                // The https:// prefix needs its one-time http.sys certificate
+                // binding: give the user the exact commands, not a guess.
+                guidance += " HTTPS is on: bind the dashboard certificate once from an elevated prompt: "
+                    + string.Join(" ", DashboardCertificate.BuildNetshCommands(certThumbprint, Port))
+                    + " — run once from an elevated prompt.";
+            }
+            _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                $"Dashboard start failed on port {Port}: {ex.Message}");
+            _logger.LogWarning(ex, "Web dashboard start failed.");
             _notifier.ShowToast($"Web dashboard could not start on port {Port}: {ex.Message}{guidance}", "Warning");
             return;
         }
         _server = server;
         StateChanged?.Invoke(this, true);
+        _diagnostics?.Add(DiagnosticsCategories.Dashboard, $"Dashboard started at {server.Url}");
         _notifier.SetStatus($"Web dashboard running at {Url}");
         await Task.CompletedTask;
     }
@@ -152,6 +200,7 @@ public sealed class WebDashboardService
             catch (Exception) { /* stopping must never throw into shutdown */ }
         }
         StateChanged?.Invoke(this, false);
+        _diagnostics?.Add(DiagnosticsCategories.Dashboard, "Dashboard stopped.");
         _notifier.SetStatus("Web dashboard stopped.");
     }
 

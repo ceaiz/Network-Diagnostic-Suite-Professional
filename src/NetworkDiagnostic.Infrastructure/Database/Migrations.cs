@@ -115,6 +115,14 @@ public static class Migrations
         CREATE INDEX IF NOT EXISTS idx_ping_created ON ping_results(created_at);
         ---
         CREATE INDEX IF NOT EXISTS idx_ping_target_created ON ping_results(target, created_at);
+        """),
+        new(4, """
+        CREATE TABLE IF NOT EXISTS topology_snapshots(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            taken_utc TEXT NOT NULL,
+            graph_json TEXT NOT NULL);
+        ---
+        CREATE INDEX IF NOT EXISTS idx_topology_snapshots_taken ON topology_snapshots(taken_utc);
         """)
     ];
 }

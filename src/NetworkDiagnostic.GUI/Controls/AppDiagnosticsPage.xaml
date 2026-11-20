@@ -1,0 +1,32 @@
+<UserControl x:Class="NetworkDiagnostic.GUI.Controls.AppDiagnosticsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="{DynamicResource Str.Nav.DiagnosticsLog}" Style="{StaticResource PageTitle}"/>
+            <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" Content="{DynamicResource Str.Refresh}"
+                    VerticalAlignment="Top" Margin="4,0"/>
+        </DockPanel>
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="{Binding DashboardSummary}" FontSize="12.5" Margin="0,1"/>
+                <TextBlock Text="{Binding TelegramSummary}" FontSize="12.5" Margin="0,1"/>
+                <TextBlock Text="{Binding MultiTargetSummary}" FontSize="12.5" Margin="0,1"/>
+                <TextBlock Text="{Binding LastAttemptSummary}" FontSize="12.5" Margin="0,1"/>
+            </StackPanel>
+        </Border>
+        <DataGrid Grid.Row="2" ItemsSource="{Binding Entries}" AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="{DynamicResource Str.DiagLog.Time}" Binding="{Binding Time}" Width="90"/>
+                <DataGridTextColumn Header="{DynamicResource Str.DiagLog.Category}" Binding="{Binding Category}" Width="130"/>
+                <DataGridTextColumn Header="{DynamicResource Str.DiagLog.Message}" Binding="{Binding Message}" Width="*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

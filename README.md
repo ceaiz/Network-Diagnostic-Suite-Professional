@@ -4,15 +4,28 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 2.1.0** · Created by **Amir (ceaiz)** and **Muse** ·
+**Version 2.2.0** · Created by **Amir (ceaiz)** and **Muse** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
-> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **518 tests**: 417 unit,
-> 99 integration, 2 performance). The WPF GUI itself can only *run* on Windows 10/11.
+> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **581 tests** on Windows CI:
+> 460 unit, 104 integration, 2 performance, 15 GUI asset tests; the Linux CI job runs the 566
+> non-GUI tests). The WPF GUI itself can only *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 2.2.0
+
+- **Three 2.1.0 bugs fixed at the root** — the web dashboard's dead buttons (a malformed `<script>` tag in the served page silently killed the whole SPA script; now covered by tests against the real assets), Telegram alerts that never arrived while the test message did (send outcomes were discarded by design; every attempt is now recorded and visible, and gate blocks are distinguishable), and the multi-target grid that silently stayed "Disabled" (it now has its own Start/Stop controls and always states the reason). Theme of the release: no silent failure paths — see the new **Diagnostics Log** page.
+- **New-device-on-LAN alerts** — periodic discovery against the known-device baseline alerts (in-app + notification channels) when a device joins the network, and keeps a join/leave history.
+- **HTTPS web dashboard** — opt-in, with a self-signed certificate generated and persisted by the app, completing the PWA story on LAN origins (one-time elevated `netsh` binding on Windows; the app shows the exact commands).
+- **Topology snapshot + diff** — save a topology snapshot and see what changed since: devices added/removed, address and health changes.
+- **ISP quality-drop alerts** — scheduled speed tests are compared with your own baseline median; a material drop raises an alert.
+- **DNS over HTTPS/TLS + leak check** — the diagnostics benchmark also queries DoH/DoT endpoints (Cloudflare/Google/Quad9) and a leak-check stage compares configured vs actually-answering resolvers.
+- **Windows Service mode** — a new headless host (`NetworkDiagnostic.Service`) runs monitoring, multi-target, notifications, Telegram commands, the dashboard, device watching and scheduled speed tests 24/7 without the GUI (install scripts included; not yet part of the installer).
+- **More Telegram commands** — /targets (multi-target summary) and /report (latest session) join /status, configured chat only.
+- **Runtime localization, round two** — 372 FA/EN keys (was 276): the mini widget and the main view models' status/toast text are localized; the exact remaining English surfaces are listed in LIMITATIONS.md.
 
 ## What's new in 2.1.0
 

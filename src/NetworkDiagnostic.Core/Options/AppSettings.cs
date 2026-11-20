@@ -143,6 +143,21 @@ public sealed class AppSettings
     /// in addition to the 5-second per-node ping probes.</summary>
     public int TopologyRediscoverySeconds { get; set; } = 120;
 
+    // ---- v2.2.0 additions. Defaults preserve pre-2.2 behaviour. ----
+
+    /// <summary>Web dashboard HTTPS (v2.2.0): when true the dashboard binds an
+    /// https:// prefix using the app's self-signed certificate (generated and
+    /// persisted under the app data directory). On Windows the prefix also
+    /// needs a one-time http.sys certificate binding (netsh) — see
+    /// docs/LIMITATIONS.md. Off by default; HTTP behaviour is unchanged.</summary>
+    public bool DashboardUseHttps { get; set; } = false;
+
+    /// <summary>Periodic new-device watching (v2.2.0): when true the app (and the
+    /// headless service host) re-runs LAN discovery on the discovery watch
+    /// interval and alerts on first-seen / departed devices against the
+    /// persisted baseline. Off by default.</summary>
+    public bool DeviceWatchEnabled { get; set; } = false;
+
     /// <summary>Outbound alert notifications (Telegram bot + SMTP email).
     /// Everything is off by default with empty credentials. A settings file written
     /// before v1.7.0 has no "Notifications" section and deserializes to these defaults;

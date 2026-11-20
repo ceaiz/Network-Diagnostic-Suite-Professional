@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>NetworkDiagnostic.Service</RootNamespace>
+    <AssemblyName>NetworkDiagnostic.Service</AssemblyName>
+    <!-- The service is published/deployed separately from the GUI installer. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Same Microsoft.Extensions.* 10.0.x line as the GUI csproj (10.0.0). The
+         Host builder legitimately returns here: this project IS a host. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Non-UI backend only — deliberately NOT GUI / Visualization. -->
+    <ProjectReference Include="..\NetworkDiagnostic.Core\NetworkDiagnostic.Core.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Network\NetworkDiagnostic.Network.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Analytics\NetworkDiagnostic.Analytics.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Monitoring\NetworkDiagnostic.Monitoring.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Infrastructure\NetworkDiagnostic.Infrastructure.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Diagnostics\NetworkDiagnostic.Diagnostics.csproj" />
+    <ProjectReference Include="..\NetworkDiagnostic.Reporting\NetworkDiagnostic.Reporting.csproj" />
+  </ItemGroup>
+</Project>

@@ -16,11 +16,18 @@ public partial class SettingsViewModel : ObservableObject
     private readonly ISessionStore _sessions;
     private readonly DialogService _dialogs;
     private readonly IUiNotifier _notifier;
+    private readonly INotificationService _notifications;
+    private readonly TelegramStatusService _telegramStatus;
 
     public SettingsViewModel(ISettingsService settings, ISessionStore sessions,
-        DialogService dialogs, IUiNotifier notifier)
+        DialogService dialogs, IUiNotifier notifier,
+        INotificationService notifications, TelegramStatusService telegramStatus)
     {
         _settings = settings; _sessions = sessions; _dialogs = dialogs; _notifier = notifier;
+        _notifications = notifications; _telegramStatus = telegramStatus;
+        // v2.2.0: the last real/test notification attempt is shown in the
+        // notifications section and kept live as attempts complete.
+        _notifications.AttemptCompleted += (_, _) => _ = App.Current.Dispatcher.InvokeAsync(RefreshNotificationStatus);
         LoadFromSettings();
     }
 
@@ -41,10 +48,23 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _reportDirectory = "";
     [ObservableProperty] private bool _closeToTray = true;
     [ObservableProperty] private bool _dashboardEnabled = true;
+    /// <summary>HTTPS toggle for the web dashboard (v2.2.0, B1).</summary>
+    [ObservableProperty] private bool _dashboardUseHttps;
+    /// <summary>Periodic new-device watch toggle (v2.2.0, B1).</summary>
+    [ObservableProperty] private bool _deviceWatchEnabled;
+    /// <summary>Save outcome shown on the page itself (v2.2.0): validation blocks
+    /// (e.g. an invalid TCP target port) and dropped-row notes land here, not
+    /// only in a transient toast.</summary>
+    [ObservableProperty] private string _saveStatusText = "";
     [ObservableProperty] private int _dashboardPort = 8787;
     [ObservableProperty] private bool _requireDashboardToken = true;
     [ObservableProperty] private bool _dashboardAllowLan;
     [ObservableProperty] private bool _telegramStatusCommandsEnabled;
+    /// <summary>Last notification attempt summary (v2.2.0, A2), from
+    /// INotificationService.LastAttempt; refreshed on load and on AttemptCompleted.</summary>
+    [ObservableProperty] private string _lastNotificationAttemptText = "";
+    /// <summary>Telegram /status service state (v2.2.0, A2): running, last poll, last error.</summary>
+    [ObservableProperty] private string _telegramStatusText = "";
     [ObservableProperty] private bool _floatingWidgetEnabled;
     [ObservableProperty] private int _topologyRediscoverySeconds = 120;
     [ObservableProperty] private string _dashboardShareUrl = "";
@@ -152,11 +172,16 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _discoveryAlertOnNewDevice = true;
     [ObservableProperty] private string _discoverySubnetOverride = "";
     [ObservableProperty] private int _discoveryScanTimeoutMs = 400;
+    /// <summary>Device-watch scan interval in seconds (v2.2.0).</summary>
+    [ObservableProperty] private int _discoveryWatchIntervalSeconds = 300;
     [ObservableProperty] private string _speedTestDownloadUrl = "";
     [ObservableProperty] private string _speedTestUploadUrl = "";
     [ObservableProperty] private int _speedTestDownloadBytes = 25_000_000;
     [ObservableProperty] private bool _speedTestScheduledEnabled;
     [ObservableProperty] private int _speedTestScheduledIntervalHours;
+    /// <summary>ISP quality-drop baseline alerts (v2.2.0, B4).</summary>
+    [ObservableProperty] private bool _speedTestBaselineAlertEnabled;
+    [ObservableProperty] private double _speedTestBaselineDropThresholdPercent = 30;
     /// <summary>Editable SNMP device rows (v2.0.0). Community is edited via a PasswordBox in the page.</summary>
     public ObservableCollection<SnmpDeviceEdit> SnmpDeviceEdits { get; } = [];
     [ObservableProperty] private SnmpDeviceEdit? _selectedSnmpDevice;
@@ -186,6 +211,8 @@ public partial class SettingsViewModel : ObservableObject
         CertExpiryWarningDays = s.CertExpiryWarningDays; EnableDemoData = s.EnableDemoData;
         ReportDirectory = s.ReportDirectory;
         CloseToTray = s.CloseToTray; DashboardEnabled = s.DashboardEnabled; DashboardPort = s.DashboardPort;
+        DashboardUseHttps = s.DashboardUseHttps;
+        DeviceWatchEnabled = s.DeviceWatchEnabled;
         RequireDashboardToken = s.RequireDashboardToken;
         DashboardAllowLan = s.DashboardAllowLan;
         TelegramStatusCommandsEnabled = s.TelegramStatusCommandsEnabled;
@@ -262,11 +289,14 @@ public partial class SettingsViewModel : ObservableObject
         DiscoveryAlertOnNewDevice = disc.AlertOnNewDevice;
         DiscoverySubnetOverride = disc.SubnetOverride;
         DiscoveryScanTimeoutMs = disc.ScanTimeoutMs;
+        DiscoveryWatchIntervalSeconds = disc.WatchIntervalSeconds;
         var st = s.SpeedTest ?? new SpeedTestSettings();
         SpeedTestDownloadUrl = st.DownloadUrl; SpeedTestUploadUrl = st.UploadUrl;
         SpeedTestDownloadBytes = st.DownloadBytes;
         SpeedTestScheduledEnabled = st.ScheduledEnabled;
         SpeedTestScheduledIntervalHours = st.ScheduledIntervalHours;
+        SpeedTestBaselineAlertEnabled = st.BaselineAlertEnabled;
+        SpeedTestBaselineDropThresholdPercent = st.BaselineDropThresholdPercent;
         SnmpDeviceEdits.Clear();
         foreach (var device in s.SnmpDevices ?? [])
         {
@@ -284,6 +314,54 @@ public partial class SettingsViewModel : ObservableObject
         PluginsEnabled = pl.Enabled; PluginsFolder = pl.Folder;
         SettingsPath = _settings.SettingsFilePath;
         RefreshDashboardStatus();
+        RefreshNotificationStatus();
+        RefreshTelegramStatusText();
+    }
+
+    /// <summary>Rebuilds the "last notification attempt" line (v2.2.0) from the
+    /// notification service's recorded attempt, distinguishing a master-switch
+    /// block from a no-channel block from a real send result.</summary>
+    private void RefreshNotificationStatus()
+    {
+        var attempt = _notifications.LastAttempt;
+        if (attempt is null)
+        {
+            LastNotificationAttemptText = LocalizationService.Get("Str.Vm.Settings.NoAttemptYet",
+                "No notification attempt recorded yet.");
+            return;
+        }
+        string detail;
+        if (attempt.Result.Success)
+            detail = string.Join(", ", attempt.Result.ChannelsAttempted);
+        else if (attempt.Result.Equals(NotificationResult.MasterSwitchOff))
+            detail = "blocked — the master notifications switch is off";
+        else if (attempt.Result.Errors.Count > 0)
+            detail = string.Join(" ", attempt.Result.Errors);
+        else
+            detail = LocalizationService.Get("Str.Vm.Settings.NoChannel",
+                "No notification channel is enabled and configured.");
+        LastNotificationAttemptText = string.Format(
+            LocalizationService.Get("Str.Vm.Settings.LastAttempt", "Last notification attempt: {0} ({1}) — {2}"),
+            attempt.TimeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),
+            attempt.IsTest
+                ? LocalizationService.Get("Str.Vm.Settings.AttemptTest", "test")
+                : LocalizationService.Get("Str.Vm.Settings.AttemptReal", "real alert"),
+            detail);
+    }
+
+    /// <summary>Rebuilds the Telegram /status state line (v2.2.0) from the live service.</summary>
+    private void RefreshTelegramStatusText()
+    {
+        var none = LocalizationService.Get("Str.Vm.Settings.None", "none");
+        TelegramStatusText = _telegramStatus.IsRunning
+            ? string.Format(LocalizationService.Get("Str.Vm.Settings.TelegramRunning",
+                    "Telegram /status: running — last poll {0}, last error: {1}"),
+                _telegramStatus.LastPollUtc?.ToLocalTime().ToString("HH:mm:ss")
+                    ?? LocalizationService.Get("Str.Vm.Settings.Never", "never"),
+                _telegramStatus.LastError ?? none)
+            : string.Format(LocalizationService.Get("Str.Vm.Settings.TelegramStopped",
+                    "Telegram /status: not running — last error: {0}"),
+                _telegramStatus.LastError ?? none);
     }
 
     private AppSettings BuildSettings() => new()
@@ -296,6 +374,8 @@ public partial class SettingsViewModel : ObservableObject
         JitterWarningMs = JitterWarningMs, CertExpiryWarningDays = CertExpiryWarningDays,
         EnableDemoData = EnableDemoData, ReportDirectory = ReportDirectory,
         CloseToTray = CloseToTray, DashboardEnabled = DashboardEnabled,
+        DashboardUseHttps = DashboardUseHttps,
+        DeviceWatchEnabled = DeviceWatchEnabled,
         DashboardPort = DashboardPort, RequireDashboardToken = RequireDashboardToken,
         DashboardAllowLan = DashboardAllowLan,
         TelegramStatusCommandsEnabled = TelegramStatusCommandsEnabled,
@@ -338,7 +418,8 @@ public partial class SettingsViewModel : ObservableObject
         {
             AlertOnNewDevice = DiscoveryAlertOnNewDevice,
             SubnetOverride = DiscoverySubnetOverride.Trim(),
-            ScanTimeoutMs = DiscoveryScanTimeoutMs
+            ScanTimeoutMs = DiscoveryScanTimeoutMs,
+            WatchIntervalSeconds = DiscoveryWatchIntervalSeconds
         },
         SpeedTest = new SpeedTestSettings
         {
@@ -346,7 +427,10 @@ public partial class SettingsViewModel : ObservableObject
             UploadUrl = SpeedTestUploadUrl.Trim(),
             DownloadBytes = SpeedTestDownloadBytes,
             ScheduledEnabled = SpeedTestScheduledEnabled,
-            ScheduledIntervalHours = SpeedTestScheduledIntervalHours
+            ScheduledIntervalHours = SpeedTestScheduledIntervalHours,
+            BaselineAlertEnabled = SpeedTestBaselineAlertEnabled,
+            BaselineSampleCount = _settings.Current.SpeedTest?.BaselineSampleCount ?? 5,
+            BaselineDropThresholdPercent = SpeedTestBaselineDropThresholdPercent
         },
         SnmpDevices = BuildSnmpDevices(),
         SnmpPollSeconds = _settings.Current.SnmpPollSeconds,
@@ -461,6 +545,25 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void Save()
     {
+        // v2.2.0 (A3b): a TcpPort target with a port outside 1–65535 blocks the
+        // save with a status message naming the target — it must not persist
+        // silently and then fail every probe at runtime.
+        foreach (var edit in MonitorTargetEdits)
+        {
+            if (Enum.TryParse<MonitorTargetKind>(edit.Kind, ignoreCase: true, out var kind)
+                && kind == MonitorTargetKind.TcpPort
+                && edit.Port is < 1 or > 65535)
+            {
+                SaveStatusText = string.Format(LocalizationService.Get("Str.Vm.Settings.InvalidTcpPort",
+                    "Cannot save: TCP target '{0}' has port {1}, outside 1–65535. Fix the port and save again."),
+                    string.IsNullOrWhiteSpace(edit.Name) ? edit.Host : edit.Name.Trim(), edit.Port);
+                _notifier.SetStatus(SaveStatusText);
+                return;
+            }
+        }
+        // Rows with a blank Host are dropped by BuildMonitorTargets; count them
+        // so the save result can say so instead of dropping them silently.
+        var droppedBlankHosts = MonitorTargetEdits.Count(e => string.IsNullOrWhiteSpace(e.Host));
         var result = _settings.Save(BuildSettings());
         if (!result.Valid) { _dialogs.Warning(result.Error, "Invalid settings"); return; }
         RefreshProfileNames();
@@ -482,8 +585,14 @@ public partial class SettingsViewModel : ObservableObject
         var widget = App.GetService<FloatingWidgetService>();
         if (FloatingWidgetEnabled) widget.Show(); else widget.Hide();
         _ = SyncTaskSchedulerAsync();
-        _notifier.ShowToast("Settings saved.", "Good");
-        _notifier.SetStatus("Settings saved.");
+        RefreshTelegramStatusText();
+        RefreshNotificationStatus();
+        SaveStatusText = LocalizationService.Get("Str.Vm.Settings.Saved", "Settings saved.");
+        if (droppedBlankHosts > 0)
+            SaveStatusText += string.Format(LocalizationService.Get("Str.Vm.Settings.DroppedBlankHosts",
+                " {0} target row(s) with an empty Host were dropped."), droppedBlankHosts);
+        _notifier.ShowToast(SaveStatusText, "Good");
+        _notifier.SetStatus(SaveStatusText);
     }
 
     /// <summary>Keeps the Windows scheduled task in step with the saved
@@ -548,19 +657,43 @@ public partial class SettingsViewModel : ObservableObject
         try
         {
             var notifications = App.GetService<INotificationService>();
-            var result = await notifications.SendTestAsync(BuildSettings().Notifications);
+            var onScreen = BuildSettings().Notifications;
+            var result = await notifications.SendTestAsync(onScreen);
+            // v2.2.0 (A2): the test uses the on-screen values and ignores the
+            // master switch, so it cannot prove real alerts will flow. Evaluate
+            // the real-path gates against the SAVED settings and append the
+            // verdict, saying so when the on-screen values are still unsaved.
+            var saved = _settings.Current.Notifications ?? new NotificationSettings();
+            var reasons = NotificationService.EvaluateRealAlertGates(saved);
+            var verdict = reasons.Count == 0
+                ? LocalizationService.Get("Str.Vm.Settings.RealAlertsReady", "Real alerts: ready.")
+                : string.Format(LocalizationService.Get("Str.Vm.Settings.RealAlertsBlocked",
+                    "Real alerts blocked: {0}"), string.Join("; ", reasons));
+            var unsaved = onScreen.Enabled != saved.Enabled
+                || onScreen.TelegramEnabled != saved.TelegramEnabled
+                || !string.Equals(onScreen.TelegramBotToken, saved.TelegramBotToken, StringComparison.Ordinal)
+                || !string.Equals(onScreen.TelegramChatId, saved.TelegramChatId, StringComparison.Ordinal)
+                || onScreen.WebhookEnabled != saved.WebhookEnabled
+                || onScreen.SmtpEnabled != saved.SmtpEnabled;
+            if (unsaved)
+                verdict += LocalizationService.Get("Str.Vm.Settings.RealAlertsUnsaved",
+                    " (the verdict uses the SAVED settings — the values on screen are not saved yet)");
+            RefreshNotificationStatus();
             if (result.Success)
             {
-                _notifier.ShowToast($"Test notification sent via {string.Join(", ", result.ChannelsAttempted)}.", "Good");
-                _notifier.SetStatus("Test notification sent.");
+                _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Settings.TestSent",
+                    "Test notification sent via {0}."), string.Join(", ", result.ChannelsAttempted)) + " " + verdict, "Good");
+                _notifier.SetStatus(LocalizationService.Get("Str.Vm.Settings.TestSentStatus", "Test notification sent.") + " " + verdict);
             }
             else
             {
                 var detail = result.Errors.Count > 0
                     ? string.Join(" ", result.Errors)
-                    : "No notification channel is enabled and configured.";
-                _notifier.ShowToast("Test notification failed: " + detail, "Warning");
-                _notifier.SetStatus("Test notification failed.");
+                    : LocalizationService.Get("Str.Vm.Settings.NoChannel",
+                        "No notification channel is enabled and configured.");
+                _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Settings.TestFailed",
+                    "Test notification failed: {0}"), detail) + " " + verdict, "Warning");
+                _notifier.SetStatus(LocalizationService.Get("Str.Vm.Settings.TestFailedStatus", "Test notification failed.") + " " + verdict);
             }
         }
         catch (Exception ex)

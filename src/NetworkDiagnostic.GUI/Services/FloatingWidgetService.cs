@@ -58,19 +58,31 @@ public sealed class FloatingWidgetService
         string health;
         if (snapshots.Count == 0)
         {
-            targetsText = "Targets —";
+            targetsText = LocalizationService.Get("Str.Widget.TargetsNone", "Targets —");
             health = _monitoring.IsRunning ? "Ok" : "Unknown";
         }
         else
         {
             var down = snapshots.Count(s => s.Status == TargetStatus.Down);
             var warn = snapshots.Count(s => s.Status == TargetStatus.Warning);
-            targetsText = $"Targets {snapshots.Count - down}/{snapshots.Count} up";
+            targetsText = string.Format(
+                LocalizationService.Get("Str.Widget.TargetsUp", "Targets {0}/{1} up"),
+                snapshots.Count - down, snapshots.Count);
             health = down > 0 ? "Down" : warn > 0 ? "Warning" : "Ok";
         }
         var latency = _monitoring.SampleCount > 0
-            ? $"Latency {_monitoring.AvgLatency:F0} ms · {_monitoring.AvailabilityPercent:F1}% up"
-            : "Latency —";
-        _window.UpdateStatus(_monitoring.State, latency, targetsText, health);
+            ? string.Format(LocalizationService.Get("Str.Widget.Latency", "Latency {0} ms · {1}% up"),
+                _monitoring.AvgLatency.ToString("F0"), _monitoring.AvailabilityPercent.ToString("F1"))
+            : LocalizationService.Get("Str.Widget.LatencyNone", "Latency —");
+        // The engine state arrives as an English enum name; map it through the
+        // widget dictionary so the widget follows the GUI language (v2.2.0).
+        var stateText = _monitoring.State switch
+        {
+            "Running" => LocalizationService.Get("Str.Widget.Running", "Running"),
+            "Paused" => LocalizationService.Get("Str.Widget.Paused", "Paused"),
+            "Stopped" => LocalizationService.Get("Str.Widget.Stopped", "Stopped"),
+            _ => _monitoring.State
+        };
+        _window.UpdateStatus(stateText, latency, targetsText, health);
     }
 }

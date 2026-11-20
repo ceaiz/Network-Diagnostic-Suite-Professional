@@ -24,6 +24,14 @@ public static class SecretProtection
 
     public static bool IsSupported => OperatingSystem.IsWindows();
 
+    /// <summary>Optional error hook (v2.2.0): invoked when Unprotect fails, with a
+    /// credential-free message. JsonSettingsService / hosts may wire it to an
+    /// AppDiagnosticsLog.</summary>
+    public static Action<string>? OnError { get; set; }
+
+    /// <summary>Most recent Unprotect failure message (credential-free), or null.</summary>
+    public static string? LastError { get; private set; }
+
     public static bool IsProtected(string? value) =>
         value is not null && value.StartsWith(Prefix, StringComparison.Ordinal);
 
@@ -42,7 +50,11 @@ public static class SecretProtection
     public static string Unprotect(string? value)
     {
         if (string.IsNullOrEmpty(value) || !IsProtected(value)) return value ?? string.Empty;
-        if (!IsSupported) return string.Empty;
+        if (!IsSupported)
+        {
+            ReportError("A DPAPI-protected secret could not be read on this platform (DPAPI is Windows-only); the credential was treated as empty.");
+            return string.Empty;
+        }
         try
         {
             var plain = ProtectedData.Unprotect(
@@ -53,7 +65,14 @@ public static class SecretProtection
         {
             // Written by another user/machine, or corrupt: behave as "no credential"
             // instead of crashing settings load.
+            ReportError($"A DPAPI-protected secret could not be decrypted ({ex.GetType().Name}); it may have been written by another user/machine or be corrupt. The credential was treated as empty.");
             return string.Empty;
         }
+    }
+
+    private static void ReportError(string message)
+    {
+        LastError = message;
+        try { OnError?.Invoke(message); } catch { /* hook must never break settings load */ }
     }
 }

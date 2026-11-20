@@ -149,6 +149,61 @@ public sealed class DiagnosticOrchestrator
                 Report("DNS benchmark", DiagnosticStageState.Completed,
                     best is null ? "No resolver answered." : $"Fastest: {best.Resolver} ({best.ElapsedMs:F0} ms)", watch.Elapsed.TotalMilliseconds);
             }
+
+            // v2.2.0: encrypted resolvers (DoH/DoT) from the catalog — only the
+            // providers with published endpoints (Cloudflare/Google/Quad9) —
+            // appended to the same result set so reports compare them directly
+            // with the plain-UDP resolvers above.
+            var encryptedWatch = Stopwatch.StartNew();
+            Report("DNS over HTTPS/TLS", DiagnosticStageState.Running, "Querying encrypted resolvers (DoH/DoT)…");
+            var encrypted = new EncryptedDnsResolver();
+            var encryptedResults = new List<DnsAnswer>();
+            foreach (var resolver in KnownDnsResolvers.All)
+            {
+                if (resolver.DohEndpoint is not null)
+                {
+                    var doh = await SafeAsync($"DoH ({resolver.Name})",
+                        () => encrypted.QueryDohAsync(resolver, "cloudflare.com", "A", options.DnsTimeoutMs, ct), warnings);
+                    if (doh is not null) encryptedResults.Add(doh);
+                }
+                if (resolver.DotHostname is not null)
+                {
+                    var dot = await SafeAsync($"DoT ({resolver.Name})",
+                        () => encrypted.QueryDotAsync(resolver, "cloudflare.com", "A", options.DnsTimeoutMs, ct), warnings);
+                    if (dot is not null) encryptedResults.Add(dot);
+                }
+            }
+            dnsResults.AddRange(encryptedResults);
+            foreach (var d in encryptedResults) await _writer.SaveDnsAsync(sessionId, d);
+            var bestEncrypted = encryptedResults.Where(b => b.Success).OrderBy(b => b.ElapsedMs).FirstOrDefault();
+            Report("DNS over HTTPS/TLS", DiagnosticStageState.Completed,
+                bestEncrypted is null ? "No encrypted resolver answered." : $"Fastest: {bestEncrypted.Resolver} ({bestEncrypted.ElapsedMs:F0} ms)",
+                encryptedWatch.Elapsed.TotalMilliseconds);
+
+            // v2.2.0: DNS leak check — compares what the configured adapter DNS
+            // servers answer with what the OS system-resolver path answers.
+            // This is a configured-vs-answering comparison only; it cannot see
+            // the egress resolver of upstream forwarders (see LIMITATIONS.md).
+            var configuredServers = inventory?.Adapters
+                .SelectMany(a => a.DnsServers)
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList() ?? [];
+            if (configuredServers.Count > 0)
+            {
+                var leak = await SafeAsync("DNS leak check",
+                    () => new DnsLeakCheck().CheckAsync("cloudflare.com", configuredServers,
+                        (server, c) => _dns.QueryAsync("cloudflare.com", "A", server, options.DnsTimeoutMs, c),
+                        c => _dns.QueryAsync("cloudflare.com", "A", null, options.DnsTimeoutMs, c),
+                        ct), warnings);
+                if (leak is not null)
+                    Report("DNS leak check", DiagnosticStageState.Completed, $"{leak.Verdict}: {leak.Detail}", encryptedWatch.Elapsed.TotalMilliseconds);
+            }
+            else
+            {
+                Report("DNS leak check", DiagnosticStageState.Completed,
+                    "Inconclusive: no adapter DNS servers were collected (the Network inventory stage provides them).", encryptedWatch.Elapsed.TotalMilliseconds);
+            }
         }
 
         TracerouteResult? traceroute = null;

@@ -425,7 +425,8 @@ async function runTool(){
   out.textContent = t("Running…");
   try{
     const res = await fetch(api("/api/tools/run"), { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ tool: $("toolKind").value, target }) });
-    const data = await res.json();
+    let data = {};
+    try { data = await res.json(); } catch(e) { /* non-JSON error body (e.g. plain-text 401) */ }
     if(!res.ok || data.ok === false) throw new Error(data.error || tf("Request failed (HTTP {0})", res.status));
     out.textContent = JSON.stringify(data.result, null, 2);
   } catch(e){ out.textContent = tf("Probe failed: {0}", e.message); }
@@ -587,6 +588,7 @@ async function bootstrap(){
 bootstrap();
 connect();
 window.addEventListener("resize", ()=>{ if(lastSnap) render(lastSnap); });
+</script>
 <script>
 if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(() => {}); }
 </script>
@@ -616,11 +618,15 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").c
     /// traffic is never cached — live data must always come from the network.
     /// </summary>
     public const string ServiceWorker = """
-const CACHE = "netdiag-shell-v1";
+const CACHE = "netdiag-shell-v2";
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(["/", "/icon.png"])).then(() => self.skipWaiting()));
 });
-self.addEventListener("activate", e => { e.waitUntil(self.clients.claim()); });
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys().then(names => Promise.all(
+    names.filter(name => name !== CACHE).map(name => caches.delete(name))
+  )).then(() => self.clients.claim()));
+});
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (url.pathname.startsWith("/api/") || url.pathname === "/events") return;

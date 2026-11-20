@@ -16,12 +16,16 @@ public static class TelegramCommandParsing
     /// "/status anything" (case-insensitive). Anything else is not a command
     /// this app answers.
     /// </summary>
-    public static bool IsStatusCommand(string? text)
+    public static bool IsStatusCommand(string? text) => IsCommand(text, "/status");
+    public static bool IsTargetsCommand(string? text) => IsCommand(text, "/targets");
+    public static bool IsReportCommand(string? text) => IsCommand(text, "/report");
+
+    private static bool IsCommand(string? text, string command)
     {
         if (string.IsNullOrWhiteSpace(text)) return false;
         var trimmed = text.Trim();
-        if (!trimmed.StartsWith("/status", StringComparison.OrdinalIgnoreCase)) return false;
-        return trimmed.Length == 7 || trimmed[7] is ' ' or '@' or '\t';
+        if (!trimmed.StartsWith(command, StringComparison.OrdinalIgnoreCase)) return false;
+        return trimmed.Length == command.Length || trimmed[command.Length] is ' ' or '@' or '\t';
     }
 
     /// <summary>
@@ -81,19 +85,31 @@ public sealed class TelegramStatusService : IDisposable
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
     private readonly Func<string> _statusProvider;
+    private readonly Func<string>? _targetsProvider;
+    private readonly Func<string>? _reportProvider;
+    private readonly AppDiagnosticsLog? _diagnostics;
     private long _offset;
     private CancellationTokenSource? _cts;
     private Task? _loop;
 
+    public string? LastError { get; private set; }
+    public DateTimeOffset? LastPollUtc { get; private set; }
+
     /// <param name="settings">Settings source; re-read on every poll cycle.</param>
     /// <param name="statusProvider">Builds the reply text for /status.</param>
-    /// <param name="http">Injected for tests; owned when null.</param>
-    public TelegramStatusService(ISettingsService settings, Func<string> statusProvider, HttpClient? http = null)
+    /// <param name="http">Injected for tests; owned when null. Kept as the third
+    /// parameter so existing call sites (positional and named) keep compiling;
+    /// the v2.2.0 providers/diagnostics are optional parameters after it.</param>
+    public TelegramStatusService(ISettingsService settings, Func<string> statusProvider, HttpClient? http = null,
+        Func<string>? targetsProvider = null, Func<string>? reportProvider = null, AppDiagnosticsLog? diagnostics = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _statusProvider = statusProvider ?? throw new ArgumentNullException(nameof(statusProvider));
         _ownsHttp = http is null;
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(40) };
+        _targetsProvider = targetsProvider;
+        _reportProvider = reportProvider;
+        _diagnostics = diagnostics;
     }
 
     /// <summary>True while the polling loop is running.</summary>
@@ -102,8 +118,44 @@ public sealed class TelegramStatusService : IDisposable
     public void Start()
     {
         if (IsRunning) return;
+        // v2.2.0: clear any webhook that would make getUpdates fail with 409.
+        // Fire-and-forget: failure is recorded in LastError/diagnostics, never thrown.
+        _ = DeleteWebhookOnStartAsync();
         _cts = new CancellationTokenSource();
         _loop = Task.Run(() => RunLoopAsync(_cts.Token));
+    }
+
+    private async Task DeleteWebhookOnStartAsync()
+    {
+        try
+        {
+            var n = CurrentNotifications();
+            if (!n.TelegramEnabled || string.IsNullOrWhiteSpace(n.TelegramBotToken)) return;
+            await DeleteWebhookAsync(n.TelegramBotToken.Trim(), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception) { /* recorded inside DeleteWebhookAsync where possible */ }
+    }
+
+    private async Task<bool> DeleteWebhookAsync(string token, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{TelegramApiBase}{token}/deleteWebhook");
+            using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                LastError = $"deleteWebhook failed with HTTP {(int)response.StatusCode}.";
+                _diagnostics?.Add(DiagnosticsCategories.Telegram, LastError);
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LastError = $"deleteWebhook failed: {ex.GetType().Name}.";
+            _diagnostics?.Add(DiagnosticsCategories.Telegram, LastError);
+            return false;
+        }
     }
 
     public async Task StopAsync()
@@ -155,42 +207,105 @@ public sealed class TelegramStatusService : IDisposable
 
         var token = notifications.TelegramBotToken.Trim();
         var configuredChat = notifications.TelegramChatId.Trim();
+        LastPollUtc = DateTimeOffset.UtcNow;
 
         string body;
-        using (var response = await _http.GetAsync(
-            $"{TelegramApiBase}{token}/getUpdates?timeout=5&offset={_offset}", ct).ConfigureAwait(false))
+        try
         {
-            if (!response.IsSuccessStatusCode) return 0;
+            using var response = await _http.GetAsync(
+                $"{TelegramApiBase}{token}/getUpdates?timeout=5&offset={_offset}", ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                var status = (int)response.StatusCode;
+                if (status == 409)
+                {
+                    // Webhook / another poller conflict: try to clear the webhook once.
+                    var cleared = await DeleteWebhookAsync(token, ct).ConfigureAwait(false);
+                    LastError = $"getUpdates failed with HTTP 409 (Conflict): a webhook or another poller is active for this bot; deleteWebhook was called to resolve the conflict (succeeded: {cleared}).";
+                }
+                else
+                {
+                    LastError = $"getUpdates failed with HTTP {status}.";
+                }
+                _diagnostics?.Add(DiagnosticsCategories.Telegram, LastError);
+                return 0;
+            }
             body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            LastError = $"getUpdates failed: {ex.GetType().Name}.";
+            _diagnostics?.Add(DiagnosticsCategories.Telegram, LastError);
+            return 0;
         }
 
         var updates = TelegramCommandParsing.ParseUpdates(body);
         var replies = 0;
         foreach (var update in updates)
         {
-            _offset = Math.Max(_offset, update.UpdateId + 1);
             if (!string.Equals(update.ChatId, configuredChat, StringComparison.Ordinal))
+            {
+                _offset = Math.Max(_offset, update.UpdateId + 1);
                 continue; // not our chat: never answer strangers
-            if (!TelegramCommandParsing.IsStatusCommand(update.Text))
+            }
+            string? replyText = null;
+            string? commandName = null;
+            if (TelegramCommandParsing.IsStatusCommand(update.Text)) { commandName = "/status"; replyText = SafeProvider(_statusProvider); }
+            else if (TelegramCommandParsing.IsTargetsCommand(update.Text)) { commandName = "/targets"; replyText = _targetsProvider is null ? "The /targets command is unavailable in this build/host." : SafeProvider(_targetsProvider); }
+            else if (TelegramCommandParsing.IsReportCommand(update.Text)) { commandName = "/report"; replyText = _reportProvider is null ? "The /report command is unavailable in this build/host." : SafeProvider(_reportProvider); }
+
+            if (replyText is null || commandName is null)
+            {
+                // Not a command for us: advance past it.
+                _offset = Math.Max(_offset, update.UpdateId + 1);
                 continue;
-            await ReplyAsync(token, update.ChatId, _statusProvider(), ct).ConfigureAwait(false);
+            }
+            var ok = await ReplyAsync(token, update.ChatId, replyText, ct).ConfigureAwait(false);
+            if (!ok)
+            {
+                // Do NOT advance the offset: this update will be retried on the next poll.
+                LastError = $"Reply to {commandName} failed (sendMessage did not succeed).";
+                _diagnostics?.Add(DiagnosticsCategories.Telegram, LastError);
+                break;
+            }
+            _offset = Math.Max(_offset, update.UpdateId + 1);
+            _diagnostics?.Add(DiagnosticsCategories.Telegram, $"Answered {commandName} from the configured chat.");
             replies++;
         }
         return replies;
     }
 
-    private async Task ReplyAsync(string botToken, string chatId, string text, CancellationToken ct)
+    private static string SafeProvider(Func<string> provider)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{TelegramApiBase}{botToken}/sendMessage");
-        var payload = JsonSerializer.Serialize(new Dictionary<string, string>
+        try { return provider() ?? string.Empty; } catch { return "Status is unavailable right now."; }
+    }
+
+    private async Task<bool> ReplyAsync(string botToken, string chatId, string text, CancellationToken ct)
+    {
+        try
         {
-            ["chat_id"] = chatId,
-            ["text"] = text
-        });
-        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
-        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
-        // A failed reply is not retried and never surfaces: the next /status
-        // from the user simply asks again.
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{TelegramApiBase}{botToken}/sendMessage");
+            var payload = JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["chat_id"] = chatId,
+                ["text"] = text
+            });
+            request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                LastError = $"sendMessage failed with HTTP {(int)response.StatusCode}.";
+                return false;
+            }
+            return true;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            LastError = $"sendMessage failed: {ex.GetType().Name}.";
+            return false;
+        }
     }
 
     private NotificationSettings CurrentNotifications()

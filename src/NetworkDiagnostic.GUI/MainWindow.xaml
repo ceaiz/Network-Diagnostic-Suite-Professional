@@ -27,6 +27,7 @@
         <DataTemplate DataType="{x:Type vm:ReportsViewModel}"><controls:ReportsPage/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><controls:SettingsPage/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:AboutViewModel}"><controls:AboutPage/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:AppDiagnosticsViewModel}"><controls:AppDiagnosticsPage/></DataTemplate>
     </Window.Resources>
     <Border Background="{DynamicResource Brush.Window}" CornerRadius="8">
         <Grid>
@@ -239,6 +240,19 @@
                                             </Style>
                                         </Viewbox.Style>
                                         <Canvas Width="24" Height="24"><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="3" Canvas.Top="3" Width="18" Height="18"/><Path Style="{StaticResource VectorIconStroke}" Data="M12,11 L12,17"/><Ellipse Canvas.Left="10.8" Canvas.Top="6.8" Width="2.4" Height="2.4" Fill="{DynamicResource Brush.Accent}" Stroke="Transparent"/></Canvas>
+                                    </Viewbox>
+                                    <Viewbox Width="15" Height="15" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Viewbox.Style>
+                                            <Style TargetType="Viewbox">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="Diagnostics Log">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Viewbox.Style>
+                                        <Canvas Width="24" Height="24"><Line Style="{StaticResource VectorIconStroke}" X1="8" Y1="7" X2="20" Y2="7"/><Line Style="{StaticResource VectorIconStroke}" X1="8" Y1="12" X2="20" Y2="12"/><Line Style="{StaticResource VectorIconStroke}" X1="8" Y1="17" X2="20" Y2="17"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="2.5" Canvas.Top="5.5" Width="3" Height="3"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="2.5" Canvas.Top="10.5" Width="3" Height="3"/><Ellipse Style="{StaticResource VectorIconStroke}" Canvas.Left="2.5" Canvas.Top="15.5" Width="3" Height="3"/></Canvas>
                                     </Viewbox>
                                     <TextBlock Text="{Binding DisplayTitle}" FontSize="13.5" VerticalAlignment="Center"
                                                Visibility="{Binding DataContext.SidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"/>

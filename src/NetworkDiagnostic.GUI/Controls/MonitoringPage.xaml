@@ -58,9 +58,13 @@
                     <TextBlock Text="{DynamicResource Str.Monitoring.MultiTargetGrid}" Style="{StaticResource SectionLabel}"/>
                     <TextBlock Text="{Binding MultiTargetState}" FontSize="11.5" Margin="12,0,0,0" VerticalAlignment="Center"
                                Foreground="{DynamicResource Brush.TextSecondary}"/>
-                    <TextBlock Text="{DynamicResource Str.Monitoring.MultiTargetHint}" FontSize="11.5" Margin="8,0,0,0"
-                               VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                    <Button Command="{Binding StartMultiTargetOnlyCommand}" Content="{DynamicResource Str.Monitoring.StartMultiTarget}"
+                            Margin="12,0,0,0" Padding="10,3" VerticalAlignment="Center"/>
+                    <Button Command="{Binding StopMultiTargetOnlyCommand}" Content="{DynamicResource Str.Monitoring.StopMultiTarget}"
+                            Margin="6,0,0,0" Padding="10,3" VerticalAlignment="Center"/>
                 </StackPanel>
+                <TextBlock Text="{Binding MultiTargetStatusMessage}" FontSize="11.5" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <DataGrid ItemsSource="{Binding MultiTargets}" AutoGenerateColumns="False" IsReadOnly="True"
                           MaxHeight="170" Margin="0,6,0,0" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
                     <DataGrid.Columns>
@@ -79,6 +83,7 @@
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Header="{DynamicResource Str.Common.Latency}" Binding="{Binding LatencyText}" Width="90"/>
                         <DataGridTextColumn Header="{DynamicResource Str.Monitoring.LastChecked}" Binding="{Binding LastChecked}" Width="100"/>
+                        <DataGridTextColumn Header="{DynamicResource Str.Common.Error}" Binding="{Binding Error}" Width="*"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </StackPanel>

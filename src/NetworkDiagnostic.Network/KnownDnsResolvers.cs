@@ -5,7 +5,8 @@ namespace NetworkDiagnostic.Network;
 /// <param name="Primary">Primary resolver address.</param>
 /// <param name="Secondary">Secondary resolver address, when the provider publishes one.</param>
 /// <param name="Region">"IR" for Iranian providers, "Global" otherwise.</param>
-public sealed record KnownDnsResolver(string Name, string Primary, string? Secondary, string Region);
+public sealed record KnownDnsResolver(string Name, string Primary, string? Secondary, string Region,
+    string? DohEndpoint = null, string? DotHostname = null);
 
 /// <summary>
 /// Catalog of well-known resolvers for the DNS benchmark and the one-click
@@ -22,9 +23,9 @@ public static class KnownDnsResolvers
 {
     public static IReadOnlyList<KnownDnsResolver> All { get; } =
     [
-        new("Cloudflare", "1.1.1.1", "1.0.0.1", "Global"),
-        new("Google", "8.8.8.8", "8.8.4.4", "Global"),
-        new("Quad9", "9.9.9.9", "149.112.112.112", "Global"),
+        new("Cloudflare", "1.1.1.1", "1.0.0.1", "Global", "https://cloudflare-dns.com/dns-query", "one.one.one.one"),
+        new("Google", "8.8.8.8", "8.8.4.4", "Global", "https://dns.google/dns-query", "dns.google"),
+        new("Quad9", "9.9.9.9", "149.112.112.112", "Global", "https://dns.quad9.net/dns-query", "dns.quad9.net"),
         new("Shecan", "178.22.122.100", "185.51.200.2", "IR"),
         new("Electro", "78.157.42.100", "78.157.42.101", "IR"),
         new("Radar", "10.202.10.10", "10.202.10.11", "IR"),

@@ -33,6 +33,8 @@ public sealed class DashboardServerOptions
     /// on Windows this can require a URL ACL reservation or firewall
     /// allowance — Start() surfaces the listener failure when it is refused.</summary>
     public bool AllowLanAccess { get; init; } = false;
+    /// <summary>Use HTTPS prefixes (v2.2.0). Requires an http.sys certificate binding on Windows.</summary>
+    public bool UseHttps { get; init; } = false;
     /// <summary>PWA manifest JSON served at /manifest.webmanifest (v2.1.0); null disables the route.</summary>
     public string? WebAppManifest { get; init; }
     /// <summary>Service-worker script served at /sw.js (v2.1.0); null disables the route.</summary>
@@ -97,7 +99,8 @@ public sealed class DashboardHttpServer
 
     public bool IsRunning => _listener is not null && _listener.IsListening;
     public int Port => _options.Port;
-    public string Url => $"http://localhost:{_options.Port}/";
+    private string Scheme => _options.UseHttps ? "https" : "http";
+    public string Url => $"{Scheme}://localhost:{_options.Port}/";
 
     public event EventHandler<bool>? StateChanged;
 
@@ -106,20 +109,22 @@ public sealed class DashboardHttpServer
         if (IsRunning) return;
         _cancellation = new CancellationTokenSource();
         var listener = new HttpListener();
-        listener.Prefixes.Add($"http://localhost:{_options.Port}/");
-        listener.Prefixes.Add($"http://127.0.0.1:{_options.Port}/");
+        listener.Prefixes.Add($"{Scheme}://localhost:{_options.Port}/");
+        listener.Prefixes.Add($"{Scheme}://127.0.0.1:{_options.Port}/");
         if (_options.AllowLanAccess)
-            listener.Prefixes.Add($"http://+:{_options.Port}/");
+            listener.Prefixes.Add($"{Scheme}://+:{_options.Port}/");
         try
         {
             listener.Start();
         }
         catch (Exception ex)
         {
+            _options.Log?.Invoke($"Warning: Dashboard listener failed to start on {Scheme} port {_options.Port}: {ex.GetType().Name}: {ex.Message}");
             _cancellation.Dispose();
             _cancellation = null;
-            throw new InvalidOperationException($"Dashboard could not listen on port {_options.Port}: {ex.Message}", ex);
+            throw new InvalidOperationException($"Dashboard could not listen on {Scheme} port {_options.Port}: {ex.Message}", ex);
         }
+        _options.Log?.Invoke($"Dashboard listening on {Url}");
         _listener = listener;
         StateChanged?.Invoke(this, true);
         _ = Task.Run(() => AcceptLoopAsync(_cancellation!.Token));
@@ -128,6 +133,7 @@ public sealed class DashboardHttpServer
     public async Task StopAsync()
     {
         if (!IsRunning) return;
+        _options.Log?.Invoke($"Dashboard stopping ({Url}).");
         var listener = _listener!;
         _listener = null;
         try
@@ -211,6 +217,7 @@ public sealed class DashboardHttpServer
                 var level = GetAuthLevel(context.Request);
                 if (_options.RequireToken && level == DashboardAuthLevel.None)
                 {
+                    _options.Log?.Invoke($"Warning: Dashboard auth rejected (401) for {path}.");
                     context.Response.StatusCode = 401;
                     await WriteTextAsync(context, "Unauthorized", "text/plain; charset=utf-8", ct);
                     return;
@@ -220,6 +227,7 @@ public sealed class DashboardHttpServer
                 if (level == DashboardAuthLevel.ReadOnly
                     && (path is "/api/monitoring/start" or "/api/monitoring/stop" or "/api/tools/run"))
                 {
+                    _options.Log?.Invoke($"Warning: Dashboard auth rejected (403, read-only token) for {path}.");
                     context.Response.StatusCode = 403;
                     await WriteJsonAsync(context, new { ok = false, error = "This link is read-only." }, ct);
                     return;
@@ -335,6 +343,7 @@ public sealed class DashboardHttpServer
             : _options.StopMonitoring;
         if (handler is null)
         {
+            _options.Log?.Invoke($"Warning: Dashboard monitoring control {path} unavailable (503): no handler wired.");
             context.Response.StatusCode = 503;
             await WriteJsonAsync(context, new { ok = false, error = "Monitoring control is not available." }, ct);
             return;
@@ -357,10 +366,12 @@ public sealed class DashboardHttpServer
         }
         if (!result.Ok)
         {
+            _options.Log?.Invoke($"Warning: Dashboard monitoring control {path} refused (409): {result.Error ?? "Monitoring control failed."}");
             context.Response.StatusCode = 409;
             await WriteJsonAsync(context, new { ok = false, error = result.Error ?? "Monitoring control failed." }, ct);
             return;
         }
+        _options.Log?.Invoke($"Dashboard monitoring control {path} succeeded.");
         await WriteJsonAsync(context, new { ok = true, error = (string?)null }, ct);
     }
 
@@ -381,6 +392,7 @@ public sealed class DashboardHttpServer
         }
         if (_options.RunProbe is null)
         {
+            _options.Log?.Invoke("Warning: Dashboard tools run unavailable (503): no handler wired.");
             context.Response.StatusCode = 503;
             await WriteJsonAsync(context, new { ok = false, error = "Quick tools are not available." }, ct);
             return;
@@ -426,6 +438,7 @@ public sealed class DashboardHttpServer
         }
         if (!result.Ok)
         {
+            _options.Log?.Invoke($"Warning: Dashboard tools run refused (409): {result.Error ?? "The probe failed."}");
             context.Response.StatusCode = 409;
             await WriteJsonAsync(context, new { ok = false, error = result.Error ?? "The probe failed." }, ct);
             return;

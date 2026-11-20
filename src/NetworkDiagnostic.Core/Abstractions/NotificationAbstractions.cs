@@ -17,7 +17,13 @@ public sealed record NotificationResult(
 {
     public static NotificationResult NoChannelsConfigured { get; } = new(
         false, [], ["No notification channel is enabled and configured."]);
+
+    public static NotificationResult MasterSwitchOff { get; } = new(
+        false, [], ["Blocked: the master notifications switch (Notifications.Enabled) is off."]);
 }
+
+/// <summary>Record of one notification attempt (v2.2.0), for observability.</summary>
+public sealed record NotificationAttempt(DateTimeOffset TimeUtc, string Subject, NotificationResult Result, bool IsTest);
 
 /// <summary>Outbound alert notifications (Telegram bot + generic webhook + SMTP email).
 /// Every method is fault-isolated by contract: a failed send is reported in the
@@ -48,6 +54,12 @@ public interface INotificationService
     /// consulted — the caller's own opt-in (the weekly-report setting) governs —
     /// but the SMTP channel must be enabled and configured. Never throws.</summary>
     Task<NotificationResult> SendEmailAsync(string subject, string body, CancellationToken ct = default);
+
+    /// <summary>Most recent attempt recorded by the service (v2.2.0), or null if none yet.</summary>
+    NotificationAttempt? LastAttempt { get; }
+
+    /// <summary>Raised after every SendAsync/SendTestAsync completion, including gate-blocked returns (v2.2.0).</summary>
+    event EventHandler<NotificationAttempt>? AttemptCompleted;
 }
 
 /// <summary>Test seam for the SMTP transport: the production implementation wraps
