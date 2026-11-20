@@ -19,23 +19,40 @@ public partial class MonitoringViewModel : ObservableObject
     private readonly ISessionStore _sessions;
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
+    private readonly AppDiagnosticsLog? _diagnostics;
     private long _sessionId;
 
     public MonitoringViewModel(MonitoringEngine engine, ISessionStore sessions, ISettingsService settings, IUiNotifier notifier,
-        MultiTargetMonitor multiTarget)
+        MultiTargetMonitor multiTarget, AppDiagnosticsLog? diagnostics = null)
     {
         _engine = engine; _sessions = sessions; _settings = settings; _notifier = notifier;
         _multiTarget = multiTarget;
+        _diagnostics = diagnostics;
         _multiTargetEnabled = settings.Current.MultiTargetEnabled;
         _multiTarget.TargetSampleCollected += OnTargetSample;
         _multiTarget.TargetAlertRaised += OnAlert;
+        // v2.2.0: multi-target faults and state changes are surfaced in the page
+        // (previously Faulted was never subscribed and loop faults were invisible).
+        _multiTarget.Faulted += OnMultiTargetFaulted;
+        _multiTarget.StateChanged += OnMultiTargetStateChanged;
         SeedMultiTargetRows();
+        RefreshMultiTargetStatusMessage();
+        // v2.2.0: a Settings save is reflected immediately — re-seed the grid and
+        // re-evaluate the start gate instead of waiting for the next engine Start.
+        _settings.SettingsChanged += (_, _) => _ = App.Current.Dispatcher.InvokeAsync(() =>
+        {
+            MultiTargetEnabled = _settings.Current.MultiTargetEnabled;
+            if (_multiTarget.State == MonitoringState.Stopped) SeedMultiTargetRows();
+            RefreshMultiTargetStatusMessage();
+        });
         _engine.SampleCollected += OnSample;
         _engine.AlertRaised += OnAlert;
         // Engine faults (persistence/subscriber failures) never kill the loop; surface them.
         // Async marshaling: the engine loop never blocks waiting on the UI queue.
         _engine.Faulted += (_, ex) => _ = App.Current.Dispatcher.InvokeAsync(() =>
-            _notifier.SetStatus($"Monitoring warning: {ex.GetType().Name} — the loop continues."));
+            _notifier.SetStatus(string.Format(
+                LocalizationService.Get("Str.Vm.Monitoring.Warning", "Monitoring warning: {0} — the loop continues."),
+                ex.GetType().Name)));
         _engine.StateChanged += (_, state) => _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
             State = state.ToString();
@@ -44,7 +61,9 @@ public partial class MonitoringViewModel : ObservableObject
             PauseEnabled = state == MonitoringState.Running;
             ResumeEnabled = state == MonitoringState.Paused;
             StopEnabled = state != MonitoringState.Stopped;
-            _notifier.SetStatus($"Monitoring {state.ToString().ToLowerInvariant()}.");
+            _notifier.SetStatus(string.Format(
+                LocalizationService.Get("Str.Vm.Monitoring.State", "Monitoring {0}."),
+                state.ToString().ToLowerInvariant()));
         });
         _intervalText = _settings.Current.MonitorIntervalSeconds.ToString();
     }
@@ -102,6 +121,12 @@ public partial class MonitoringViewModel : ObservableObject
     [ObservableProperty] private bool _multiTargetEnabled;
     [ObservableProperty] private string _multiTargetState = "Stopped";
 
+    /// <summary>Why the multi-target monitor can or cannot run (v2.2.0): the
+    /// <see cref="MultiTargetGate"/> verdict, kept current on construction, on
+    /// settings changes and on every monitor state change, so a Disabled/Error
+    /// state in the page always carries its reason next to it.</summary>
+    [ObservableProperty] private string _multiTargetStatusMessage = "";
+
     private void SeedMultiTargetRows()
     {
         MultiTargets.Clear();
@@ -110,9 +135,9 @@ public partial class MonitoringViewModel : ObservableObject
             if (target is null || string.IsNullOrWhiteSpace(target.Host)) continue;
             MultiTargets.Add(new TargetGridRow
             {
-                Name = string.IsNullOrWhiteSpace(target.Name) ? target.Host : target.Name,
-                Host = target.Host,
-                Group = target.Group ?? ""
+                Name = string.IsNullOrWhiteSpace(target.Name) ? target.Host.Trim() : target.Name.Trim(),
+                Host = target.Host.Trim(),
+                Group = (target.Group ?? "").Trim()
             });
         }
     }
@@ -122,37 +147,112 @@ public partial class MonitoringViewModel : ObservableObject
         _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
             var snapshot = sample.Snapshot;
+            // Row identity is the Name+Host composite (both trimmed): name-only
+            // matching collapsed two targets that share a name onto one row and
+            // left whitespace-differing names as permanent zombie rows (v2.2.0).
             var row = MultiTargets.FirstOrDefault(r =>
-                string.Equals(r.Name, snapshot.Name, StringComparison.OrdinalIgnoreCase));
+                string.Equals(r.Name.Trim(), snapshot.Name.Trim(), StringComparison.OrdinalIgnoreCase)
+                && string.Equals(r.Host.Trim(), snapshot.Host.Trim(), StringComparison.OrdinalIgnoreCase));
             if (row is null)
             {
-                row = new TargetGridRow { Name = snapshot.Name, Host = snapshot.Host, Group = snapshot.Group };
+                row = new TargetGridRow { Name = snapshot.Name.Trim(), Host = snapshot.Host.Trim(), Group = snapshot.Group };
                 MultiTargets.Add(row);
             }
             row.Host = snapshot.Host;
             row.Group = snapshot.Group;
             row.Status = snapshot.Status.ToString();
+            row.Error = sample.Outcome.Error ?? "";
             row.LatencyText = snapshot.LastLatencyMs is { } ms ? $"{ms:F1} ms" : "—";
             row.LastChecked = snapshot.LastCheckedUtc?.ToLocalTime().ToString("HH:mm:ss") ?? "—";
         });
     }
 
+    /// <summary>Re-evaluates the multi-target start gate and stores its verdict
+    /// in <see cref="MultiTargetStatusMessage"/> (v2.2.0).</summary>
+    private void RefreshMultiTargetStatusMessage()
+    {
+        var gate = MultiTargetGate.Evaluate(_settings.Current);
+        if (!string.IsNullOrWhiteSpace(gate.Reason))
+            MultiTargetStatusMessage = gate.Reason;
+    }
+
+    private void OnMultiTargetStateChanged(object? sender, MonitoringState state)
+    {
+        _ = App.Current.Dispatcher.InvokeAsync(() =>
+        {
+            MultiTargetState = state.ToString();
+            RefreshMultiTargetStatusMessage();
+        });
+    }
+
+    private void OnMultiTargetFaulted(object? sender, Exception ex)
+    {
+        _diagnostics?.Add(DiagnosticsCategories.MultiTarget, $"Multi-target monitor fault: {ex.GetType().Name}: {ex.Message}");
+        _ = App.Current.Dispatcher.InvokeAsync(() =>
+        {
+            MultiTargetStatusMessage = string.Format(
+                LocalizationService.Get("Str.Vm.Monitoring.MultiTargetFault", "Multi-target monitor fault: {0}"), ex.Message);
+            _notifier.SetStatus(MultiTargetStatusMessage);
+        });
+    }
+
     /// <summary>Starts the multi-target monitor alongside the engine when enabled in settings.</summary>
-    private async Task StartMultiTargetAsync()
+    private async Task StartMultiTargetAsync() => await StartMultiTargetCoreAsync();
+
+    /// <summary>Shared multi-target start (v2.2.0): gate first (Disabled always
+    /// carries the gate's reason), never double-starts — the monitor throws when
+    /// a loop is already running, so a running/paused monitor is left alone.</summary>
+    private async Task StartMultiTargetCoreAsync()
     {
         MultiTargetEnabled = _settings.Current.MultiTargetEnabled;
+        if (_multiTarget.State != MonitoringState.Stopped)
+        {
+            MultiTargetState = _multiTarget.State.ToString();
+            RefreshMultiTargetStatusMessage();
+            return;
+        }
         SeedMultiTargetRows();
-        if (!MultiTargetEnabled || MultiTargets.Count == 0) { MultiTargetState = "Disabled"; return; }
+        var gate = MultiTargetGate.Evaluate(_settings.Current);
+        if (!gate.CanStart)
+        {
+            MultiTargetState = "Disabled";
+            MultiTargetStatusMessage = gate.Reason;
+            _diagnostics?.Add(DiagnosticsCategories.MultiTarget, "Multi-target start blocked: " + gate.Reason);
+            return;
+        }
         try
         {
             await _multiTarget.StartAsync(_settings.Current);
             MultiTargetState = "Running";
+            MultiTargetStatusMessage = LocalizationService.Get(
+                "Str.Vm.Monitoring.MultiTargetStarted", "Multi-target monitoring started.");
+            _diagnostics?.Add(DiagnosticsCategories.MultiTarget, "Multi-target monitor started.");
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex)
         {
             MultiTargetState = "Error";
-            _notifier.ShowToast("Multi-target monitor: " + ex.Message, "Warning");
+            MultiTargetStatusMessage = string.Format(
+                LocalizationService.Get("Str.Vm.Monitoring.MultiTargetError", "Multi-target monitor: {0}"), ex.Message);
+            _diagnostics?.Add(DiagnosticsCategories.MultiTarget, "Multi-target start failed: " + ex.Message);
+            _notifier.ShowToast(MultiTargetStatusMessage, "Warning");
         }
+    }
+
+    /// <summary>Starts ONLY the multi-target monitor (v2.2.0), decoupled from the
+    /// monitoring engine: the grid no longer depends on the engine Start
+    /// succeeding, and the engine no longer depends on this.</summary>
+    [RelayCommand]
+    public async Task StartMultiTargetOnlyAsync() => await StartMultiTargetCoreAsync();
+
+    /// <summary>Stops ONLY the multi-target monitor (v2.2.0); the engine is untouched.</summary>
+    [RelayCommand]
+    public async Task StopMultiTargetOnlyAsync()
+    {
+        await _multiTarget.StopAsync();
+        MultiTargetState = "Stopped";
+        MultiTargetStatusMessage = LocalizationService.Get(
+            "Str.Vm.Monitoring.MultiTargetStopped", "Multi-target monitoring stopped.");
+        _diagnostics?.Add(DiagnosticsCategories.MultiTarget, "Multi-target monitor stopped.");
     }
 
     public ObservableCollection<EventRow> Events { get; } = [];
@@ -173,7 +273,8 @@ public partial class MonitoringViewModel : ObservableObject
         }
         else if (!TryGetIntervalSeconds(out interval))
         {
-            _notifier.ShowToast("Enter a valid interval between 1 and 3600 seconds.", "Warning");
+            _notifier.ShowToast(LocalizationService.Get("Str.Vm.Monitoring.InvalidInterval",
+                "Enter a valid interval between 1 and 3600 seconds."), "Warning");
             return;
         }
         LatencySeries.Clear(); LossSeries.Clear(); JitterSeries.Clear();
@@ -199,28 +300,37 @@ public partial class MonitoringViewModel : ObservableObject
                 alertsSuppressed: ts => MaintenanceSchedule.IsSuppressed(
                     TimeZoneInfo.ConvertTime(ts, TimeZoneInfo.Local), _settings.Current.MaintenanceWindows));
             _notifier.ShowToast(config.FromProfile
-                ? $"Monitoring started (interval {interval} s, profile '{config.ProfileName}')."
-                : $"Monitoring started (interval {interval} s).", "Good");
-            await StartMultiTargetAsync();
+                ? string.Format(LocalizationService.Get("Str.Vm.Monitoring.StartedProfile",
+                    "Monitoring started (interval {0} s, profile '{1}')."), interval, config.ProfileName)
+                : string.Format(LocalizationService.Get("Str.Vm.Monitoring.Started",
+                    "Monitoring started (interval {0} s)."), interval), "Good");
         }
         catch (InvalidOperationException ex)
         {
             _notifier.ShowToast(ex.Message, "Warning");
         }
+        // v2.2.0: multi-target starts independently of the engine outcome — an
+        // engine failure must not suppress it (and its own gate/failure handling
+        // never throws back into this command).
+        await StartMultiTargetAsync();
     }
 
     [RelayCommand] private void Pause() { _engine.Pause(); _multiTarget.Pause(); if (MultiTargetState == "Running") MultiTargetState = "Paused"; }
     [RelayCommand] private void Resume() { _engine.Resume(); _multiTarget.Resume(); if (MultiTargetState == "Paused") MultiTargetState = "Running"; }
     [RelayCommand] public async Task StopAsync()
     {
+        var multiWasActive = MultiTargetState is "Running" or "Paused";
         await _multiTarget.StopAsync();
-        MultiTargetState = "Stopped";
+        // Only a monitor that was actually running becomes "Stopped"; a Disabled
+        // or Error state keeps its diagnostic (and its reason) visible (v2.2.0).
+        if (multiWasActive) MultiTargetState = "Stopped";
         await _engine.StopAsync();
         if (_sessionId > 0)
         {
             var availability = SampleCount == 0 ? 0 : AvailabilityPercent;
             await _sessions.CompleteSessionAsync(_sessionId, (int)Math.Round(StabilityScore), $"Samples: {SampleCount}; availability {availability:F1}%");
-            _notifier.ShowToast($"Monitoring stopped — session saved (id {_sessionId}).", "Informational");
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.StoppedSession",
+                "Monitoring stopped — session saved (id {0})."), _sessionId), "Informational");
             _sessionId = 0;
         }
     }
@@ -255,12 +365,14 @@ public partial class MonitoringViewModel : ObservableObject
             };
             await System.IO.File.WriteAllTextAsync(file, System.Text.Json.JsonSerializer.Serialize(snapshot,
                 new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-            _notifier.ShowToast($"Monitoring snapshot exported:\n{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.Exported",
+                "Monitoring snapshot exported: {0}"), OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
             OutputPaths.Reveal(run);
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast("Export failed: " + ex.Message, "Critical");
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.ExportFailed",
+                "Export failed: {0}"), ex.Message), "Critical");
         }
     }
 
@@ -313,6 +425,9 @@ public partial class TargetGridRow : ObservableObject
     [ObservableProperty] private string _host = "";
     [ObservableProperty] private string _group = "";
     [ObservableProperty] private string _status = "Unknown";
+    /// <summary>Last probe error for this row (v2.2.0), from the sample outcome —
+    /// empty when the last probe produced no error.</summary>
+    [ObservableProperty] private string _error = "";
     [ObservableProperty] private string _latencyText = "—";
     [ObservableProperty] private string _lastChecked = "—";
 

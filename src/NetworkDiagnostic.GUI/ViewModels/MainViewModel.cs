@@ -27,7 +27,7 @@ public partial class MainViewModel : ObservableObject
     public MainViewModel(UiNotifier notifier, DashboardViewModel dashboard, DiagnosticsViewModel diagnostics,
         MonitoringViewModel monitoring, TopologyViewModel topology, ToolsViewModel tools, AnalyticsViewModel analytics,
         TimelineViewModel timeline, HistoryViewModel history, ReportsViewModel reports,
-        SettingsViewModel settings, AboutViewModel about)
+        SettingsViewModel settings, AboutViewModel about, AppDiagnosticsViewModel appDiagnostics)
     {
         _notifier = notifier;
         _notifier.StatusRequested += message => App.Current.Dispatcher.InvokeAsync(() => StatusText = message);
@@ -44,7 +44,8 @@ public partial class MainViewModel : ObservableObject
             new NavItem("History", "\uE81C", 7, "System"),
             new NavItem("Reports", "\uE8A5", 8, "System"),
             new NavItem("Settings", "\uE713", 9, "System"),
-            new NavItem("About", "\uE946", 10, "System")
+            new NavItem("About", "\uE946", 10, "System"),
+            new NavItem("Diagnostics Log", "\uE9D9", 11, "System")
         ];
         RefreshLocalizedTitles();
         NavigationView = CollectionViewSource.GetDefaultView(NavigationItems);
@@ -52,6 +53,7 @@ public partial class MainViewModel : ObservableObject
         _dashboard = dashboard; _diagnostics = diagnostics; _monitoring = monitoring;
         _topology = topology; _tools = tools; _analytics = analytics; _timeline = timeline;
         _history = history; _reports = reports; _settings = settings; _about = about;
+        _appDiagnostics = appDiagnostics;
         _currentViewModel = dashboard;
     }
 
@@ -118,6 +120,7 @@ public partial class MainViewModel : ObservableObject
     private readonly ReportsViewModel _reports;
     private readonly SettingsViewModel _settings;
     private readonly AboutViewModel _about;
+    private readonly AppDiagnosticsViewModel _appDiagnostics;
 
     public ObservableCollection<ToastMessage> Toasts { get; } = [];
 
@@ -135,8 +138,10 @@ public partial class MainViewModel : ObservableObject
             8 => _reports,
             9 => _settings,
             10 => _about,
+            11 => _appDiagnostics,
             _ => _dashboard
         };
+        if (CurrentViewModel is AppDiagnosticsViewModel ad) ad.Refresh();
         if (CurrentViewModel is HistoryViewModel h) _ = h.RefreshAsync();
         if (CurrentViewModel is TimelineViewModel t) _ = t.RefreshAsync();
         if (CurrentViewModel is AnalyticsViewModel a) _ = a.RefreshAsync();

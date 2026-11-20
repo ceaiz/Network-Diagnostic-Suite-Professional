@@ -227,7 +227,7 @@ public partial class ToolsViewModel : ObservableObject
         _cancellation = new CancellationTokenSource();
         var ct = _cancellation.Token;
         ClearOutput();
-        _notifier.SetStatus($"Tool running: {tool.Name}…");
+        _notifier.SetStatus(string.Format(LocalizationService.Get("Str.Vm.Tools.Running", "Tool running: {0}…"), tool.Name));
         StatusText = $"Running {tool.Name}…";
         try
         {
@@ -265,7 +265,7 @@ public partial class ToolsViewModel : ObservableObject
                 default: throw new InvalidOperationException("Unknown tool.");
             }
             StatusText = $"{tool.Name} finished.";
-            _notifier.SetStatus($"{tool.Name} finished.");
+            _notifier.SetStatus(string.Format(LocalizationService.Get("Str.Vm.Tools.Finished", "{0} finished."), tool.Name));
         }
         catch (OperationCanceledException)
         {
@@ -905,7 +905,7 @@ public partial class ToolsViewModel : ObservableObject
     {
         if (Output.Count == 0)
         {
-            _notifier.ShowToast("Run a tool first, then export its output.", "Warning");
+            _notifier.ShowToast(LocalizationService.Get("Str.Vm.Tools.ExportFirst", "Run a tool first, then export its output."), "Warning");
             return;
         }
         try
@@ -923,12 +923,12 @@ public partial class ToolsViewModel : ObservableObject
                 detail = DetailInput, resultHeader = ResultHeader, lines = Output
             }, new JsonSerializerOptions { WriteIndented = true }));
             OutputPaths.WriteRunManifest(run, $"Tools output: {SelectedTool.Name} (Network section)", AppVersion.Value);
-            _notifier.ShowToast($"Tool output exported:\n{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Tools.Exported", "Tool output exported: {0}"), OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
             OutputPaths.Reveal(run);
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast("Export failed: " + ex.Message, "Critical");
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.ExportFailed", "Export failed: {0}"), ex.Message), "Critical");
         }
     }
 }

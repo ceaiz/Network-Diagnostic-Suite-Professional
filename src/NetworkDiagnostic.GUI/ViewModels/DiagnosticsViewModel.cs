@@ -83,7 +83,7 @@ public partial class DiagnosticsViewModel : ObservableObject
         }
         if (!quick && SelectedTestCount == 0)
         {
-            _notifier.ShowToast("Select at least one test to run.", "Warning");
+            _notifier.ShowToast(LocalizationService.Get("Str.Vm.Diagnostics.SelectTest", "Select at least one test to run."), "Warning");
             return;
         }
         IsBusy = true;
@@ -110,7 +110,7 @@ public partial class DiagnosticsViewModel : ObservableObject
             RunInventory: true);
         try
         {
-            ProgressText = "Running diagnostics…";
+            ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.Running", "Running diagnostics…");
             Output.Add($"[{DateTime.Now:HH:mm:ss}] Session started — target {options.Target}, mode {(quick ? "quick" : $"selected ({SelectedTestCount} test(s))")}");
             var outcome = await _orchestrator.RunAsync(options, _cancellation.Token);
             foreach (var warning in outcome.Warnings) Warnings.Add(warning);
@@ -123,22 +123,22 @@ public partial class DiagnosticsViewModel : ObservableObject
             if (outcome.Bandwidth is { } bw)
                 Output.Add($"    Bandwidth: ↓ {Format.Mbps(bw.DownloadMbps)} · ↑ {Format.Mbps(bw.UploadMbps)}");
             ResultSummary = $"Score {outcome.QualityScore}/100 · {outcome.Findings.Count} finding(s) · {Warnings.Count} warning(s)";
-            ProgressText = "Done.";
+            ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.Done", "Done.");
             _lastOutcome = outcome;
-            _notifier.SetStatus($"Diagnostics finished (session {outcome.SessionId}).");
-            _notifier.ShowToast($"Diagnostics complete — quality {outcome.QualityScore}/100", outcome.QualityScore >= 75 ? "Good" : "Warning");
+            _notifier.SetStatus(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.Finished", "Diagnostics finished (session {0})."), outcome.SessionId));
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.Complete", "Diagnostics complete — quality {0}/100"), outcome.QualityScore), outcome.QualityScore >= 75 ? "Good" : "Warning");
         }
         catch (OperationCanceledException)
         {
-            ProgressText = "Cancelled.";
+            ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.CancelledState", "Cancelled.");
             Output.Add($"[{DateTime.Now:HH:mm:ss}] Run cancelled by the user.");
-            _notifier.ShowToast("Diagnostic run cancelled.", "Informational");
+            _notifier.ShowToast(LocalizationService.Get("Str.Vm.Diagnostics.Cancelled", "Diagnostic run cancelled."), "Informational");
         }
         catch (Exception ex)
         {
-            ProgressText = "Failed.";
+            ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.FailedState", "Failed.");
             Warnings.Add("Run failed: " + ex.Message);
-            _notifier.ShowToast("Diagnostic run failed: " + ex.Message, "Critical");
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.Failed", "Diagnostic run failed: {0}"), ex.Message), "Critical");
         }
         finally
         {
@@ -194,7 +194,7 @@ public partial class DiagnosticsViewModel : ObservableObject
     {
         if (_lastOutcome is null)
         {
-            _notifier.ShowToast("Run a diagnostic first, then export.", "Warning");
+            _notifier.ShowToast(LocalizationService.Get("Str.Vm.Diagnostics.ExportFirst", "Run a diagnostic first, then export."), "Warning");
             return;
         }
         try
@@ -222,12 +222,12 @@ public partial class DiagnosticsViewModel : ObservableObject
             await System.IO.File.WriteAllTextAsync(file, System.Text.Json.JsonSerializer.Serialize(payload,
                 new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             OutputPaths.WriteRunManifest(run, "Diagnostic run (Debug section)", AppVersion.Value);
-            _notifier.ShowToast($"Diagnostics exported:\n{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.Exported", "Diagnostics exported: {0}"), OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
             OutputPaths.Reveal(run);
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast("Export failed: " + ex.Message, "Critical");
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.ExportFailed", "Export failed: {0}"), ex.Message), "Critical");
         }
     }
 }
