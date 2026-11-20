@@ -100,6 +100,17 @@ Honest, verifiable limitations — the application never claims more than it mea
   192×192 icon; browsers additionally gate the install prompt on their own rules
   (e.g. HTTPS or localhost origins — a plain-HTTP LAN address may not offer
   "Install" in every browser, though the page itself works the same).
+- **HTTPS (2.2.0)** is opt-in (`DashboardUseHttps`): the app generates a self-signed
+  certificate (persisted as a password-less PFX in the app data directory — treat
+  that folder as sensitive) and binds `https://` prefixes. http.sys requires a
+  one-time elevated binding (`netsh http add sslcert …` — the app shows the exact
+  commands when the bind fails, and also possibly a URL ACL for the wildcard
+  prefix). The certificate is **self-signed**: every browser/device shows a trust
+  warning until the user explicitly trusts it, and PWA install prompts on LAN
+  devices generally require that trust step. There is no ACME/public-CA support.
+  (2.2.0 also fixed the 2.1.0 defect in which a malformed `<script>` tag in the
+  served page silently killed every dashboard button; the service worker cache
+  was bumped with stale-cache cleanup so an old cached shell cannot return.)
   Since 1.7.0 it can **start/stop monitoring** through the
   token-authenticated `POST /api/monitoring/start` and `POST /api/monitoring/stop` endpoints;
   since 1.9.0 it can also run quick ping/DNS/HTTP probes through `POST /api/tools/run`
@@ -122,7 +133,11 @@ Honest, verifiable limitations — the application never claims more than it mea
   SNMP v3 auth/privacy passwords do too. DPAPI ties the
   protected values to the Windows user account: copying `settings.json` to another machine or
   another user makes those credentials unreadable, and the app treats them as empty
-  (re-enter them in Settings). All other settings are unaffected.
+  (re-enter them in Settings). All other settings are unaffected. Since 2.2.0 such an
+  unprotect failure is no longer silent: it is recorded (`SecretProtection.LastError`
+  and, via the settings service, the Diagnostics Log page), and Settings shows the
+  outcome of the last notification attempt, so a credential that silently became
+  empty is discoverable instead of masquerading as "alerts just don't fire".
 
 ## Version 2.0 features
 
@@ -137,10 +152,63 @@ Honest, verifiable limitations — the application never claims more than it mea
   weak and exist only for agents that require them. Interface counters are
   the device's 32-bit `ifTable` values unless the device also serves the 64-bit `ifXTable`,
   which the app does not poll; on fast links the 32-bit counters wrap and deltas can look odd.
+  **v3 live verification (2.2.0 status): still not live-verified.** An env-gated
+  integration test (`NDSP_SNMP_TEST_AGENT`) now exists and polls a real agent
+  through the production v3 path (with a wrong-password negative case) wherever
+  an agent is provisioned; in the Linux packaging sandbox a local pysnmp v3
+  agent was started but the sandbox blocks UDP egress entirely (even raw Python
+  UDP fails), so the exchange could not complete there. Until that test passes
+  against a real agent (Windows CI / a dev machine), v3 rests on configuration
+  validation tests + compilation, exactly as in 2.1.0.
 - **Telegram /status** (2.1.0) polls `getUpdates` while the app runs; the update offset
   is kept in memory only, so after an app restart Telegram may re-deliver an already
   answered command once (the reply is an idempotent status snapshot). Only the
-  configured chat is ever answered.
+  configured chat is ever answered. Since 2.2.0 the poller also answers **/targets**
+  and **/report**, surfaces its last error and last poll time (Settings + Diagnostics
+  Log), calls `deleteWebhook` on start and on a 409 conflict (a webhook registered
+  on the same bot otherwise makes getUpdates fail permanently), and advances the
+  offset only after a reply succeeded. If the same bot token is polled by two app
+  instances at once, they will still race each other's updates.
+- **Notification delivery** (2.2.0): every send attempt — real alert or test,
+  including attempts blocked by a gate — is recorded with its outcome, and Settings
+  shows the last attempt plus, after a test, whether a *real* alert would be sent
+  or exactly which gate blocks it. Alerts themselves still fire only on threshold
+  transitions (plus any configured repeats): a monitoring run in which no alert
+  event is raised sends nothing, by design.
+- **New-device watching** (2.2.0) is only as complete as LAN discovery itself: it
+  sees the local subnet (up to the discovery limits above), identifies devices by
+  MAC, and a device that spoofs/rotates its MAC (e.g. phone MAC randomization)
+  can look "new" repeatedly. The first poll after enabling establishes the
+  baseline silently. Departed devices are reported once and pruned from the
+  baseline, so a device that returns later is reported as new again.
+- **Topology snapshots** (2.2.0) store the graph model (not a picture); the diff
+  matches devices by MAC, then IP, and ignores layout positions. A snapshot taken
+  before a discovery-coverage change (different subnet/settings) can legitimately
+  show many "changes" that are really coverage differences.
+- **Speed-test baseline alerts** (2.2.0) compare against the median of the user's
+  own previous scheduled runs (needs at least 2); a third-party endpoint change,
+  throttling, or a plan change moves the baseline over time. It is a quality
+  signal, not proof of ISP fault.
+- **DNS over HTTPS/TLS + leak check** (2.2.0): DoH/DoT exist only for the catalog
+  providers with published endpoints (Cloudflare, Google, Quad9); Shecan, Electro
+  and Radar publish none and are never given invented endpoints. The **leak check**
+  compares the answers of the configured adapter DNS servers with the OS
+  system-resolver path for one probe name: it can flag that *something else*
+  answers system queries, but it cannot observe the egress resolver used by
+  upstream forwarders (router/ISP), so "Consistent" means "no local evidence of
+  a leak", not a guarantee — a true egress verdict would need an authoritative
+  log server the app does not operate.
+- **Windows Service host** (2.2.0, `NetworkDiagnostic.Service`): runs the monitoring
+  engine, multi-target monitor, notifications, Telegram commands, device watcher,
+  scheduled speed tests and the dashboard headlessly. Differences from the GUI
+  host: it serves a **minimal built-in status page** instead of the full SPA
+  (the SPA assets live in the GUI project), topology snapshot providers return
+  an empty graph, and the Telegram /report summary is engine-based (no session
+  store). It is **not part of the installer** — publish the project and use the
+  bundled `install-service.ps1`. DPAPI CurrentUser secrets (bot token, passwords)
+  are unreadable under a different service account (e.g. LocalSystem): run the
+  service under the same user account as the GUI for settings parity, and note
+  session-0 has no UI/tray/widget.
 - **Packet capture** needs the **Npcap** driver on Windows for the SharpPcap backend; without
   it, the fallback is a raw-socket capture that records **IP packets only** (no Ethernet
   headers, `LINKTYPE_RAW`) and requires running the app elevated. Captures are bounded
@@ -161,17 +229,28 @@ Honest, verifiable limitations — the application never claims more than it mea
   `docs/RELEASING.md`), so Windows SmartScreen may still warn.
 - **GUI localization** (`GuiLanguage`, 2.0.0) covers the window chrome, navigation, Dashboard
   and Settings; since 2.1.0 the deep pages' XAML-declared strings are in the dictionaries
-  too, so Persian mode covers the pages' labels, headers and buttons. Text generated by
-  view models at runtime (status lines, tool result output, toast bodies) is still
-  produced in English. The web dashboard language remains a separate setting
+  too, so Persian mode covers the pages' labels, headers and buttons. Since 2.2.0
+  (372 keys per dictionary) the floating mini widget (placeholders + live text) and
+  the runtime status/toast text of the Monitoring, Settings, Topology, Diagnostics
+  and Diagnostics Log view models also use the dictionaries. Still English: the
+  Tools view model's tool-output surface (`Append(...)` result text — a log-like
+  surface, ~168 call sites) and its tool catalogue names/descriptions, most of the
+  Dashboard/History/Reports/Timeline/About/Analytics view models' runtime strings,
+  node-detail text in the Topology view model, and stage/result text in the
+  Diagnostics view model. Persisted event/notification message text stays English
+  by design. The web dashboard language remains a separate setting
   (`DashboardLanguage`).
 
 ## Verification boundary
 
 - This source tree was **compiled and unit/integration/performance-tested on Linux with the
-  .NET 10 SDK** (518 tests at v2.1.0 packaging time; the dashboard-HTTP integration tests
-  cannot bind loopback listeners in the Linux packaging sandbox and are exercised by the
-  Windows CI job instead). The WPF runtime behaviors — window
+  .NET 10 SDK** (581 tests at v2.2.0 packaging time: 460 unit + 104 integration + 2
+  performance + 15 GUI asset tests; the dashboard-HTTP integration tests and the
+  GuiAssetTests cannot execute in the Linux packaging sandbox — loopback listeners
+  are blocked and the WindowsDesktop runtime is absent — and are exercised by the
+  Windows CI job instead; locally the parameterless unit facts were executed via
+  a harness over the built assemblies, 263/263 passing including all 43 new v2.2
+  tests). The WPF runtime behaviors — window
   launch, keyboard focus visuals, tray icon, chart rendering on screen, the floating
   widget and the topology map's live colours — require a Windows machine
   and were verified only by compilation and code review. Build and run on Windows first:
