@@ -1,7 +1,10 @@
-namespace NetworkDiagnostic.GUI.Services;
+namespace NetworkDiagnostic.Core.Services;
 
 /// <summary>
 /// Embedded assets for the local web dashboard: a single-page app served from memory.
+/// v2.3.0: moved from the GUI project to Core so the headless Windows Service
+/// host serves the exact same SPA as the desktop app (previously it could only
+/// serve a minimal status page because the assets lived in the GUI assembly).
 /// It never reloads the page — live data arrives over Server-Sent Events and is rendered
 /// into canvas charts. The visual language mirrors the WPF dark theme.
 ///
@@ -174,7 +177,7 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
       <div class="chart"><h3>Packet loss (%)</h3><canvas id="c-loss2"></canvas></div>
       <div class="chart"><h3>Jitter (ms)</h3><canvas id="c-jit"></canvas></div>
       <div class="chart"><h3>DNS response (ms)</h3><canvas id="c-dns"></canvas></div>
-      <div class="chart"><h3>HTTP response (ms)</h3><canvas id="c-http"></canvas></div>
+      <div class="chart"><h3>HTTP response (HEAD) (ms)</h3><canvas id="c-http"></canvas></div>
       <h2 style="margin-top:20px">Events</h2>
       <div class="list" id="eventList"></div>
     </section>
@@ -463,7 +466,7 @@ function render(snap){
   draw($("c-loss2"), loss, "#D9A13B", true, 100, { label: t("Packet loss"), unit: " %" });
   draw($("c-jit"), jit, "#37B26C", false, null, { label: t("Jitter"), unit: " ms" });
   draw($("c-dns"), dns, "#9B6FD0", false, null, { label: t("DNS response"), unit: " ms" });
-  draw($("c-http"), http, "#4EC9D4", false, null, { label: t("HTTP response"), unit: " ms" });
+  draw($("c-http"), http, "#4EC9D4", false, null, { label: t("HTTP response (HEAD)"), unit: " ms" });
   $("eventList").innerHTML = snap.events.length
     ? snap.events.map(e => '<div class="row"><span class="badge '+e.severity+'">'+t(e.severity)+'</span>'+
         esc(tm(e.message))+'<div class="meta">'+fmtTime(e.time)+' · '+t(e.category)+'</div></div>').join("")
@@ -613,12 +616,12 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").c
 """;
 
     /// <summary>
-    /// Service worker (v2.1.0), served at /sw.js: caches the app shell (the page
+    /// Service worker (v2.1.0; cache name bumped to v3 in v2.3.0), served at /sw.js: caches the app shell (the page
     /// itself and the icon) so the installed PWA opens instantly; API and event
     /// traffic is never cached — live data must always come from the network.
     /// </summary>
     public const string ServiceWorker = """
-const CACHE = "netdiag-shell-v2";
+const CACHE = "netdiag-shell-v3";
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(["/", "/icon.png"])).then(() => self.skipWaiting()));
 });
@@ -684,7 +687,7 @@ self.addEventListener("fetch", e => {
           "Packet loss": "از دست رفتن بسته",
           "Jitter": "جیتر",
           "DNS response": "پاسخ DNS",
-          "HTTP response": "پاسخ HTTP",
+          "HTTP response (HEAD)": "پاسخ HTTP (HEAD)",
           "No samples yet.": "هنوز نمونه‌ای ثبت نشده است.",
           "{0} min": "{0} دقیقه",
           "{0} h": "{0} ساعت",
@@ -776,7 +779,7 @@ self.addEventListener("fetch", e => {
         html = html.Replace("<h3>Packet loss (%)</h3>", "<h3>از دست رفتن بسته (٪)</h3>");
         html = html.Replace("<h3>Jitter (ms)</h3>", "<h3>جیتر (میلی‌ثانیه)</h3>");
         html = html.Replace("<h3>DNS response (ms)</h3>", "<h3>پاسخ DNS (میلی‌ثانیه)</h3>");
-        html = html.Replace("<h3>HTTP response (ms)</h3>", "<h3>پاسخ HTTP (میلی‌ثانیه)</h3>");
+        html = html.Replace("<h3>HTTP response (HEAD) (ms)</h3>", "<h3>پاسخ HTTP (HEAD) (میلی‌ثانیه)</h3>");
         html = html.Replace("<h2>Live monitoring <span", "<h2>پایش زنده <span");
         html = html.Replace(">Start monitoring</button>", ">شروع پایش</button>");
         html = html.Replace(">Stop monitoring</button>", ">توقف پایش</button>");

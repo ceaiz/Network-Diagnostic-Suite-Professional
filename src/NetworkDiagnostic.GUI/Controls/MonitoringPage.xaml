@@ -34,6 +34,9 @@
                     <TextBlock Text="{DynamicResource Str.Monitoring.GatewayTarget}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBox Text="{Binding GatewayTarget, UpdateSourceTrigger=PropertyChanged}" Width="180" VerticalAlignment="Center" AutomationProperties.Name="Gateway target (leave empty for automatic detection)"
                              ToolTip="{DynamicResource Str.Monitoring.GatewayToolTip}"/>
+                    <TextBlock Text="{Binding GatewayWarning}" FontSize="11" VerticalAlignment="Center" Margin="10,0,0,0"
+                               MaxWidth="380" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Brush.Warning}"/>
                     <TextBlock Text="{DynamicResource Str.Monitoring.State}" VerticalAlignment="Center" Margin="14,0,4,0"/>
                     <TextBlock Text="{Binding State}" FontWeight="Bold" VerticalAlignment="Center"
                                Foreground="{DynamicResource Brush.Accent}"/>

@@ -80,6 +80,18 @@ public interface ISessionStore
 {
     Task<long> CreateSessionAsync(string name, string type, string? notes);
     Task CompleteSessionAsync(long sessionId, int? qualityScore, string? notes);
+
+    /// <summary>
+    /// v2.3.0 (Task 2a): closes EVERY session that is still open (ended_at IS NULL) —
+    /// EndedAt becomes its last sample/event timestamp (StartedAt when it has neither),
+    /// the quality score is computed from the stored data, and when
+    /// <paramref name="markRecovered"/> is set a "[Recovered]" marker is appended to the
+    /// notes (used by startup crash recovery; a normal app-exit close passes false).
+    /// Already-closed sessions are never touched, so the call is idempotent.
+    /// Returns how many sessions were closed. The default implementation is a no-op so
+    /// lightweight test fakes keep compiling; the real store overrides it.
+    /// </summary>
+    Task<int> CloseOpenSessionsAsync(bool markRecovered) => Task.FromResult(0);
     Task<IReadOnlyList<SessionSummary>> ListSessionsAsync(SessionFilter filter);
     Task<SessionDetail?> GetSessionDetailAsync(long sessionId);
     Task DeleteSessionsAsync(IReadOnlyList<long> sessionIds);

@@ -34,7 +34,7 @@ public partial class ReportsViewModel : ObservableObject
     [ObservableProperty] private SessionRow? _selectedSession;
     [ObservableProperty] private string _selectedReportType = "Technical";
     [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private string _statusText = "Pick a session and report type, then generate.";
+    [ObservableProperty] private string _statusText = LocalizationService.Get("Str.Vm.Reports.InitialStatus", "Pick a session and report type, then generate.");
 
     public ObservableCollection<string> ReportTypes { get; } = ["Executive", "Technical", "Monitoring", "Comparison", "Uptime"];
     /// <summary>The two sessions compared by the Comparison report (v1.9.0:
@@ -64,7 +64,7 @@ public partial class ReportsViewModel : ObservableObject
             CompareFirst ??= Sessions.ElementAtOrDefault(0);
             CompareSecond ??= Sessions.ElementAtOrDefault(1);
         }
-        catch (Exception ex) { StatusText = "Loading sessions failed: " + ex.Message; }
+        catch (Exception ex) { StatusText = string.Format(LocalizationService.Get("Str.Vm.Reports.LoadFailed", "Loading sessions failed: {0}"), ex.Message); }
     }
 
     [RelayCommand]
@@ -73,13 +73,13 @@ public partial class ReportsViewModel : ObservableObject
         if (IsBusy) return;
         if (SelectedReportType is not "Comparison" and not "Uptime" && SelectedSession is null)
         {
-            _notifier.ShowToast("Select a session first.", "Warning");
+            _notifier.ShowToast(LocalizationService.Get("Str.Vm.Common.SelectSessionFirst", "Select a session first."), "Warning");
             return;
         }
         if (SelectedReportType == "Comparison"
             && (CompareFirst is null || CompareSecond is null || CompareFirst.Id == CompareSecond.Id))
         {
-            _notifier.ShowToast("Pick two different sessions to compare.", "Warning");
+            _notifier.ShowToast(LocalizationService.Get("Str.Vm.Reports.ComparePickTwo", "Pick two different sessions to compare."), "Warning");
             return;
         }
         IsBusy = true;
@@ -96,18 +96,18 @@ public partial class ReportsViewModel : ObservableObject
                 SelectedReportType is "Comparison" or "Uptime" ? null : SelectedSession!.Id,
                 SelectedReportType == "Comparison" ? [CompareFirst!.Id, CompareSecond!.Id] : [],
                 outputDir);
-            StatusText = "Generating report (JSON, TXT, HTML, XLSX)…";
+            StatusText = LocalizationService.Get("Str.Vm.Reports.GeneratingStatus", "Generating report (JSON, TXT, HTML, XLSX)…");
             var generated = await _reports.GenerateAsync(request);
             foreach (var g in generated) Generated.Add(g);
             OutputPaths.WriteRunManifest(run, $"{SelectedReportType} report (Reports section)", AppVersion.Value);
-            StatusText = $"Report generated in {OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}\\Reports.";
-            _notifier.ShowToast($"{SelectedReportType} report generated (JSON, TXT, HTML, XLSX) in Exports/{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
+            StatusText = string.Format(LocalizationService.Get("Str.Vm.Reports.GeneratedStatus", "Report generated in {0}\\Reports."), OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory));
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Reports.GeneratedToast", "{0} report generated (JSON, TXT, HTML, XLSX) in Exports/{1}"), SelectedReportType, OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
             _lastRunFolder = run;
         }
         catch (Exception ex)
         {
-            StatusText = "Report generation failed: " + ex.Message;
-            _dialogs.Error("Report generation failed:\n" + ex.Message);
+            StatusText = string.Format(LocalizationService.Get("Str.Vm.Reports.GenerationFailedStatus", "Report generation failed: {0}"), ex.Message);
+            _dialogs.Error(string.Format(LocalizationService.Get("Str.Vm.Reports.GenerationFailedDialog", "Report generation failed:\n{0}"), ex.Message));
         }
         finally { IsBusy = false; }
     }
@@ -121,7 +121,7 @@ public partial class ReportsViewModel : ObservableObject
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir) { UseShellExecute = true });
         }
-        catch (Exception ex) { _dialogs.Warning("Could not open the folder: " + ex.Message); }
+        catch (Exception ex) { _dialogs.Warning(string.Format(LocalizationService.Get("Str.Vm.Reports.OpenFolderFailed", "Could not open the folder: {0}"), ex.Message)); }
     }
 
     private string? _lastRunFolder;

@@ -10,9 +10,48 @@ using NetworkDiagnostic.Domain.Models;
 
 namespace NetworkDiagnostic.Network;
 
-/// <summary>HTTP/HTTPS probe with separate DNS/TCP/TLS phase timings. Certificate validation is never bypassed.</summary>
+/// <summary>HTTP/HTTPS probe with separate DNS/TCP/TLS phase timings. Certificate validation is never bypassed.
+/// v2.3.0: the request itself is lightweight — a HEAD whose timing is the
+/// response time (see <see cref="SendLightweightProbeAsync"/>). Before v2.3.0
+/// ProbeAsync issued a GET and downloaded the whole page body (up to 10 MB),
+/// so the monitoring sample's HttpMs measured a full heavy page load
+/// (≈2,100 ms in session_19) instead of the ≈210 ms response time.</summary>
 public sealed class HttpProbeService : IHttpProbeService
 {
+    /// <summary>Probe success semantics: any 2xx or 3xx status. (Pre-v2.3.0
+    /// the code used <see cref="HttpResponseMessage.IsSuccessStatusCode"/>
+    /// — 2xx only — but with auto-redirect enabled almost every 3xx was
+    /// already followed to its 2xx target, so a residual 3xx counting as
+    /// success is the honest reading of the intended semantics.)</summary>
+    public static bool IsProbeSuccess(int statusCode) => statusCode is >= 200 and <= 399;
+
+    /// <summary>
+    /// Sends the lightweight probe request through <paramref name="http"/> and
+    /// returns the response with headers read and the body NOT read
+    /// (<see cref="HttpCompletionOption.ResponseHeadersRead"/>): a HEAD first;
+    /// when the endpoint rejects HEAD (405 / 501) a GET with
+    /// <c>Range: bytes=0-0</c> is sent instead and its body is likewise left
+    /// unread — the caller disposes the response. Timing therefore measures
+    /// response time only, never a page download. Public and static so unit
+    /// tests can drive it with a stub <see cref="HttpMessageHandler"/>.
+    /// </summary>
+    public static async Task<HttpResponseMessage> SendLightweightProbeAsync(
+        HttpClient http, Uri uri, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(uri);
+        using var head = new HttpRequestMessage(HttpMethod.Head, uri);
+        head.Headers.UserAgent.ParseAdd("NetworkDiagnosticSuiteProfessional/1.0 (local diagnostic tool)");
+        var response = await http.SendAsync(head, HttpCompletionOption.ResponseHeadersRead, ct);
+        if ((int)response.StatusCode is not (405 or 501)) return response;
+
+        response.Dispose();
+        using var get = new HttpRequestMessage(HttpMethod.Get, uri);
+        get.Headers.UserAgent.ParseAdd("NetworkDiagnosticSuiteProfessional/1.0 (local diagnostic tool)");
+        get.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 0);
+        return await http.SendAsync(get, HttpCompletionOption.ResponseHeadersRead, ct);
+    }
+
     public async Task<HttpProbeResultModel> ProbeAsync(string target, int timeoutMs, CancellationToken ct = default)
     {
         var url = NormalizeUrl(target);
@@ -70,24 +109,18 @@ public sealed class HttpProbeService : IHttpProbeService
                 SslOptions = new SslClientAuthenticationOptions { EnabledSslProtocols = SslProtocols.None }
             };
             using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(timeoutMs) };
-            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            request.Headers.UserAgent.ParseAdd("NetworkDiagnosticSuiteProfessional/1.0 (local diagnostic tool)");
             watch.Restart();
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            // v2.3.0 lightweight probe: HEAD (ranged-GET fallback), headers
+            // only — the body is never read, so TtfbMs/TotalMs are response
+            // times and ResponseBytes stays 0 (nothing was downloaded).
+            using var response = await SendLightweightProbeAsync(http, uri, ct);
             ttfbMs = watch.Elapsed.TotalMilliseconds;
             status = (int)response.StatusCode;
             reason = response.ReasonPhrase;
             foreach (var h in response.Headers) headers[h.Key] = string.Join(", ", h.Value);
             foreach (var h in response.Content.Headers) headers[h.Key] = string.Join(", ", h.Value);
-            await using var stream = await response.Content.ReadAsStreamAsync(ct);
-            var buffer = new byte[81920];
-            while (bytes < 10 * 1024 * 1024)
-            {
-                var n = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, 10 * 1024 * 1024 - bytes)), ct);
-                if (n == 0) break;
-                bytes += n;
-            }
-            var success = response.IsSuccessStatusCode;
+            bytes = 0;
+            var success = IsProbeSuccess(status.Value);
             return new HttpProbeResultModel(url, success, dnsMs, tcpMs, tlsMs, ttfbMs, all.Elapsed.TotalMilliseconds,
                 status, reason, bytes, tlsVersion, certSubject, certIssuer, certExpires, headers,
                 success ? null : $"HTTP status {(int)response.StatusCode} {response.ReasonPhrase}", started);

@@ -374,4 +374,482 @@
     <sys:String x:Key="Str.Vm.Diagnostics.Done">Done.</sys:String>
     <sys:String x:Key="Str.Vm.Diagnostics.CancelledState">Cancelled.</sys:String>
     <sys:String x:Key="Str.Vm.Diagnostics.FailedState">Failed.</sys:String>
+
+    <sys:String x:Key="Str.Tools.Catalog.Ping.Name">Ping Test</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Ping.Desc">ICMP echo to a host with per-packet results and statistics.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Traceroute.Name">Traceroute</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Traceroute.Desc">Shows the hops packets take to the destination (ICMP TTL expiry).</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ContinuousTraceroute.Name">MTR (Continuous Traceroute)</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ContinuousTraceroute.Desc">Repeats the trace and accumulates per-hop loss and latency statistics (MTR-style). Cancel stops early; the table prints every 5 cycles and at the end.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.DnsLookup.Name">DNS Lookup</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.DnsLookup.Desc">Full DNS wire query: A, AAAA, MX, TXT, NS, CNAME, PTR with any resolver.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ReverseDns.Name">Reverse DNS</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ReverseDns.Desc">Resolves an IP address back to its host name (PTR).</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.TcpPortChecker.Name">TCP Port Checker</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.TcpPortChecker.Desc">Tests whether TCP ports are open, closed or filtered.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.IpScanner.Name">IP Scanner</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.IpScanner.Desc">Ping sweep of the local /24 subnet with MAC and hostname enrichment.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SubnetCalculator.Name">Subnet Calculator</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SubnetCalculator.Desc">Network, broadcast, host range, mask, class and scope for any IPv4 CIDR.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Whois.Name">WHOIS Lookup</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Whois.Desc">Domain ownership: registrar, dates and name servers (RFC 3912 over TCP/43).</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ArpTable.Name">ARP Table</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ArpTable.Desc">The local ARP cache: IP ↔ MAC mappings learned by the OS.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.RouteTable.Name">Route Table</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.RouteTable.Desc">The IPv4 routing table with metrics and default route.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NetworkInterfaces.Name">Network Interfaces</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NetworkInterfaces.Desc">All adapters: IPs, MAC, MTU, gateways, DNS and traffic counters.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.PublicIpInfo.Name">Public IP + GeoIP</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.PublicIpInfo.Desc">Your public IP, country, city, ISP and network owner.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.MacLookup.Name">MAC Address Lookup</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.MacLookup.Desc">Identifies the device manufacturer from the MAC OUI prefix.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.HttpHeaders.Name">HTTP Header Checker</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.HttpHeaders.Desc">Fetches a URL and shows status, timing and all response headers.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SslCertificate.Name">SSL Certificate Checker</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SslCertificate.Desc">Inspects the TLS certificate chain, issuer and expiry of an HTTPS host.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SpeedTest.Name">Speed Test</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SpeedTest.Desc">Download/upload measurement against speed.cloudflare.com (uses real data).</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.WiFiAnalyzer.Name">WiFi Analyzer</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.WiFiAnalyzer.Desc">Nearby access points: channel, band and signal; highlights channel overlap and recommends the least congested channel.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.WakeOnLan.Name">Wake-on-LAN</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.WakeOnLan.Desc">Sends a magic packet to wake a sleeping device on the local network.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NtpCheck.Name">NTP Clock Check</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NtpCheck.Desc">Compares this PC's clock with an NTP time server and reports the offset.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NatCheck.Name">NAT / CGNAT Check</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NatCheck.Desc">Detects direct connection, single NAT, double NAT or ISP carrier-grade NAT from the first hops towards the Internet.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.LanDiscovery.Name">LAN Discovery</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.LanDiscovery.Desc">Scans the local subnet (or the CIDR in the detail field / Settings) and diffs the result against the known-device baseline; first scan establishes the baseline, later scans flag [NEW] devices.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.InternetSpeedTest.Name">Internet Speed Test (v2)</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.InternetSpeedTest.Desc">Built-in speed test against the configured endpoints (Settings → Speed test; Cloudflare by default): latency, download, upload. Results go to the service history and the SQLite store.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SnmpPoll.Name">SNMP Poll</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SnmpPoll.Desc">Polls every SNMP device configured in Settings (SNMP v2c): reachability, sysName, uptime and interface up/down counts.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.PacketCapture.Name">Packet Capture</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.PacketCapture.Desc">Bounded packet capture to a .pcap file in the Exports folder (SharpPcap when a driver is present, raw-socket fallback on Windows). Detail: seconds,packets.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Plugins.Name">Plugins</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Plugins.Desc">User plugin tools from the plugins folder. Run with an empty detail field lists the discovered plugins; enter a plugin id in the detail field to run it (the target field becomes its {target} argument). Gates (master switch + manifest enabled) surface as result text.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Bufferbloat.Name">Bufferbloat Test</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Bufferbloat.Desc">Latency under load (v2.1.0): measures ping idle, then while a download and an upload saturate the link, and grades the increase A+ to F. Uses the configured speed-test endpoints (Cloudflare by default) and real data, like the speed test.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.DnsApply.Name">Apply System DNS</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.DnsApply.Desc">One-click system DNS (v2.1.0, Windows): set the active adapter's DNS to a known resolver — target is a catalog name (Shecan, Electro, Radar, Cloudflare, Google, Quad9) or comma-separated IPs — or 'auto' to restore DHCP-assigned DNS. Needs the app running as administrator; the result says so when Windows refuses.</sys:String>
+    <sys:String x:Key="Str.Tools.Label.HostOrIp">Host or IP</sys:String>
+    <sys:String x:Key="Str.Tools.Label.DomainName">Domain name</sys:String>
+    <sys:String x:Key="Str.Tools.Label.IpAddress">IP address</sys:String>
+    <sys:String x:Key="Str.Tools.Label.LocalSubnet">(local subnet)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.CidrOrMask">Address/prefix or mask</sys:String>
+    <sys:String x:Key="Str.Tools.Label.Domain">Domain</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SystemArpCache">(system ARP cache)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SystemRoutingTable">(system routing table)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.AllAdapters">(all adapters)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.AutoDetect">(auto-detect)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.MacAddress">MAC address</sys:String>
+    <sys:String x:Key="Str.Tools.Label.Url">URL</sys:String>
+    <sys:String x:Key="Str.Tools.Label.Host">Host</sys:String>
+    <sys:String x:Key="Str.Tools.Label.CloudflareEndpoint">(cloudflare endpoint)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.WirelessSurvey">(wireless survey)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.NtpServer">NTP server</sys:String>
+    <sys:String x:Key="Str.Tools.Label.TraceTargetOptional">Trace target (optional)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.ConfiguredEndpoint">(configured endpoint)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.DevicesFromSettings">(devices from Settings)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.InterfaceIp">Interface IP</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PluginTarget">Target (optional, {target})</sys:String>
+    <sys:String x:Key="Str.Tools.Label.ResolverNameOrIps">Resolver name or IPs, or auto</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PacketCount">Packet count (1-20)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.MaxHops">Max hops (1-30)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.Cycles">Cycles (1-200)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.RecordType">Record type</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PortsList">Ports (list or range)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SplitPrefix">Split prefix (optional)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SpecificIp">Specific IP (optional)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PortOptional">Port (optional)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.MbPerDirection">MB per direction (1-100)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.BroadcastOptional">Broadcast (optional)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SubnetOverride">Subnet override CIDR (optional)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SecondsPackets">Seconds,Packets (bounded)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PluginId">Plugin id (blank = list)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SplitPlaceholder">e.g. 26 to split into subnets</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PluginIdPlaceholder">plugin id</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.InitialStatus">Pick a tool, provide the input and press Run.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.StatusRunning">Running {0}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.StatusCancelled">{0} cancelled.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.StatusFailed">{0} failed: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.ResultHeader">{0} — {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.UnknownTool">Unknown tool.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.CancelledLine">[cancelled]</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.ErrorLine">[error] {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.RequireTarget">{0} is required for this tool.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelTarget">A target</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelInterfaceIp">An interface IP</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelDomainName">A domain name</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelIpAddress">An IP address</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelCidr">An address in CIDR form</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelMac">A MAC address</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelUrl">A URL</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelHostName">A host name</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Pinging">Pinging {0} with {1} packet(s)…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PingReply" xml:space="preserve">  #{0}: reply from {1} in {2:F1} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PingStatus" xml:space="preserve">  #{0}: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PingStats" xml:space="preserve">  Sent {0}, received {1}, loss {2:F0}%</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PingMinAvgMax" xml:space="preserve">  min {0:F1} / avg {1:F1} / max {2:F1} ms, jitter {3:F1} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Tracing">Tracing route to {0}, max {1} hops…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HopTimeout" xml:space="preserve">  {0,2}: * * * (timeout)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HopLine" xml:space="preserve">  {0,2}: {1,-16} {2,-28} {3,7:F1} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TraceFamily" xml:space="preserve">  Family: {0}, {1} of {2} hops responded</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HopLabel">Hop {0} · {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RouteMapLocated" xml:space="preserve">  Route map: {0} hop(s) geolocated — toggle 'Map' above the output to view.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RouteMapNone" xml:space="preserve">  Route map: no hop could be geolocated (private or unlocated addresses are skipped).</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RouteMapUnavailable" xml:space="preserve">  Route map unavailable: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ScanningPrimary">Scanning the primary local subnet…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ScanningCidr">Scanning {0}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColIp">IP</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColMac">MAC</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColVendor">Vendor</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColHostname">Hostname</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DeviceHeader">{0,-16} {1,-19} {2,-22} {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NewTag" xml:space="preserve">[NEW] </sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DeviceRow">{0}{1,-16} {2,-19} {3,-22} {4}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.BaselineEstablished">Baseline established with {0} device(s) ({1}). Future scans flag new devices.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DevicesFound">{0} device(s) found; {1} new since the baseline.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Measuring">Measuring… (latency probes, then a real download and upload — this uses data)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.StatusSpeedRunning">Speed test running…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Latency" xml:space="preserve">  Latency:  {0:F0} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Download" xml:space="preserve">  Download: {0:F1} Mbps</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Upload" xml:space="preserve">  Upload:   {0:F1} Mbps</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Server" xml:space="preserve">  Server:   {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Warn" xml:space="preserve">  [warn] {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.WarnIndent" xml:space="preserve">    [warn] {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecordedSqlite" xml:space="preserve">  Recorded in the SQLite history store.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecordFailed" xml:space="preserve">  [warn] Could not record to SQLite: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecentResults" xml:space="preserve">  Recent results (service history):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecentRow" xml:space="preserve">    {0:MM-dd HH:mm}  ↓ {1:F1}  ↑ {2:F1} Mbps  {3:F0} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MeasuringBufferbloat">Measuring bufferbloat… (idle latency, then latency under download and upload load — this uses data)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.StatusBufferbloatRunning">Bufferbloat test running…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.IdleLatency" xml:space="preserve">  Idle latency:            {0:F0} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.LoadedDownloadLatency" xml:space="preserve">  Latency under download:  {0:F0} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.LoadedUploadLatency" xml:space="preserve">  Latency under upload:    {0:F0} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.BufferbloatGrade" xml:space="preserve">  Bufferbloat grade:       {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.BufferbloatServer" xml:space="preserve">  Server:                  {0} (the speed-test endpoint — results reflect the endpoint and path too)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ApplyingDns">Applying {0} DNS ({1})…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DnsCatalogError" xml:space="preserve">  [error] Enter a catalog name (Shecan, Electro, Radar, Cloudflare, Google, Quad9), comma-separated DNS IPs, or 'auto'.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ResultLine" xml:space="preserve">  {0} {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoSnmpDevices">No SNMP devices configured. Add devices in Settings → SNMP devices.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PollingSnmp">Polling {0} SNMP device(s)…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SnmpUnreachable" xml:space="preserve">  {0} ({1}): UNREACHABLE — {2}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoResponse">no response</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SnmpUp" xml:space="preserve">  {0} ({1}): UP — sysName {2}, uptime {3}, interfaces {4} ({5} up / {6} down)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Capturing">Capturing on {0} for up to {1} s / {2} packet(s) → {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Backend" xml:space="preserve">  Backend: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PacketsWritten" xml:space="preserve">  Packets written: {0} ({1} bytes)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.FileLine" xml:space="preserve">  File: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoPlugins">No plugins found. Folder: {0} (plugins master switch: {1})</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.On">on</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Off">off</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColId">Id</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColEnabled">Enabled</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColValid">Valid</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColNameDescription">Name / description</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PluginsHeader">{0,-24} {1,-8} {2,-6} {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Yes">yes</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.No">no</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PluginRow">{0,-24} {1,-8} {2,-6} {3} — {4}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PluginInvalidRow">{0,-24} {1,-8} {2,-6} {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.EnterPluginId">Enter a plugin id in the detail field and Run again to execute it.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PluginNotFound">[error] No plugin with id '{0}' was discovered.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PluginFinished">Plugin '{0}' finished in {1} ms (exit {2}).</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrStart">MTR to {0}: up to {1} cycles, max {2} hops — Cancel stops early…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrCycle" xml:space="preserve">  cycle {0}/{1}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrCycleFailed" xml:space="preserve">  [warn] trace cycle failed ({0}) — continuing</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrFinished">MTR finished: {0} cycle(s) completed.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrStatsAfterCycle" xml:space="preserve">  --- hop statistics after cycle {0} ---</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrStatsPartial" xml:space="preserve">  --- hop statistics (partial run) ---</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColHop">Hop</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColHost">Host</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColLoss">Loss%</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColSent">Sent</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColLast">Last</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColAvg">Avg</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColBest">Best</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColWorst">Worst</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrHeader" xml:space="preserve">  {0,3}  {1,-28} {2,6} {3,5} {4,8} {5,8} {6,8} {7,8}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrRow" xml:space="preserve">  {0,3}  {1,-28} {2,5:F1}% {3,5} {4} {5} {6} {7}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Resolving">Resolving {0} ({1}) via {2} (cached by the DNS cache)…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SystemWord">system</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SuccessWord">SUCCESS</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.FailedWord">FAILED</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ResolverLine" xml:space="preserve">  Resolver: {0} · {1} · {2:F0} ms (cache hits {3}/{4})</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ValueLine" xml:space="preserve">  {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ErrorPrefix" xml:space="preserve">  Error: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ReverseLookup">Reverse lookup for {0}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoPtr" xml:space="preserve">  No PTR record found for this address.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.InvalidIp">'{0}' is not a valid IP address.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CheckingPorts">Checking {0} port(s) on {1}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PortRow" xml:space="preserve">  {0,-6} {1,-8} {2,-18} {3,7:F0} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PortSummary" xml:space="preserve">  {0} open / {1} checked</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.EnterPortsExample">Enter at least one port, e.g. 443, 8080-8082.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.EnterAtLeastOnePort">Enter at least one port.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.InvalidPortRange">'{0}' is not a valid port range.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.InvalidPortValue">'{0}' is not a valid port.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.InvalidPortOrRange">'{0}' is not a valid port or range.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ScanningSubnet">Scanning the local /24 subnet (bounded, safe concurrency)…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ScanHostRow" xml:space="preserve">  {0,-16} {1,-24} {2,-18} {3} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RespondedSummary" xml:space="preserve">  {0} device(s) responded of {1} candidate(s)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DefaultGateway" xml:space="preserve">  Default gateway: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetAddress" xml:space="preserve">  Address        : {0}/{1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetNetwork" xml:space="preserve">  Network        : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetBroadcast" xml:space="preserve">  Broadcast      : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetUsableHosts" xml:space="preserve">  Usable hosts   : {0} – {1}  ({2:N0} hosts)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetMask" xml:space="preserve">  Subnet mask    : {0}  (wildcard {1})</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetTotal" xml:space="preserve">  Total addresses: {0:N0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetClassScope" xml:space="preserve">  Class / scope  : {0} · {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetSplitInto" xml:space="preserve">  Split into /{0} — {1} subnet(s):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetSplitRow" xml:space="preserve">    {0}/{1}  hosts {2} – {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetSplitMore" xml:space="preserve">    … and {0} more</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.WhoisLookup">WHOIS lookup for {0} (IANA → registrar referral)…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ServerLine" xml:space="preserve">  Server: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RegistrarLine" xml:space="preserve">  Registrar: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CreatedLine" xml:space="preserve">  Created: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ExpiresLine" xml:space="preserve">  Expires: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NameServersHeader" xml:space="preserve">  Name servers:</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ValueIndent4" xml:space="preserve">    {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.WhoisRawHeader">--- raw WHOIS response ---</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TruncatedSuffix" xml:space="preserve">
+  … (truncated)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ArpHeader">ARP cache (IP ↔ MAC):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ArpEmpty" xml:space="preserve">  (empty — ping some hosts first)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.UnknownVendor">unknown vendor</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ArpRow" xml:space="preserve">  {0,-16} {1,-18} {2,-10}{3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ArpEntries" xml:space="preserve">  {0} entr(ies)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RouteHeader">IPv4 routing table (destination / mask → gateway, metric):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RouteRow" xml:space="preserve">  {0,-16} {1,-16} via {2,-16} if {3,-12} metric {4}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RoutesCount" xml:space="preserve">  {0} route(s)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.AdaptersHeader">Network adapters:</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.AdapterLine" xml:space="preserve">  [{0}] {1} — {2} ({3})</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MacMtuLine" xml:space="preserve">     MAC: {0} · MTU: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Ipv4Line" xml:space="preserve">     IPv4: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Ipv6Line" xml:space="preserve">     IPv6: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.GatewayDnsLine" xml:space="preserve">     Gateway: {0} · DNS: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TrafficLine" xml:space="preserve">     Traffic: ↓ {0:F1} MB · ↑ {1:F1} MB</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.WifiLine" xml:space="preserve">  Wi-Fi: SSID {0} · signal {1} · channel {2} · {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.LookingUpProvided">Looking up the provided address {0}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DetectingPublicIp">Detecting the public IP address…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PublicIpLine" xml:space="preserve">  Public IP: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.CouldNotDetectPublicIp">Could not detect the public IP: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.GeolocationError" xml:space="preserve">  Geolocation: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CountryLine" xml:space="preserve">  Country    : {0} ({1})</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RegionCityLine" xml:space="preserve">  Region/City: {0} / {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TimezoneLine" xml:space="preserve">  Timezone   : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.IspLine" xml:space="preserve">  ISP        : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.OrgLine" xml:space="preserve">  Org/AS     : {0} · {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CoordinatesLine" xml:space="preserve">  Coordinates: {0:F3}, {1:F3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MacLine" xml:space="preserve">  MAC    : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.OuiLine" xml:space="preserve">  OUI    : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.VendorLine" xml:space="preserve">  Vendor : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.UnknownOffline">unknown (offline table)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SourceLine" xml:space="preserve">  Source : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Probing">Probing {0}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.OkWord" xml:space="preserve">OK </sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.FailWord" xml:space="preserve">FAIL </sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HttpStatusLine" xml:space="preserve">  Status: {0}{1} {2}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HttpTimingLine" xml:space="preserve">  Timing: DNS {0:F0} ms · TCP {1:F0} ms · TLS {2:F0} ms · total {3:F0} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HttpBodyLine" xml:space="preserve">  Body received: {0:F1} KB</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HeadersHeader" xml:space="preserve">  Response headers:</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HeaderRow" xml:space="preserve">    {0}: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.InspectingCert">Inspecting the TLS certificate of {0}:{1}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TlsVersionLine" xml:space="preserve">  TLS version : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubjectLine" xml:space="preserve">  Subject     : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.IssuerLine" xml:space="preserve">  Issuer      : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ValidFromLine" xml:space="preserve">  Valid from  : {0:yyyy-MM-dd}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ValidUntilLine" xml:space="preserve">  Valid until : {0:yyyy-MM-dd} ({1} day(s) remaining)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CertStatusLine" xml:space="preserve">  Status      : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ValidWord">VALID</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ExpiredWord">EXPIRED / INVALID</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ChainHeader" xml:space="preserve">  Chain:</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RunningSpeedTest">Running a {0} MB per-direction speed test against speed.cloudflare.com…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SpeedDownloadLine" xml:space="preserve">  Download: {0} Mbps ({1:F1} MB in {2:F1} s)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SpeedUploadLine" xml:space="preserve">  Upload  : {0} Mbps ({1:F1} MB in {2:F1} s)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.StabilityLine" xml:space="preserve">  Stability: {0:F0}%</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.EndpointLine" xml:space="preserve">  Endpoint: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CurrentConnectionHeader">Current connection:</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CurrentConnectionLine" xml:space="preserve">  SSID {0} · BSSID {1} · channel {2} · signal {3} · {4}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NearbyHeader">Nearby access points (strongest first):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoNetworks" xml:space="preserve">  No wireless networks found (no adapter or not on Windows).</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NetworkRow" xml:space="preserve">  {0,-26} {1,-18} ch {2,3} {3,-7} {4,3}%  {5}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.OverlapHeader">Channel overlap (potential interference):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.OverlapRow" xml:space="preserve">  Channel {0}: {1} network(s) share this channel</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoOverlap">No channel overlap detected among the visible networks.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NetworksVisible" xml:space="preserve">  {0} network(s) visible</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecommendedHeader">Recommended channels (least congested):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecommendedRow" xml:space="preserve">  {0}: channel {1} — {2}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SendingMagic">Sending magic packet to {0} via {1}:9 …</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MagicSent">Magic packet sent to {0}. If the device supports Wake-on-LAN and it is enabled in its firmware/OS, it should power on within a few seconds.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.QueryingNtp">Querying {0} (UDP/123) …</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ServerTimeLine">Server time: {0:yyyy-MM-dd HH:mm:ss.fff}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.AheadOf">ahead of</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Behind">behind</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ClockOffsetLine">Clock offset: {0:F1} ms (this PC is {1} the server by {2:F1} ms)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RoundTripLine">Round trip: {0:F1} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NtpVerdictGood">Verdict: the clock is in good agreement with the time server.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NtpVerdictBad">Verdict: the clock differs noticeably — check the Windows time service and timezone.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TracingFirstHops">Tracing the first hops towards {0} …</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoReply">(no reply)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TimedOutSuffix" xml:space="preserve"> — timed out</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NatHopLine" xml:space="preserve">  Hop {0}: {1}{2}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.VerdictLine">Verdict: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.EvidenceLine" xml:space="preserve">  · {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Common.NotAvailable">N/A</sys:String>
+    <sys:String x:Key="Str.Vm.Common.MsValue">{0:F1} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Common.PercentValue">{0:F1}%</sys:String>
+    <sys:String x:Key="Str.Vm.Common.SelectSessionFirst">Select a session first.</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NotRefreshedYet">Not refreshed yet</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.EmptyInitial">Click Refresh to collect a live snapshot of your network.</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.UpdatedAt">Updated {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.SnapshotFailed">Snapshot failed: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardInternet">INTERNET</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardGateway">GATEWAY</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardDns">DNS</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardLatency">LATENCY</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardLoss">LOSS</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardUptime">UPTIME</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardDefaultGateway">DEFAULT GATEWAY</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardDnsStatus">DNS STATUS</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardPublicIp">PUBLIC IP</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardLocalIp">LOCAL IP</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardActiveAdapter">ACTIVE ADAPTER</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardAvgLatency">AVG LATENCY</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardJitter">JITTER</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardPacketLoss">PACKET LOSS</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardHttpResponse">HTTP RESPONSE</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardDownloadSpeed">DOWNLOAD SPEED</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardNetworkQuality">NETWORK QUALITY</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardMonitoringTargets">MONITORING TARGETS</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.Reachable">Reachable</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NoIcmpReply">No ICMP reply</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.IcmpProbeDetail">ICMP probe to 1.1.1.1 (IPv4)</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NotDetected">Not detected</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NoGatewayFound">No gateway found</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.AvgMs">Avg {0:F1} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.Ok">OK</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.Failed">Failed</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.ResolverMs">{0} · {1:F0} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.MinMax">Min {0:F1} · Max {1:F1} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.Replies">{0}/{1} replies</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.InternetReachableIn">Internet reachable in {0}/{1} dashboard snapshots</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NotAvailable">Not available</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.ViaIpify">via api.ipify.org</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NoActiveAdapter">No active adapter</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.TotalAdapters">{0} total adapter(s)</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.JitterDetail">Mean absolute consecutive RTT difference</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.StatusTls">Status {0} · TLS {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.ProbeFailed">Probe failed</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.HttpMs">{0:F0} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NotMeasured">Not measured</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.RunBandwidthDetail">Run the bandwidth test in Diagnostics</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.QualityDetail">Configurable weighted score</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.TargetsValue">1.1.1.1 + gateway</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.TargetsDetail">Start live monitoring for continuous checks</sys:String>
+    <sys:String x:Key="Str.Vm.History.SessionsStored">{0} session(s) stored. Nothing is deleted automatically.</sys:String>
+    <sys:String x:Key="Str.Vm.History.LoadFailed">Loading history failed: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailSession">Session: {0} ({1})</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailStarted">Started: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailEnded">Ended:   {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.InProgress">in progress</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailQuality">Quality: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailCounts1">Pings: {0} · DNS: {1} · Traces: {2}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailCounts2">HTTP: {0} · Ports: {1} · LAN: {2}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailCounts3">Monitoring samples: {0} · Events: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailBandwidth">Bandwidth: ↓{0:F2} / ↑{1:F2} Mbps</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailMtu">Path MTU: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.Inconclusive">inconclusive</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailLoadFailed">Could not load details: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DeleteConfirm" xml:space="preserve">Permanently delete session '{0}'?
+This cannot be undone.</sys:String>
+    <sys:String x:Key="Str.Vm.History.DeleteTitle">Delete session</sys:String>
+    <sys:String x:Key="Str.Vm.History.Deleted">Session deleted.</sys:String>
+    <sys:String x:Key="Str.Vm.History.SessionExportFilter">JSON session export|*.json</sys:String>
+    <sys:String x:Key="Str.Vm.History.ExportTitle">Export session</sys:String>
+    <sys:String x:Key="Str.Vm.History.ExportedTo">Session exported to {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.ExportFailed">Export failed: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.ImportTitle">Import session</sys:String>
+    <sys:String x:Key="Str.Vm.History.Imported">Session imported (id {0}).</sys:String>
+    <sys:String x:Key="Str.Vm.History.ImportFailed">Import failed: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.BackupFilter">SQLite database|*.db</sys:String>
+    <sys:String x:Key="Str.Vm.History.BackupTitle">Backup database</sys:String>
+    <sys:String x:Key="Str.Vm.History.BackedUp">Database backed up to {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.BackupFailed">Backup failed: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.InitialStatus">Pick a session and report type, then generate.</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.LoadFailed">Loading sessions failed: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.ComparePickTwo">Pick two different sessions to compare.</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.GeneratingStatus">Generating report (JSON, TXT, HTML, XLSX)…</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.GeneratedStatus">Report generated in {0}\Reports.</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.GeneratedToast">{0} report generated (JSON, TXT, HTML, XLSX) in Exports/{1}</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.GenerationFailedStatus">Report generation failed: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.GenerationFailedDialog" xml:space="preserve">Report generation failed:
+{0}</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.OpenFolderFailed">Could not open the folder: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Timeline.EventsCount">{0} event(s).</sys:String>
+    <sys:String x:Key="Str.Vm.Timeline.LoadFailed">Loading events failed: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Timeline.NoEventsExport">No events to export.</sys:String>
+    <sys:String x:Key="Str.Vm.Timeline.ExportedToast">Exported {0} events to Exports/{1}</sys:String>
+    <sys:String x:Key="Str.Vm.About.DownloadedVerifiedToast">Update downloaded and verified. Use 'Install update' when you are ready.</sys:String>
+    <sys:String x:Key="Str.Vm.About.DownloadCancelled">Update download cancelled.</sys:String>
+    <sys:String x:Key="Str.Vm.About.InstallerLaunched">Installer launched. Follow the setup wizard to complete the update.</sys:String>
+    <sys:String x:Key="Str.Vm.About.LaunchFailedToast">Could not launch the installer (file missing or blocked).</sys:String>
+    <sys:String x:Key="Str.Vm.About.CheckingUpdates">Checking GitHub Releases…</sys:String>
+    <sys:String x:Key="Str.Vm.About.OpenBrowserFailed">Could not open the browser: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.InitialStatus">Analytics run against the most recent session.</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.NoSessions">No sessions yet — run a diagnostic first.</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.StabilityWithData">Stability (monitoring window): {0:F0}/100 across {1} samples.</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.StabilityNoData">Stability is computed when monitoring data is available.</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.AnalyzedSession">Analyzed session '{0}'.</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.Failed">Analytics failed: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StatusQueued">QUEUED</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StatusRunning">RUNNING</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StatusDone">DONE</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StatusFailed">FAILED</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StatusSkipped">SKIPPED</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StageLine">[{0}] {1}: {2} — {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.SessionStarted">[{0}] Session started — target {1}, mode {2}</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.ModeQuick">quick</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.ModeSelected">selected ({0} test(s))</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.SessionComplete">[{0}] Session {1} complete · score {2}/100 · {3} finding(s)</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.BandwidthLine" xml:space="preserve">    Bandwidth: ↓ {0} · ↑ {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.ResultSummary">Score {0}/100 · {1} finding(s) · {2} warning(s)</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.RunCancelledLine">[{0}] Run cancelled by the user.</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.RunFailedWarning">Run failed: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.NodeSummary">{0,-10} {1,-16} {2} {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.Online">online</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.Offline">offline</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.StorageUnavailable">snapshot storage is unavailable</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailIp">IP: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailType">Type: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailStatus">Status: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailOnlineMeasured">online (measured)</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailOfflineUnverified">offline / not verified</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailHealth">Health: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailMac">MAC: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailVendor">Vendor: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailUnknownVendor">unknown</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailLatency">Latency: {0:F1} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.IntervalHintRange">Interval in seconds (1–3600).</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.IntervalHintNumbersOnly">Numbers only.</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.IntervalHintRangeValue">Value must be between 1 and 3600.</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.LatencyMs">{0:F1} ms</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.HttpSeriesLabel">HTTP response (HEAD) (ms)</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.GatewayWarningTemplate">Gateway target '{0}' looks wrong: {1}. Gateway and Internet will measure nearly the same path, so LAN latency/jitter warnings may mislead. Use your router's private IP (for example 192.168.1.1) as the gateway target, or leave it empty for auto-detection.</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.GatewayReasonSameAsInternet">it is the same target as the Internet probe ('{0}')</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.GatewayReasonPublicHostname">it is a public host name, not a private LAN address</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.GatewayReasonPublicAddress">it is a public IP address, not a private LAN address</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.GatewayPlausibilityWarning">Gateway latency is implausibly high for a LAN hop (median {0:F0} ms over the recent samples, LAN threshold {1:F0} ms) and tracks the Internet latency closely — the gateway target is probably a public host, so Gateway and Internet are measuring nearly the same path and LAN latency/jitter warnings may mislead.</sys:String>
+    <sys:String x:Key="Str.Vm.About.Description" xml:space="preserve">A professional Windows desktop application for network diagnostics, monitoring, analytics and reporting.
+
+• Real measurements only — no fabricated data in production mode
+• Unified interactive charts (Line / Area / Bar) with zoom and tooltips
+• 17 real network tools in one hub (ping, traceroute, DNS, WHOIS, SSL, speed test, WiFi analyzer…)
+• Interactive topology with live per-node status and export
+• Structured exports: every run gets its own Exports/Test_…/ folder (JSON · TXT · XLSX)
+• Local web dashboard with live Server-Sent-Events updates — no page reloads
+• System-tray integration with background monitoring and update checks
+• SQLite-backed history with export, import and backup
+• Dark and light themes with runtime switching
+
+Scanning features are deliberately bounded to the local /24 subnet and safe concurrency limits. Certificate validation is never bypassed. A failed ICMP probe is not proof that a host is offline.</sys:String>
 </ResourceDictionary>

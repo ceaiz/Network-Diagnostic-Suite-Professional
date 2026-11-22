@@ -1,16 +1,18 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
-using NetworkDiagnostic.GUI.Services;
+using NetworkDiagnostic.Core.Services;
 using Xunit;
 
 namespace GuiAssetTests;
 
 /// <summary>
 /// Regression tests over the REAL dashboard assets served by the app
-/// (<see cref="DashboardAssets"/> in the GUI project). The v2.1.0 defect — a
-/// second opening <c>&lt;script&gt;</c> where the closing tag of the main
-/// script block belonged, which made the whole page script fail to parse so
-/// no dashboard button worked — is exactly what these tests pin down.
+/// (<see cref="DashboardAssets"/>, in Core since v2.3.0 — it lived in the GUI
+/// project before the move that let the Windows Service host serve the full
+/// SPA). The v2.1.0 defect — a second opening <c>&lt;script&gt;</c> where the
+/// closing tag of the main script block belonged, which made the whole page
+/// script fail to parse so no dashboard button worked — is exactly what these
+/// tests pin down.
 /// </summary>
 public sealed class DashboardAssetsTests
 {
@@ -98,8 +100,44 @@ public sealed class DashboardAssetsTests
     [Fact]
     public void ServiceWorker_UsesCurrentCacheName()
     {
-        Assert.Contains("netdiag-shell-v2", DashboardAssets.ServiceWorker, StringComparison.Ordinal);
+        // Cache name bumped v2 -> v3 in v2.3.0 (the activate handler deletes
+        // every non-current cache, so v1/v2 shells are cleaned up on update).
+        Assert.Contains("netdiag-shell-v3", DashboardAssets.ServiceWorker, StringComparison.Ordinal);
+        Assert.DoesNotContain("netdiag-shell-v2", DashboardAssets.ServiceWorker, StringComparison.Ordinal);
         Assert.DoesNotContain("netdiag-shell-v1", DashboardAssets.ServiceWorker, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DashboardAssets_LiveInTheCoreAssembly()
+    {
+        // v2.3.0 move guard: the assets must come from Core (referenced by both
+        // the GUI and the Windows Service host), not from the GUI assembly.
+        Assert.Equal("NetworkDiagnostic.Core",
+            typeof(DashboardAssets).Assembly.GetName().Name);
+    }
+
+    [Fact]
+    public void Html_HttpChartIsLabelledAsHeadProbe()
+    {
+        // The HTTP probe is a lightweight HEAD request (v2.3.0): the section
+        // heading and the chart's tooltip label must say so, in place of the
+        // old full-load wording.
+        var html = DashboardAssets.Html;
+        Assert.Contains("<h3>HTTP response (HEAD) (ms)</h3>", html, StringComparison.Ordinal);
+        Assert.Contains("t(\"HTTP response (HEAD)\")", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<h3>HTTP response (ms)</h3>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("label: t(\"HTTP response\")", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Html_FaVariantLabelsTheHttpChartAsHeadProbe()
+    {
+        var fa = DashboardAssets.ForLanguage("fa");
+        // Static heading translation and the i18n dictionary entry for the
+        // chart label both carry the (HEAD) marker.
+        Assert.Contains("پاسخ HTTP (HEAD)", fa, StringComparison.Ordinal);
+        Assert.Contains("\"HTTP response (HEAD)\": \"پاسخ HTTP (HEAD)\"", fa, StringComparison.Ordinal);
+        Assert.DoesNotContain("<h3>HTTP response (ms)</h3>", fa, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -179,6 +217,63 @@ public sealed class StringsDictionaryParityTests
             foreach (var prefix in new[] { "Str.Vm.", "Str.Widget.", "Str.Nav.DiagnosticsLog" })
                 Assert.True(keys.Any(k => k.StartsWith(prefix, StringComparison.Ordinal)),
                     $"{file} has no key starting with {prefix}.");
+        }
+    }
+
+    private static Dictionary<string, string> LoadEntries(string path)
+    {
+        var doc = XDocument.Load(path);
+        var keyAttr = XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml");
+        var entries = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var e in doc.Descendants())
+        {
+            var key = e.Attribute(keyAttr)?.Value;
+            if (key is not null) entries[key] = e.Value;
+        }
+        return entries;
+    }
+
+    private static SortedSet<string> Placeholders(string value) =>
+        new(Regex.Matches(value, @"\{(\d+)(?:[^{}]*)?\}").Select(m => m.Groups[1].Value));
+
+    [Fact]
+    public void EnAndFaDictionaries_HaveIdenticalPlaceholderSetsPerKey()
+    {
+        // A format template whose Persian twin drops or adds a {n} placeholder
+        // throws FormatException (or silently loses data) at runtime in one
+        // language only — parity of the placeholder SET per key is required,
+        // not just parity of the key sets (v2.3.0 round 3).
+        var root = FindRepoRoot();
+        var themes = Path.Combine(root, "src", "NetworkDiagnostic.GUI", "Themes");
+        var en = LoadEntries(Path.Combine(themes, "Strings.en.xaml"));
+        var fa = LoadEntries(Path.Combine(themes, "Strings.fa.xaml"));
+        var mismatched = en.Keys.Intersect(fa.Keys)
+            .Where(k => !Placeholders(en[k]).SetEquals(Placeholders(fa[k])))
+            .OrderBy(k => k).ToList();
+        Assert.True(mismatched.Count == 0,
+            "Placeholder sets differ between en and fa for: " + string.Join(", ", mismatched));
+    }
+
+    [Fact]
+    public void Dictionaries_ContainTheV23Round3Keys()
+    {
+        var root = FindRepoRoot();
+        var themes = Path.Combine(root, "src", "NetworkDiagnostic.GUI", "Themes");
+        foreach (var file in new[] { "Strings.en.xaml", "Strings.fa.xaml" })
+        {
+            var keys = LoadKeys(Path.Combine(themes, file));
+            foreach (var prefix in new[]
+            {
+                "Str.Tools.Catalog.", "Str.Tools.Label.", "Str.Vm.Tools.Out.",
+                "Str.Vm.Dashboard.", "Str.Vm.History.", "Str.Vm.Reports.",
+                "Str.Vm.Timeline.", "Str.Vm.About.", "Str.Vm.Analytics.",
+                "Str.Vm.Topology.Detail", "Str.Vm.Monitoring.Gateway",
+                "Str.Vm.Monitoring.HttpSeriesLabel",
+            })
+                Assert.True(keys.Any(k => k.StartsWith(prefix, StringComparison.Ordinal)),
+                    $"{file} has no key starting with {prefix}.");
+            Assert.True(keys.Count >= 800,
+                $"{file} has {keys.Count} keys; the v2.3.0 round-3 dictionaries hold 800+.");
         }
     }
 

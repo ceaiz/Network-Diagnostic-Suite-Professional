@@ -4,6 +4,7 @@ using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Services;
+using NetworkDiagnostic.Core.Time;
 using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.Infrastructure.Repositories;
 using NetworkDiagnostic.Monitoring;
@@ -34,20 +35,57 @@ public sealed class Worker : BackgroundService
     private readonly HistoryTrendRepository _history;
     private readonly AppDiagnosticsLog _diagnostics;
     private readonly ILogger<Worker> _logger;
+    // Dashboard providers (v2.3.0): the concrete event repository (recent-events
+    // seed + EventRecorded feed), inventory/discovery/topology for the real
+    // topology graph, and the probe services for the SPA's quick tools — the
+    // same provider surface the GUI's WebDashboardService wires, backed by the
+    // engines/services this host already runs instead of view models.
+    private readonly EventRepository _eventRepo;
+    private readonly NetworkInventoryService _inventorySvc;
+    private readonly ILanDiscoveryService _discovery;
+    private readonly ITopologyService _topology;
+    private readonly IPingService _ping;
+    private readonly IDnsService _dns;
+    private readonly IHttpProbeService _http;
 
     private long _sessionId;
     private DashboardHttpServer? _dashboard;
     private string? _dashboardCertThumbprint;
     private readonly SemaphoreSlim _dashboardSync = new(1, 1);
 
+    // Live dashboard state, fed by the engine's SampleCollected and the event
+    // repository's EventRecorded (mirrors MonitoringViewModel's running stats:
+    // same buffers, same availability/EMA/stability formulas).
+    private readonly object _dashSync = new();
+    private readonly TimeSeriesBuffer _latSeries = new(6000);
+    private readonly TimeSeriesBuffer _lossSeries = new(6000);
+    private readonly TimeSeriesBuffer _jitSeries = new(6000);
+    private readonly TimeSeriesBuffer _dnsSeries = new(6000);
+    private readonly TimeSeriesBuffer _httpSeries = new(6000);
+    private readonly List<MonitorSampleModel> _recentSamples = [];
+    private readonly List<DashboardEventDto> _dashEvents = [];
+    private int _sampleCount;
+    private double _availabilityPercent = 100;
+    private double _avgLatency;
+    private double _stabilityScore;
+    private volatile string? _publicIp;
+    private DateTimeOffset _publicIpChecked = DateTimeOffset.MinValue;
+    private readonly SemaphoreSlim _topologySync = new(1, 1);
+    private object? _topologyCache;
+    private DateTimeOffset _topologyBuiltAt = DateTimeOffset.MinValue;
+
     public Worker(ISettingsService settings, ISessionStore sessions, MonitoringEngine engine,
         MultiTargetMonitor multiTarget, INotificationService notifications, IEventRecorder events,
         TelegramStatusService telegram, LanDiscoveryService scanner, SpeedTestService speedTest,
-        HistoryTrendRepository history, AppDiagnosticsLog diagnostics, ILogger<Worker> logger)
+        HistoryTrendRepository history, AppDiagnosticsLog diagnostics, ILogger<Worker> logger,
+        EventRepository eventRepo, NetworkInventoryService inventorySvc, ILanDiscoveryService discovery,
+        ITopologyService topology, IPingService ping, IDnsService dns, IHttpProbeService http)
     {
         _settings = settings; _sessions = sessions; _engine = engine; _multiTarget = multiTarget;
         _notifications = notifications; _events = events; _telegram = telegram; _scanner = scanner;
         _speedTest = speedTest; _history = history; _diagnostics = diagnostics; _logger = logger;
+        _eventRepo = eventRepo; _inventorySvc = inventorySvc; _discovery = discovery;
+        _topology = topology; _ping = ping; _dns = dns; _http = http;
     }
 
     private void Log(string category, string message)
@@ -81,6 +119,18 @@ public sealed class Worker : BackgroundService
         };
         _engine.Faulted += (_, ex) => LogFailure(DiagnosticsCategories.Service, "Monitoring engine fault", ex);
         _multiTarget.Faulted += (_, ex) => LogFailure(DiagnosticsCategories.MultiTarget, "Multi-target monitor fault", ex);
+
+        // Dashboard live state: engine samples feed the snapshot series/stats
+        // and push an SSE broadcast; every recorded event joins the feed.
+        _engine.SampleCollected += OnEngineSample;
+        _events.EventRecorded += OnEventRecorded;
+        try
+        {
+            var stored = await _eventRepo.QueryAsync(null, null, null, null, null, 30);
+            lock (_dashSync)
+                foreach (var e in stored) _dashEvents.Add(ToDashboardEvent(e));
+        }
+        catch (Exception ex) { LogFailure(DiagnosticsCategories.Dashboard, "Dashboard event seed", ex); }
 
         try { await StartEngineAsync(stoppingToken); }
         catch (Exception ex) { LogFailure(DiagnosticsCategories.Service, "Monitoring engine start", ex); }
@@ -212,23 +262,14 @@ public sealed class Worker : BackgroundService
     }
 
     // ── Web dashboard ──────────────────────────────────────────────────────
-    // The server is Core's DashboardHttpServer, as in the GUI. The rich SPA
-    // assets (DashboardAssets) live in the GUI project, which the service must
-    // not reference — so the service serves a minimal built-in status page
-    // instead of the full SPA. Snapshot/topology JSON, token auth, LAN and
-    // HTTPS options are honoured the same way.
-
-    private const string ServiceDashboardHtml = """
-        <!doctype html>
-        <html lang="en"><head><meta charset="utf-8">
-        <title>Network Diagnostic Monitor (service)</title></head>
-        <body style="font-family:Segoe UI,system-ui,sans-serif;background:#10161F;color:#E7EEF7;padding:24px">
-        <h1>Network Diagnostic Monitor — service host</h1>
-        <p>This dashboard is served by the Windows Service host. Live data is at
-        <a href="/api/snapshot" style="color:#5CA9EC">/api/snapshot</a>; the full
-        interactive dashboard is served by the desktop app when it runs.</p>
-        </body></html>
-        """;
+    // The server is Core's DashboardHttpServer, as in the GUI. Since v2.3.0
+    // the SPA assets (DashboardAssets) live in Core too, so this host serves
+    // the FULL dashboard — same page, manifest, service worker and icon as
+    // the desktop app — with every provider backed by the services running
+    // here: snapshot from the engine's live samples, topology from the real
+    // inventory/discovery/topology services, monitoring start/stop from the
+    // engine, and quick tools from the probe services. Token auth, LAN and
+    // HTTPS options are honoured the same way as in the GUI.
 
     private async Task SyncDashboardAsync()
     {
@@ -259,25 +300,12 @@ public sealed class Worker : BackgroundService
                 AccessToken = DashboardHttpServer.GenerateAccessToken(),
                 ReadOnlyToken = DashboardHttpServer.GenerateAccessToken(),
                 AllowLanAccess = settings.DashboardAllowLan,
-                Html = ServiceDashboardHtml,
-                SnapshotProvider = _ => Task.FromResult<object?>(new
-                {
-                    monitoring = new
-                    {
-                        state = _engine.State.ToString(),
-                        multiTargetState = _multiTarget.State.ToString(),
-                        targets = _multiTarget.Snapshots.Select(t => new
-                        {
-                            t.Name, t.Host, status = t.Status.ToString(), latencyMs = t.LastLatencyMs
-                        })
-                    },
-                    about = new { host = "service", version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0" }
-                }),
-                TopologyProvider = _ => Task.FromResult<object?>(new
-                {
-                    nodes = Array.Empty<object>(),
-                    edges = Array.Empty<object>()
-                }),
+                WebAppManifest = DashboardAssets.Manifest,
+                ServiceWorkerScript = DashboardAssets.ServiceWorker,
+                PwaIconPng = DashboardAssets.IconPng,
+                Html = DashboardAssets.ForLanguage(settings.DashboardLanguage),
+                SnapshotProvider = BuildDashboardSnapshotAsync,
+                TopologyProvider = BuildDashboardTopologyAsync,
                 StartMonitoring = async ct =>
                 {
                     try { await StartEngineAsync(ct); return (true, (string?)null); }
@@ -288,6 +316,7 @@ public sealed class Worker : BackgroundService
                     try { await StopEngineAsync(); return (true, (string?)null); }
                     catch (Exception ex) { return (false, ex.Message); }
                 },
+                RunProbe = RunDashboardProbeAsync,
                 Log = message => _diagnostics.Add(DiagnosticsCategories.Dashboard, message)
             });
             try
@@ -328,6 +357,248 @@ public sealed class Worker : BackgroundService
             Log(DiagnosticsCategories.Dashboard, "Dashboard stopped.");
         }
     }
+
+    // ── Dashboard providers (v2.3.0) ───────────────────────────────────────
+    // Same payload shapes as the GUI adapter (WebDashboardService): the SPA
+    // consumes monitoring{state,sampleCount,availabilityPercent,avgLatencyMs,
+    // stabilityScore}, about{version,runtime,publicIp}, events[{time,severity,
+    // category,message}] and series{lat,loss,jit,dns,http} of [unixSeconds,
+    // value] pairs, plus topology nodes/edges in the GUI's field layout.
+
+    private void OnEngineSample(object? sender, MonitorSampleModel sample)
+    {
+        lock (_dashSync)
+        {
+            _sampleCount++;
+            _latSeries.Add(sample.Timestamp, sample.InternetMs ?? 0);
+            _lossSeries.Add(sample.Timestamp, sample.LossPercent ?? 0);
+            if (sample.JitterMs.HasValue) _jitSeries.Add(sample.Timestamp, sample.JitterMs.Value);
+            if (sample.DnsMs.HasValue) _dnsSeries.Add(sample.Timestamp, sample.DnsMs.Value);
+            if (sample.HttpMs.HasValue) _httpSeries.Add(sample.Timestamp, sample.HttpMs.Value);
+            var upSamples = (_availabilityPercent / 100.0) * (_sampleCount - 1);
+            _availabilityPercent = (upSamples + (sample.InternetUp ? 1 : 0)) * 100.0 / _sampleCount;
+            if (sample.InternetMs.HasValue)
+                _avgLatency = _avgLatency == 0 ? sample.InternetMs.Value : _avgLatency * 0.9 + sample.InternetMs.Value * 0.1;
+            _recentSamples.Add(sample);
+            if (_recentSamples.Count > 300) _recentSamples.RemoveAt(0);
+            _stabilityScore = StabilityCalculator.Compute(_recentSamples);
+        }
+        var server = _dashboard;
+        if (server is { IsRunning: true })
+            _ = BroadcastDashboardAsync(server);
+    }
+
+    private async Task BroadcastDashboardAsync(DashboardHttpServer server)
+    {
+        try { await server.BroadcastAsync(); }
+        catch (Exception) { /* a failed broadcast must never surface into the engine loop */ }
+    }
+
+    private void OnEventRecorded(object? sender, NetworkEvent e)
+    {
+        lock (_dashSync)
+        {
+            _dashEvents.Insert(0, ToDashboardEvent(e));
+            while (_dashEvents.Count > 100) _dashEvents.RemoveAt(_dashEvents.Count - 1);
+        }
+    }
+
+    private static DashboardEventDto ToDashboardEvent(NetworkEvent e) => new(
+        e.Timestamp.ToUnixTimeSeconds(),
+        // The SPA's badge CSS classes are Critical/Warning/Informational/Good.
+        e.Severity == EventSeverity.Healthy ? "Good" : e.Severity.ToString(),
+        e.Category.ToString(),
+        e.Message);
+
+    private Task<object?> BuildDashboardSnapshotAsync(CancellationToken ct)
+    {
+        RefreshPublicIpIfStale();
+        int sampleCount; double availability, avgLatency, stability;
+        DashboardEventDto[] events;
+        Dictionary<string, double[][]> series;
+        lock (_dashSync)
+        {
+            sampleCount = _sampleCount;
+            availability = _availabilityPercent;
+            avgLatency = _avgLatency;
+            stability = _stabilityScore;
+            events = [.. _dashEvents.Take(30)];
+            series = new Dictionary<string, double[][]>
+            {
+                ["lat"] = Series(_latSeries),
+                ["loss"] = Series(_lossSeries),
+                ["jit"] = Series(_jitSeries),
+                ["dns"] = Series(_dnsSeries),
+                ["http"] = Series(_httpSeries)
+            };
+        }
+        return Task.FromResult<object?>(new
+        {
+            monitoring = new
+            {
+                state = _engine.State.ToString(),
+                sampleCount,
+                availabilityPercent = Math.Round(availability, 1),
+                avgLatencyMs = Math.Round(avgLatency, 1),
+                stabilityScore = Math.Round(stability, 0)
+            },
+            about = new
+            {
+                version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0",
+                runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
+                publicIp = _publicIp
+            },
+            events,
+            series
+        });
+    }
+
+    private static double[][] Series(TimeSeriesBuffer buffer)
+    {
+        var snap = buffer.SnapshotArray();
+        var result = new double[snap.Length][];
+        for (var i = 0; i < snap.Length; i++)
+            result[i] = [snap[i].Time.ToUnixTimeSeconds(), Math.Round(snap[i].Value, 2)];
+        return result;
+    }
+
+    private void RefreshPublicIpIfStale()
+    {
+        if (DateTimeOffset.UtcNow - _publicIpChecked < TimeSpan.FromMinutes(10)) return;
+        _publicIpChecked = DateTimeOffset.UtcNow;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                // GetPublicIpAsync lives on the concrete inventory service
+                // (not on INetworkInventoryService), which is why the Worker
+                // injects the concrete type — same as the GUI adapter does.
+                var result = await _inventorySvc.GetPublicIpAsync();
+                if (result.PublicIp is not null) _publicIp = result.PublicIp;
+            }
+            catch (Exception) { /* public IP is cosmetic for the dashboard */ }
+        });
+    }
+
+    /// <summary>
+    /// Real topology for /api/topology: inventory + a LAN discovery sweep fed
+    /// through the same ITopologyService the GUI uses. A full sweep takes
+    /// seconds, so the graph is cached for 60 s (the SPA polls every 5 s);
+    /// a failed sweep logs to the diagnostics log and serves the last good
+    /// graph, or the server's empty-graph shape when none exists yet.
+    /// </summary>
+    private async Task<object?> BuildDashboardTopologyAsync(CancellationToken ct)
+    {
+        lock (_dashSync)
+        {
+            if (_topologyCache is not null && DateTimeOffset.UtcNow - _topologyBuiltAt < TimeSpan.FromSeconds(60))
+                return _topologyCache;
+        }
+        await _topologySync.WaitAsync(ct);
+        try
+        {
+            lock (_dashSync)
+            {
+                if (_topologyCache is not null && DateTimeOffset.UtcNow - _topologyBuiltAt < TimeSpan.FromSeconds(60))
+                    return _topologyCache;
+            }
+            var inventory = await _inventorySvc.CollectAsync(includeWifi: true, resolvePublicIp: false, ct);
+            var hosts = await _discovery.DiscoverAsync(600, 32, ct);
+            var graph = await _topology.BuildAsync(inventory, hosts, ct);
+            var dto = (object)new
+            {
+                nodes = graph.Nodes.Select(n => new
+                {
+                    n.Id, n.Label, ip = n.IpAddress, kind = n.Kind,
+                    status = n.Reachable ? "online" : "offline", latencyMs = n.LatencyMs, n.X, n.Y
+                }),
+                edges = graph.Edges.Select(e => new { from = e.FromId, to = e.ToId, verified = e.Verified, relation = e.Relation })
+            };
+            lock (_dashSync) { _topologyCache = dto; _topologyBuiltAt = DateTimeOffset.UtcNow; }
+            return dto;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            LogFailure(DiagnosticsCategories.Dashboard, "Dashboard topology build", ex);
+            lock (_dashSync) return _topologyCache ?? new { nodes = Array.Empty<object>(), edges = Array.Empty<object>() };
+        }
+        finally { _topologySync.Release(); }
+    }
+
+    /// <summary>Quick tools for POST /api/tools/run: the same probe services
+    /// and result trimming as the GUI adapter.</summary>
+    private async Task<(bool Ok, string? Error, object? Result)> RunDashboardProbeAsync(
+        DashboardProbeRequest request, CancellationToken ct)
+    {
+        try
+        {
+            switch (request.Tool)
+            {
+                case "ping":
+                {
+                    var ping = await _ping.PingOnceAsync(request.Target, 2000, ct);
+                    var stats = ping.Statistics;
+                    return (true, null, (object)new
+                    {
+                        tool = "ping",
+                        target = request.Target,
+                        sent = stats.Sent,
+                        received = stats.Received,
+                        lossPercent = Math.Round(stats.PacketLossPercent, 1),
+                        averageMs = stats.AverageMs is { } avg ? Math.Round(avg, 1) : (double?)null,
+                        reachable = stats.Received > 0
+                    });
+                }
+                case "dns":
+                {
+                    var answer = await _dns.QueryAsync(request.Target, "A", null, 3000, ct);
+                    return (true, null, (object)new
+                    {
+                        tool = "dns",
+                        target = request.Target,
+                        success = answer.Success,
+                        elapsedMs = Math.Round(answer.ElapsedMs, 1),
+                        answers = answer.Answers,
+                        error = answer.Error
+                    });
+                }
+                case "http":
+                {
+                    var url = request.Target.Contains("://", StringComparison.Ordinal)
+                        ? request.Target
+                        : "https://" + request.Target;
+                    var probe = await _http.ProbeAsync(url, 5000, ct);
+                    return (true, null, (object)new
+                    {
+                        tool = "http",
+                        target = url,
+                        success = probe.Success,
+                        statusCode = probe.StatusCode,
+                        totalMs = Math.Round(probe.TotalMs, 1),
+                        dnsMs = Math.Round(probe.DnsMs, 1),
+                        tcpMs = Math.Round(probe.TcpMs, 1),
+                        tlsMs = Math.Round(probe.TlsMs, 1),
+                        ttfbMs = Math.Round(probe.TtfbMs, 1),
+                        error = probe.Error
+                    });
+                }
+                default:
+                    return (false, $"Unknown tool '{request.Tool}'. Use ping, dns or http.", null);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "The probe timed out.", null);
+        }
+        catch (Exception ex)
+        {
+            LogFailure(DiagnosticsCategories.Dashboard, "Dashboard quick tool", ex);
+            return (false, "The probe failed.", null);
+        }
+    }
+
+    private sealed record DashboardEventDto(long Time, string Severity, string Category, string Message);
 
     // ── Device watch ───────────────────────────────────────────────────────
 

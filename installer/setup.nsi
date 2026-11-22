@@ -9,11 +9,15 @@
 ;    - The workflow publishes with:  --output publish   (repo root)
 ;    - This script reads:            ..\publish\NetworkDiagnosticSuiteProfessional.exe
 ;      (relative to this file => <repo-root>\publish\)
+;    - Since v2.3.0 the GUI publish output also carries the Windows Service
+;      host in ..\publish\Service\ (the GUI csproj's PublishServiceHost target
+;      publishes the Service project there), installed to $INSTDIR\Service.
 ; ============================================================
 
 Unicode true
 
 !include "MUI2.nsh"
+!include "LogicLib.nsh"
 
 !ifndef APPVERSION
   ; Clearly-marked LOCAL fallback only — CI always passes the real version via -DAPPVERSION.
@@ -23,6 +27,7 @@ Unicode true
 !define APPNAME       "Network Diagnostic Suite Professional"
 !define APPSUBKEY     "NetworkDiagnosticSuiteProfessional"
 !define EXENAME       "NetworkDiagnosticSuiteProfessional.exe"
+!define SVCNAME       "Network Diagnostic Monitor"
 !define SRCDIR        "..\publish"
 ; Versioned installer name — must match .github/workflows/installer.yml and the docs.
 !define OUTFILE       "NetworkDiagnosticSuite-Setup-${APPVERSION}.exe"
@@ -37,6 +42,14 @@ SetCompressor /SOLID lzma
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXENAME}"
 !define MUI_FINISHPAGE_RUN_TEXT "Run ${APPNAME} after setup"
+; Windows Service note (v2.3.0): this installer runs per-user
+; (RequestExecutionLevel user), so it CANNOT register the service — it only
+; copies the service files. The finish page says so, and offers the shipped
+; README-SERVICE.txt (English + Farsi) with the elevated registration steps.
+!define MUI_FINISHPAGE_TEXT "Setup has finished installing ${APPNAME} on your computer.$\r$\n$\r$\nNote: the Windows Service host was copied to the Service subfolder, but the service is NOT registered — registering a Windows service needs elevation and this installer runs per-user. To register it, open an elevated PowerShell in the Service folder and run install-service.ps1 (see README-SERVICE.txt there)."
+!define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\Service\README-SERVICE.txt"
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "Show the Windows Service setup instructions (registration needs elevation)"
+!define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -58,11 +71,22 @@ Section "Install"
   SetOutPath "$INSTDIR"
   File "${SRCDIR}\${EXENAME}"
 
+  ; Windows Service host (v2.3.0): files only — the service exe, its runtime
+  ; files, install-service.ps1 / uninstall-service.ps1 and README-SERVICE.txt,
+  ; all from the publish output's Service\ subfolder. Registration is NOT done
+  ; here (needs elevation; this installer is per-user): the bundled
+  ; install-service.ps1, run from an elevated PowerShell, is the registration
+  ; path — the finish page tells the user exactly that.
+  SetOutPath "$INSTDIR\Service"
+  File /r "${SRCDIR}\Service\*.*"
+  SetOutPath "$INSTDIR"
+
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   ; Start Menu shortcuts
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${EXENAME}"
+  CreateShortcut "$SMPROGRAMS\${APPNAME}\Windows Service folder.lnk" "$INSTDIR\Service"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
 
   ; Desktop shortcut
@@ -83,11 +107,26 @@ SectionEnd
 Section "Uninstall"
   SetShellVarContext current
 
+  ; Best-effort service removal (v2.3.0): stop + delete the Windows Service
+  ; ONLY if it exists (guarded by the sc query exit code). This uninstaller
+  ; runs per-user, so without elevation sc.exe will refuse and the attempt
+  ; just logs — the file removal below still proceeds, and the elevated
+  ; uninstall-service.ps1 in the Service folder is the reliable deregistration
+  ; path (run it BEFORE uninstalling if the service was registered).
+  nsExec::ExecToLog 'sc query "${SVCNAME}"'
+  Pop $0
+  ${If} $0 == 0
+    nsExec::ExecToLog 'sc stop "${SVCNAME}"'
+    nsExec::ExecToLog 'sc delete "${SVCNAME}"'
+  ${EndIf}
+
   Delete "$INSTDIR\${EXENAME}"
+  RMDir /r "$INSTDIR\Service"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 
   Delete "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk"
+  Delete "$SMPROGRAMS\${APPNAME}\Windows Service folder.lnk"
   Delete "$SMPROGRAMS\${APPNAME}\Uninstall.lnk"
   RMDir "$SMPROGRAMS\${APPNAME}"
 

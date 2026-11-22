@@ -85,8 +85,8 @@ public partial class MonitoringPage : UserControl
         DnsChart.SetTimeSeries("DNS response (ms)", "ms",
             [new TimeSeries("DNS", ToPoints(dns))]);
         var http = vm.HttpSeries.Snapshot();
-        HttpChart.SetTimeSeries("HTTP response (ms)", "ms",
-            [new TimeSeries("HTTP", ToPoints(http))]);
+        HttpChart.SetTimeSeries(MonitoringViewModel.HttpSeriesLabel, "ms",
+            [new TimeSeries(MonitoringViewModel.HttpSeriesLabel, ToPoints(http))]);
     }
 
     private static IReadOnlyList<TimePoint> ToPoints((DateTimeOffset[] Times, double[] Values) snapshot)

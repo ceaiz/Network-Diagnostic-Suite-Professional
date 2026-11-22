@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Scoring;
 using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.Infrastructure.Database;
 
@@ -31,12 +32,70 @@ public sealed class SessionRepository : ISessionStore
     {
         await using var c = _db.OpenConnection();
         await using var cmd = c.CreateCommand();
-        cmd.CommandText = "UPDATE sessions SET ended_at=$e, quality_score=$q, notes=COALESCE($notes,notes) WHERE id=$id";
+        // v2.3.0 (Task 2a): completing an already-closed session is a no-op. The
+        // monitoring engine now closes its session itself when its loop ends, and
+        // callers (view model / service worker) still call CompleteSessionAsync
+        // afterwards — the first close must win so EndedAt and the QualityScorer
+        // score are never overwritten by a later, lesser close.
+        cmd.CommandText = "UPDATE sessions SET ended_at=$e, quality_score=$q, notes=COALESCE($notes,notes) WHERE id=$id AND ended_at IS NULL";
         cmd.Parameters.AddWithValue("$e", DateTimeOffset.UtcNow.ToString("O"));
         cmd.Parameters.AddWithValue("$q", qualityScore.HasValue ? qualityScore.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("$notes", (object?)notes ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$id", sessionId);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// v2.3.0 (Task 2a): closes every persisted session whose ended_at IS NULL —
+    /// sessions orphaned by a crash, a kill, or an exit path that never completed
+    /// them (the session_19.json defect). EndedAt is the session's last sample or
+    /// event timestamp (StartedAt when it has neither — never "now", which would
+    /// fabricate a duration), the score comes from <see cref="QualityScorer"/>
+    /// over the stored detail, and recovery closes append a "[Recovered]" marker
+    /// to Notes (the sessions table has no recovered column and migrations are
+    /// out of scope, so Notes is the marker that survives export). The UPDATE
+    /// re-checks ended_at IS NULL, so an already-closed session is never
+    /// re-closed or re-scored and repeat calls are no-ops.
+    /// </summary>
+    public async Task<int> CloseOpenSessionsAsync(bool markRecovered)
+    {
+        List<long> openIds;
+        await using (var c = _db.OpenConnection())
+        {
+            await using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT id FROM sessions WHERE ended_at IS NULL ORDER BY id";
+            openIds = [];
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync()) openIds.Add(r.GetInt64(0));
+        }
+
+        var closed = 0;
+        foreach (var id in openIds)
+        {
+            var detail = await GetSessionDetailAsync(id);
+            if (detail is null || detail.Session.EndedAt is not null) continue;
+            var endedAt = detail.MonitorSamples.Select(s => s.Timestamp)
+                .Concat(detail.Events.Select(e => e.Timestamp))
+                .DefaultIfEmpty(detail.Session.StartedAt).Max();
+            var input = new SessionAnalysisInput(detail.PingResults, detail.DnsResults,
+                detail.Traceroutes, detail.HttpResults, detail.MonitorSamples,
+                detail.Bandwidth, detail.Inventory, []);
+            var (score, _) = new QualityScorer().Score(input, new ScoringWeights());
+            var notes = detail.Session.Notes;
+            if (markRecovered)
+                notes = string.IsNullOrWhiteSpace(notes) ? "[Recovered]"
+                    : notes.Contains("[Recovered]", StringComparison.Ordinal) ? notes
+                    : notes + " [Recovered]";
+            await using var c = _db.OpenConnection();
+            await using var cmd = c.CreateCommand();
+            cmd.CommandText = "UPDATE sessions SET ended_at=$e, quality_score=$q, notes=$notes WHERE id=$id AND ended_at IS NULL";
+            cmd.Parameters.AddWithValue("$e", endedAt.ToString("O"));
+            cmd.Parameters.AddWithValue("$q", score);
+            cmd.Parameters.AddWithValue("$notes", (object?)notes ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$id", id);
+            closed += await cmd.ExecuteNonQueryAsync();
+        }
+        return closed;
     }
 
     public async Task<IReadOnlyList<SessionSummary>> ListSessionsAsync(SessionFilter filter)
@@ -98,6 +157,16 @@ public sealed class SessionRepository : ISessionStore
         var samples = await ReadSamples(c, sessionId);
         var events = await ReadEvents(c, sessionId);
         var inventory = await ReadInventory(c, sessionId);
+        // v2.3.0 (Task 2b): monitor sessions persist ONLY monitor_samples rows —
+        // the per-probe measurements were never written to the diagnostics detail
+        // tables, so exports (and reports) showed empty Ping/Dns/Http arrays for
+        // sessions like session 19 despite five real samples existing. Where a
+        // detail table is empty, map the recorded sample measurements into it
+        // (see the WithSample* helpers). Types with no per-sample source
+        // (traceroutes, ports, LAN hosts) stay empty — nothing is invented.
+        pings = WithSamplePings(session, pings, samples);
+        dns = WithSampleDns(session, dns, samples);
+        http = WithSampleHttp(session, http, samples);
         return new SessionDetail(session, pings, dns, traces, http, ports, lan, bandwidth, mtu, samples, events, inventory);
     }
 
@@ -154,6 +223,94 @@ public sealed class SessionRepository : ISessionStore
     {
         await _db.BackupAsync(destinationPath);
         return destinationPath;
+    }
+
+    // ── v2.3.0 (Task 2b): sample-derived detail for monitor sessions ─────────
+    // A monitor sample records exactly one gateway ping (GatewayMs/GatewayUp),
+    // one DNS lookup (DnsMs/DnsOk) and one HTTP probe (HttpMs/HttpOk) per tick.
+    // The mappings below expose those recorded measurements in the detail
+    // arrays; fields a sample never recorded stay null/empty rather than being
+    // fabricated (no ping jitter, no DNS answers, no HTTP status code or
+    // phase timings). Synthesis only fills an EMPTY stored list, so a session
+    // with real detail rows — including one imported from an export, whose
+    // synthesized rows were persisted on import — is returned unchanged and
+    // never double-counts.
+
+    private static List<PingResult> WithSamplePings(DiagnosticSession session, List<PingResult> stored, List<MonitorSampleModel> samples)
+    {
+        if (stored.Count > 0 || samples.Count == 0) return stored;
+        var gateway = ParseNoteTarget(session.Notes, "Gateway");
+        var target = gateway ?? "gateway";
+        var results = new List<PingResult>();
+        foreach (var s in samples)
+        {
+            // GatewayMs is null when no gateway probe ran (auto gateway); a
+            // failed probe against a KNOWN gateway still counts as a ping.
+            if (s.GatewayMs is null && !(gateway is not null && !s.GatewayUp)) continue;
+            var ok = s.GatewayUp && s.GatewayMs is not null;
+            results.Add(new PingResult(target,
+                [new PingPacket(1, ok, s.GatewayMs, null, ok ? "Success" : "TimedOut", s.Timestamp)],
+                new PingStatistics(target, 1, ok ? 1 : 0, ok ? 0 : 100,
+                    s.GatewayMs, s.GatewayMs, s.GatewayMs, s.GatewayMs, null, null, EndpointFamily.Unknown),
+                s.Timestamp));
+        }
+        return results;
+    }
+
+    private static List<DnsAnswer> WithSampleDns(DiagnosticSession session, List<DnsAnswer> stored, List<MonitorSampleModel> samples)
+    {
+        if (stored.Count > 0 || samples.Count == 0) return stored;
+        // The queried name is recorded in the notes of engine-closed sessions;
+        // older sessions never stored it, so the probe label "dns" is used —
+        // the elapsed time, success flag and timestamp are always the sample's.
+        var name = ParseNoteTarget(session.Notes, "DNS") ?? "dns";
+        var results = new List<DnsAnswer>();
+        foreach (var s in samples)
+        {
+            if (s.DnsMs is null && s.DnsOk) continue;
+            results.Add(new DnsAnswer(name, "A", "System", s.DnsOk, s.DnsMs ?? 0,
+                [], s.DnsOk ? null : "DNS probe failed.", s.Timestamp));
+        }
+        return results;
+    }
+
+    private static List<HttpProbeResultModel> WithSampleHttp(DiagnosticSession session, List<HttpProbeResultModel> stored, List<MonitorSampleModel> samples)
+    {
+        if (stored.Count > 0 || samples.Count == 0) return stored;
+        // Same target caveat as DNS: real URL when the notes carry it, else the
+        // probe label "http". Only the total time was recorded per sample, so
+        // the phase timings are 0 and the status code stays null.
+        var url = ParseNoteTarget(session.Notes, "HTTP") ?? "http";
+        var results = new List<HttpProbeResultModel>();
+        foreach (var s in samples)
+        {
+            if (s.HttpMs is null && s.HttpOk) continue;
+            results.Add(new HttpProbeResultModel(url, s.HttpOk, 0, 0, 0, 0, s.HttpMs ?? 0,
+                null, null, 0, null, null, null, null,
+                new Dictionary<string, string>(), s.HttpOk ? null : "HTTP probe failed.", s.Timestamp));
+        }
+        return results;
+    }
+
+    /// <summary>Reads a "Key: value" target out of session notes, accepting both the
+    /// creation format ("Gateway: youtube.com", optionally suffixed " (service)" or
+    /// " [Recovered]") and the engine close format ("Gateway: X; Internet: Y; DNS: Z; HTTP: W").
+    /// Returns null for a missing key or the "auto" placeholder.</summary>
+    private static string? ParseNoteTarget(string? notes, string key)
+    {
+        if (string.IsNullOrWhiteSpace(notes)) return null;
+        var idx = notes.IndexOf(key + ":", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return null;
+        var rest = notes[(idx + key.Length + 1)..];
+        var end = rest.IndexOfAny([';', '\n']);
+        if (end >= 0) rest = rest[..end];
+        rest = rest.Trim();
+        var paren = rest.IndexOf(" (", StringComparison.Ordinal);
+        if (paren >= 0) rest = rest[..paren];
+        var bracket = rest.IndexOf(" [", StringComparison.Ordinal);
+        if (bracket >= 0) rest = rest[..bracket];
+        rest = rest.Trim();
+        return string.IsNullOrEmpty(rest) || rest.Equals("auto", StringComparison.OrdinalIgnoreCase) ? null : rest;
     }
 
     private static async Task<DiagnosticSession?> ReadSession(SqliteConnection c, long id)

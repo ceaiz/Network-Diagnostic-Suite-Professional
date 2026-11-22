@@ -8,6 +8,16 @@ Honest, verifiable limitations — the application never claims more than it mea
   suite, and all non-GUI projects (`net10.0`) are cross-platform.
 - Wi-Fi details come from `netsh wlan show interfaces` / `netsh wlan show networks mode=bssid`;
   localized Windows output or missing fields are reported as "Not Available".
+- **Cold startup (2.3.0):** the window is shown after only the synchronous minimum
+  (theme/language); database initialization + migrations run on a background task and the
+  remaining services start deferred after first paint, with per-machine milestone timings
+  recorded on the Diagnostics Log page. One known cold-start cost remains and is set by the
+  installer workflow, not the repo: the single-file bundle is published with in-bundle
+  compression enabled (`-p:EnableCompressionInSingleFile=true` on the workflow's command
+  line, which overrides the project file's `false`), so Windows decompresses the bundle on
+  every cold launch. Removing that workflow flag (at the price of a larger exe) is the
+  recommended follow-up; it has not been applied because workflow files are outside the
+  app's change surface.
 
 ## Diagnostics
 
@@ -68,6 +78,15 @@ Honest, verifiable limitations — the application never claims more than it mea
 - Monitoring profiles are edited in the Settings page (1.9.0; the definitions still live in
   `settings.json`). A profile may set its own gateway target (1.9.0); a profile without one
   leaves the Monitoring page's gateway field in charge.
+- The monitor's **HTTP sample is a lightweight HEAD request's response time** (labelled
+  "HTTP response (HEAD)"; a ranged GET is the fallback when a server rejects HEAD) — it is
+  deliberately *not* a page-load time. Before 2.3.0 it downloaded the page body (up to
+  10 MB) and reported that as the response time.
+- The **gateway target is expected to be the LAN gateway.** Since 2.3.0 the app warns
+  (Monitoring page + Settings profile save) when the configured gateway equals the internet
+  target, is a public hostname/address, or shows an implausible LAN latency — in those
+  cases the Gateway and Internet series measure nearly the same path and LAN-specific
+  latency/jitter warnings can mislead. It is a warning only; monitoring still runs.
 - Scheduled diagnostics (1.8.0) run while the app is running (including minimized to the tray),
   and a missed interval catches up with one run. With **Windows Task Scheduler** mode (1.9.0)
   they also run while the app is closed: the registered task launches the app headlessly
@@ -198,17 +217,25 @@ Honest, verifiable limitations — the application never claims more than it mea
   upstream forwarders (router/ISP), so "Consistent" means "no local evidence of
   a leak", not a guarantee — a true egress verdict would need an authoritative
   log server the app does not operate.
-- **Windows Service host** (2.2.0, `NetworkDiagnostic.Service`): runs the monitoring
+- **Windows Service host** (`NetworkDiagnostic.Service`): runs the monitoring
   engine, multi-target monitor, notifications, Telegram commands, device watcher,
-  scheduled speed tests and the dashboard headlessly. Differences from the GUI
-  host: it serves a **minimal built-in status page** instead of the full SPA
-  (the SPA assets live in the GUI project), topology snapshot providers return
-  an empty graph, and the Telegram /report summary is engine-based (no session
-  store). It is **not part of the installer** — publish the project and use the
-  bundled `install-service.ps1`. DPAPI CurrentUser secrets (bot token, passwords)
-  are unreadable under a different service account (e.g. LocalSystem): run the
-  service under the same user account as the GUI for settings parity, and note
-  session-0 has no UI/tray/widget.
+  scheduled speed tests and the dashboard headlessly. Since 2.3.0 it serves the
+  **full dashboard SPA** (the assets moved to Core, shared with the GUI host),
+  backed by real providers — live snapshot, topology through the same
+  `ITopologyService` the GUI uses — and Telegram /report reads the **real session
+  store** (this host opens the same `data.db` as the GUI; the live engine summary
+  is only its fallback). It also **ships in the installer**: the GUI publish
+  carries a `Service\` folder (a loose multi-file publish of the service project,
+  produced by a publish target in the GUI project) and NSIS installs it next to
+  the app with `install-service.ps1` / `uninstall-service.ps1` and
+  `README-SERVICE.txt`. The installer runs per-user and therefore **cannot
+  register the service** — registration still requires running the bundled
+  `install-service.ps1` from an elevated PowerShell, which the installer's finish
+  page states; the uninstaller only best-effort stops/deletes a registered
+  service of that name, so deregister with the script first. DPAPI CurrentUser
+  secrets (bot token, passwords) are unreadable under a different service account
+  (e.g. LocalSystem): run the service under the same user account as the GUI for
+  settings parity, and note session-0 has no UI/tray/widget.
 - **Packet capture** needs the **Npcap** driver on Windows for the SharpPcap backend; without
   it, the fallback is a raw-socket capture that records **IP packets only** (no Ethernet
   headers, `LINKTYPE_RAW`) and requires running the app elevated. Captures are bounded
@@ -230,27 +257,48 @@ Honest, verifiable limitations — the application never claims more than it mea
 - **GUI localization** (`GuiLanguage`, 2.0.0) covers the window chrome, navigation, Dashboard
   and Settings; since 2.1.0 the deep pages' XAML-declared strings are in the dictionaries
   too, so Persian mode covers the pages' labels, headers and buttons. Since 2.2.0
-  (372 keys per dictionary) the floating mini widget (placeholders + live text) and
-  the runtime status/toast text of the Monitoring, Settings, Topology, Diagnostics
-  and Diagnostics Log view models also use the dictionaries. Still English: the
-  Tools view model's tool-output surface (`Append(...)` result text — a log-like
-  surface, ~168 call sites) and its tool catalogue names/descriptions, most of the
-  Dashboard/History/Reports/Timeline/About/Analytics view models' runtime strings,
-  node-detail text in the Topology view model, and stage/result text in the
-  Diagnostics view model. Persisted event/notification message text stays English
-  by design. The web dashboard language remains a separate setting
+  the floating mini widget and the main view models' status/toast text use the
+  dictionaries, and since 2.3.0 (**834 keys per dictionary**, parity- and
+  placeholder-verified) so do the Tools view model's tool-output surface (the
+  template-built lines of its ~168 `Append(...)` sites) and tool catalogue, the
+  Dashboard/History/Reports/Timeline/About/Analytics runtime strings, Topology
+  node details, Diagnostics stage/result text, and the gateway-target warnings.
+  What still remains English, precisely: **protocol identifiers that code matches
+  literally** — the 11 Diagnostics stage names, the 5 report-type and 12 section
+  names in the Reports pickers, the Timeline severity/category filter values, and
+  the Monitoring `State`/`MultiTargetState` enum-name strings; **data passed
+  through localized templates** — DNS answers, WHOIS raw text, plugin output lines,
+  certificate subjects, Core-produced findings/evidence (incl. the topology
+  snapshot-diff lines and the NAT summary), and a few Core error strings rethrown
+  as-is (subnet parsing, bandwidth result errors); **a small out-of-round
+  remainder** — Settings dialog titles/filters and a few toasts (~33 literals,
+  ~15 of them persisted-setting identifiers), 3 Main-window status strings, 4
+  Diagnostics-Log summary fragments, and the update service's result messages;
+  and **persisted text by design** — event/notification messages, session names,
+  and generated report content stay English. One behavioural caveat: dashboard
+  card titles are localized, so a `DashboardWidgetOrder` saved in one language
+  does not match titles in the other and the canonical order applies until
+  re-saved. The web dashboard language remains a separate setting
   (`DashboardLanguage`).
 
 ## Verification boundary
 
 - This source tree was **compiled and unit/integration/performance-tested on Linux with the
-  .NET 10 SDK** (581 tests at v2.2.0 packaging time: 460 unit + 104 integration + 2
-  performance + 15 GUI asset tests; the dashboard-HTTP integration tests and the
+  .NET 10 SDK** (610 tests at v2.3.0 packaging time: 477 unit + 111 integration + 2
+  performance + 20 GUI asset tests; the dashboard-HTTP integration tests and the
   GuiAssetTests cannot execute in the Linux packaging sandbox — loopback listeners
   are blocked and the WindowsDesktop runtime is absent — and are exercised by the
-  Windows CI job instead; locally the parameterless unit facts were executed via
-  a harness over the built assemblies, 263/263 passing including all 43 new v2.2
-  tests). The WPF runtime behaviors — window
+  Windows CI job instead; locally the parameterless facts were executed via
+  a harness over the built assemblies: unit 280/280 passing, integration 74/100
+  passing with the 26 failures being exactly the sandbox-blocked dashboard-HTTP
+  facts, GUI asset 12/12 passing, including all 27 new v2.3 tests). The
+  installer layout for the new `Service\` folder was verified with the workflow's
+  exact publish command in the sandbox (cross-published from Linux); the service
+  executable itself can only run on Windows. Startup timings quoted for 2.3.0 come
+  from a harness over the platform-agnostic pre-window sequence in this sandbox —
+  WPF first-frame and Windows single-file extraction are not measurable here, and
+  the app now records real startup milestones per machine on the Diagnostics Log
+  page. The WPF runtime behaviors — window
   launch, keyboard focus visuals, tray icon, chart rendering on screen, the floating
   widget and the topology map's live colours — require a Windows machine
   and were verified only by compilation and code review. Build and run on Windows first:

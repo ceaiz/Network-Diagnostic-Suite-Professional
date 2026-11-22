@@ -1,4 +1,5 @@
 using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Scoring;
 using NetworkDiagnostic.Core.Validation;
 using NetworkDiagnostic.Domain.Models;
 
@@ -112,6 +113,17 @@ public sealed class MonitoringEngine
     private readonly IHttpProbeService _http;
     private readonly IEventRecorder _events;
     private readonly IMeasurementPersistence _persister;
+    // v2.3.0 (Task 2a): optional session store + scorer so the ENGINE closes its
+    // own session when the loop ends. Before this, only MonitoringViewModel.StopAsync
+    // completed the session — every other stop path (app exit via App.ExitCleanupAsync,
+    // the service host, a dashboard stop that bypassed the view model, an externally
+    // cancelled loop) left the session open forever (session_19.json: EndedAt and
+    // QualityScore null). Optional so existing constructions/tests are unchanged;
+    // both DI hosts register ISessionStore and IQualityScorer.
+    private readonly ISessionStore? _sessionStore;
+    private readonly IQualityScorer _scorer;
+    private long _activeSessionId;
+    private string? _activeGateway;
     private readonly object _sync = new();
     private CancellationTokenSource? _cts;
     private Task? _loop;
@@ -129,9 +141,12 @@ public sealed class MonitoringEngine
     private DateTimeOffset _oldestPendingSample = DateTimeOffset.MinValue;
 
     public MonitoringEngine(IPingService ping, IDnsService dns, IHttpProbeService http,
-        IEventRecorder events, IMeasurementPersistence persister)
+        IEventRecorder events, IMeasurementPersistence persister,
+        ISessionStore? sessionStore = null, IQualityScorer? scorer = null)
     {
         _ping = ping; _dns = dns; _http = http; _events = events; _persister = persister;
+        _sessionStore = sessionStore;
+        _scorer = scorer ?? new QualityScorer();
     }
 
     public MonitoringState State { get { lock (_sync) { return _loop is null || _loop.IsCompleted ? MonitoringState.Stopped : _paused ? MonitoringState.Paused : MonitoringState.Running; } } }
@@ -159,6 +174,8 @@ public sealed class MonitoringEngine
                 throw new InvalidOperationException("A monitoring loop is already running. Stop it before starting a new one.");
             _paused = false;
             _targets = ProbeTargets.Normalized(targets);
+            _activeSessionId = sessionId;
+            _activeGateway = gateway;
             _pendingSamples.Clear();
             _oldestPendingSample = DateTimeOffset.MinValue;
             _cts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
@@ -212,7 +229,14 @@ public sealed class MonitoringEngine
             if (loop is not null)
             {
                 try { await loop.WaitAsync(TimeSpan.FromSeconds(10)); }
-                catch (TimeoutException) { }
+                catch (TimeoutException ex)
+                {
+                    // v2.3.0 (Task 3): the loop not draining within the stop
+                    // budget used to vanish here; surface it like any other
+                    // engine fault (both hosts record Faulted in the
+                    // diagnostics log).
+                    RaiseFault(ex);
+                }
                 catch (OperationCanceledException) { }
                 catch (ObjectDisposedException) { }
             }
@@ -371,7 +395,46 @@ public sealed class MonitoringEngine
             // Flush whatever is left so stopping never loses the tail of the session.
             try { await FlushSamplesAsync(sessionId); }
             catch (Exception ex) { RaiseFault(ex); }
+            // v2.3.0 (Task 2a): the loop ending — StopAsync, external cancellation,
+            // any exit path — closes the session. A failure here is surfaced like
+            // any other fault and leaves the session open for startup recovery
+            // (ISessionStore.CloseOpenSessionsAsync) on the next launch.
+            try { await CloseActiveSessionAsync(); }
+            catch (Exception ex) { RaiseFault(ex); }
         }
+    }
+
+    /// <summary>
+    /// v2.3.0 (Task 2a): scores the active session from its persisted detail with
+    /// <see cref="QualityScorer"/> and completes it. Runs at most once per start
+    /// (the active id is claimed under the lock) and never touches an
+    /// already-closed session, so a caller's own CompleteSessionAsync afterwards
+    /// (view model, service worker) becomes a harmless no-op in the store.
+    /// The close notes record every probe target ("Gateway: …; Internet: …;
+    /// DNS: …; HTTP: …") — a superset of the creation notes — so session export
+    /// can attribute the per-sample measurements to their real targets.
+    /// </summary>
+    private async Task CloseActiveSessionAsync()
+    {
+        long sessionId;
+        string? gateway;
+        ProbeTargets targets;
+        lock (_sync)
+        {
+            sessionId = _activeSessionId;
+            _activeSessionId = 0;
+            gateway = _activeGateway;
+            targets = _targets;
+        }
+        if (sessionId <= 0 || _sessionStore is null) return;
+        var detail = await _sessionStore.GetSessionDetailAsync(sessionId);
+        if (detail is null || detail.Session.EndedAt is not null) return;
+        var input = new SessionAnalysisInput(detail.PingResults, detail.DnsResults,
+            detail.Traceroutes, detail.HttpResults, detail.MonitorSamples,
+            detail.Bandwidth, detail.Inventory, []);
+        var (score, _) = _scorer.Score(input, new ScoringWeights());
+        var notes = $"Gateway: {gateway ?? "auto"}; Internet: {targets.InternetHost}; DNS: {targets.DnsName}; HTTP: {targets.HttpUrl}";
+        await _sessionStore.CompleteSessionAsync(sessionId, score, notes);
     }
 
     /// <summary>Writes the buffered samples in one batch. The batch is moved out of the
@@ -392,24 +455,31 @@ public sealed class MonitoringEngine
         catch { /* a faulting subscriber must never kill the loop */ }
     }
 
+    // v2.3.0 (Task 3): the probe services report ordinary failures (no reply,
+    // DNS error, HTTP error) as unsuccessful RESULT objects, so an exception
+    // escaping one of them is an unexpected fault, not a "target down" reading.
+    // It still degrades to a null probe result (the sample marks the target
+    // down, as before), but it is now surfaced through Faulted — which both
+    // hosts record in the diagnostics log — instead of vanishing silently and
+    // being indistinguishable from a genuine outage.
     private async Task<PingResult?> TryPingAsync(string target, CancellationToken ct)
     {
         try { return await _ping.PingOnceAsync(target, 1200, ct); }
         catch (OperationCanceledException) { throw; }
-        catch (Exception) { return null; }
+        catch (Exception ex) { RaiseFault(ex); return null; }
     }
 
     private async Task<DnsAnswer?> TryDnsAsync(string dnsName, CancellationToken ct)
     {
         try { return await _dns.QueryAsync(dnsName, "A", null, 1800, ct); }
         catch (OperationCanceledException) { throw; }
-        catch (Exception) { return null; }
+        catch (Exception ex) { RaiseFault(ex); return null; }
     }
 
     private async Task<HttpProbeResultModel?> TryHttpAsync(string httpUrl, CancellationToken ct)
     {
         try { return await _http.ProbeAsync(httpUrl, 2500, ct); }
         catch (OperationCanceledException) { throw; }
-        catch (Exception) { return null; }
+        catch (Exception ex) { RaiseFault(ex); return null; }
     }
 }

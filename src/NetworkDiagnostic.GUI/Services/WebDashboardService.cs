@@ -158,7 +158,7 @@ public sealed class WebDashboardService
             StartMonitoring = ct => ControlMonitoringAsync(start: true, ct),
             StopMonitoring = ct => ControlMonitoringAsync(start: false, ct),
             RunProbe = RunProbeAsync,
-            Log = message => _logger.LogWarning("Web dashboard: {Message}", message)
+            Log = LogServerMessage
         });
         try
         {
@@ -190,6 +190,22 @@ public sealed class WebDashboardService
         await Task.CompletedTask;
     }
 
+    /// <summary>Server log sink (v2.3.0, Task 3): every server message goes to
+    /// the file logger as before, and the operational ones — warnings and
+    /// failures (auth rejections, request/control/probe failures, skipped
+    /// broadcasts, unavailable handlers) — also land in the Diagnostics Log,
+    /// matching the Service host's wiring, where the server's Log goes
+    /// straight to the diagnostics log. Routine start/stop/success messages
+    /// are not duplicated there (StartAsync/StopAsync already record those).</summary>
+    private void LogServerMessage(string message)
+    {
+        _logger.LogWarning("Web dashboard: {Message}", message);
+        if (message.StartsWith("Warning:", StringComparison.Ordinal)
+            || message.Contains("failed", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("skipped", StringComparison.OrdinalIgnoreCase))
+            _diagnostics?.Add(DiagnosticsCategories.Dashboard, message);
+    }
+
     public async Task StopAsync()
     {
         var server = _server;
@@ -197,7 +213,14 @@ public sealed class WebDashboardService
         if (server is not null && server.IsRunning)
         {
             try { await server.StopAsync(); }
-            catch (Exception) { /* stopping must never throw into shutdown */ }
+            catch (Exception ex)
+            {
+                // Stopping must never throw into shutdown, but it is recorded
+                // (v2.3.0, Task 3) instead of vanishing.
+                _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                    "Dashboard stop failed: " + ex.Message);
+                _logger.LogWarning(ex, "Web dashboard stop failed.");
+            }
         }
         StateChanged?.Invoke(this, false);
         _diagnostics?.Add(DiagnosticsCategories.Dashboard, "Dashboard stopped.");
@@ -347,8 +370,14 @@ public sealed class WebDashboardService
             var task = dispatcher.InvokeAsync<object?>(BuildSnapshot).Task;
             return await task.WaitAsync(TimeSpan.FromSeconds(2), ct);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            // The fallback snapshot is still served, but the failure behind it
+            // is recorded (v2.3.0, Task 3) instead of being indistinguishable
+            // from a genuinely stopped monitor.
+            _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                "Dashboard snapshot build failed: " + ex.Message);
+            _logger.LogWarning(ex, "Web dashboard snapshot build failed.");
             return new
             {
                 monitoring = new { state = "Unavailable", sampleCount = 0, availabilityPercent = 0.0, avgLatencyMs = 0.0, stabilityScore = 0.0 },
@@ -368,8 +397,13 @@ public sealed class WebDashboardService
             var task = dispatcher.InvokeAsync<object?>(BuildTopology).Task;
             return await task.WaitAsync(TimeSpan.FromSeconds(2), ct);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            // Same recording as the snapshot fallback above (v2.3.0, Task 3):
+            // an empty graph is served, but not silently.
+            _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                "Dashboard topology build failed: " + ex.Message);
+            _logger.LogWarning(ex, "Web dashboard topology build failed.");
             return new { nodes = Array.Empty<object>(), edges = Array.Empty<object>() };
         }
     }

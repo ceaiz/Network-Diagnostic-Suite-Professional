@@ -128,7 +128,7 @@ public sealed class WeeklyReportService
         sb.AppendLine($"Internet availability: {uptime.InternetAvailabilityPercent:F2}%");
         sb.AppendLine($"Gateway availability:  {uptime.GatewayAvailabilityPercent:F2}%");
         sb.AppendLine($"DNS availability:      {uptime.DnsAvailabilityPercent:F2}%");
-        sb.AppendLine($"HTTP availability:     {uptime.HttpAvailabilityPercent:F2}%");
+        sb.AppendLine($"HTTP response (HEAD) availability: {uptime.HttpAvailabilityPercent:F2}%");
         sb.AppendLine($"Average latency:       {(uptime.AverageLatencyMs is { } l ? $"{l:F1} ms" : "n/a")}");
         sb.AppendLine($"Average packet loss:   {(uptime.AverageLossPercent is { } p ? $"{p:F2}%" : "n/a")}");
         sb.AppendLine($"Outages: {uptime.OutageCount} (longest {uptime.LongestOutage:hh\\:mm\\:ss})");
