@@ -87,7 +87,7 @@ public static class ReportContent
 
     public static ReportTable MonitoringTable(IReadOnlyList<MonitorSampleModel> samples) => new(
         "Monitoring samples",
-        ["Time", "Gateway", "Internet", "Loss %", "Jitter", "DNS", "HTTP", "Gateway up", "Internet up"],
+        ["Time", "Gateway", "Internet", "Loss %", "Jitter", "DNS", "HTTP response (HEAD)", "Gateway up", "Internet up"],
         samples.Select(s => new List<string>
         {
             s.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"), F(s.GatewayMs), F(s.InternetMs),

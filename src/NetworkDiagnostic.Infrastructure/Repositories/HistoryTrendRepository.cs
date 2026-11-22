@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.Infrastructure.Database;
 
@@ -38,8 +39,13 @@ public sealed class HistoryTrendRepository
     private const string ImportMarkerPrefix = "history-import:";
 
     private readonly IDatabase _db;
+    private readonly AppDiagnosticsLog? _diagnostics;
 
-    public HistoryTrendRepository(IDatabase db) => _db = db;
+    public HistoryTrendRepository(IDatabase db, AppDiagnosticsLog? diagnostics = null)
+    {
+        _db = db;
+        _diagnostics = diagnostics;
+    }
 
     // ── Speed tests ──────────────────────────────────────────────────────────
 
@@ -202,6 +208,11 @@ public sealed class HistoryTrendRepository
             catch (Exception ex) when (ex is JsonException or InvalidDataException)
             {
                 // Not a session export — skip it and keep importing the rest of the folder.
+                // v2.3.0 (Task 3): the skip is recorded (file name + exception
+                // type only) instead of vanishing; a folder of unrelated JSON
+                // files was indistinguishable from lost history before this.
+                _diagnostics?.Add("History",
+                    $"Legacy history import skipped '{Path.GetFileName(file)}': not a valid session export ({ex.GetType().Name}).");
             }
         }
         return imported;

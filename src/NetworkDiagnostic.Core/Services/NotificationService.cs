@@ -97,15 +97,30 @@ public sealed class NotificationService : INotificationService, IDisposable
 
     public void Notify(NetworkEvent alert)
     {
+        // Fire-and-forget: SendAsync reports channel failures in its result
+        // (recorded by RecordAttempt), and the wrapper records anything that
+        // escapes it (e.g. message construction) instead of letting it fault
+        // the discarded task unobserved (v2.3.0, Task 3).
+        _ = NotifySafeAsync(alert);
+    }
+
+    private async Task NotifySafeAsync(NetworkEvent alert)
+    {
         try
         {
-            // Fire-and-forget: SendAsync never throws (it reports failures in its
-            // result), and the extra guard covers the settings read itself.
-            _ = SendAsync(alert);
+            await SendAsync(alert);
         }
-        catch
+        catch (Exception ex)
         {
             // A notification must never surface an exception to an event raiser.
+            // Type name only: send-path exception text can embed request URIs
+            // (bot token / webhook URL), which are never logged by this class.
+            try
+            {
+                _diagnostics?.Add(DiagnosticsCategories.Notifications,
+                    $"Notification dispatch failed: {ex.GetType().Name}.");
+            }
+            catch { /* diagnostics must never break sending */ }
         }
     }
 

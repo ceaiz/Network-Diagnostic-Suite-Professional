@@ -87,7 +87,7 @@
       "networkdiagnostic.core": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Domain": "[2.1.0, )"
+          "NetworkDiagnostic.Domain": "[2.2.0, )"
         }
       },
       "networkdiagnostic.domain": {
@@ -98,7 +98,7 @@
         "dependencies": {
           "Microsoft.Data.Sqlite": "[10.0.14, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.0, )",
-          "NetworkDiagnostic.Core": "[2.1.0, )",
+          "NetworkDiagnostic.Core": "[2.2.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[2.1.13, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.0, )"
         }
@@ -107,7 +107,7 @@
         "type": "Project",
         "dependencies": {
           "Lextm.SharpSnmpLib": "[12.5.7, )",
-          "NetworkDiagnostic.Core": "[2.1.0, )",
+          "NetworkDiagnostic.Core": "[2.2.0, )",
           "SharpPcap": "[6.3.0, )"
         }
       }

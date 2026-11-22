@@ -181,10 +181,16 @@ public sealed class TelegramStatusService : IDisposable
                 await Task.Delay(TimeSpan.FromSeconds(2), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // A failed poll (network down, Telegram unreachable) retries
-                // quietly — the loop must survive until StopAsync.
+                // A failed poll retries — the loop must survive until
+                // StopAsync — but it is no longer silent (v2.3.0, Task 3):
+                // PollOnceAsync records its own expected failures, so anything
+                // reaching here is unexpected and is recorded the same way
+                // (type name only; the bot token is part of the API URL).
+                LastError = $"Telegram polling loop failed: {ex.GetType().Name}.";
+                try { _diagnostics?.Add(DiagnosticsCategories.Telegram, LastError); }
+                catch { /* diagnostics must never break polling */ }
                 try { await Task.Delay(TimeSpan.FromSeconds(10), ct); }
                 catch (OperationCanceledException) { break; }
             }
@@ -276,9 +282,18 @@ public sealed class TelegramStatusService : IDisposable
         return replies;
     }
 
-    private static string SafeProvider(Func<string> provider)
+    private string SafeProvider(Func<string> provider)
     {
-        try { return provider() ?? string.Empty; } catch { return "Status is unavailable right now."; }
+        try { return provider() ?? string.Empty; }
+        catch (Exception ex)
+        {
+            // v2.3.0 (Task 3): a throwing status/targets/report provider used
+            // to degrade to the fallback text with no record anywhere.
+            LastError = $"Telegram reply provider failed: {ex.GetType().Name}.";
+            try { _diagnostics?.Add(DiagnosticsCategories.Telegram, LastError); }
+            catch { /* diagnostics must never break polling */ }
+            return "Status is unavailable right now.";
+        }
     }
 
     private async Task<bool> ReplyAsync(string botToken, string chatId, string text, CancellationToken ct)

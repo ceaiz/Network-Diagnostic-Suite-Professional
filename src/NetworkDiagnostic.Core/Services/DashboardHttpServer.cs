@@ -202,8 +202,19 @@ public sealed class DashboardHttpServer
             HttpListenerContext context;
             try { context = await _listener.GetContextAsync().WaitAsync(ct); }
             catch (Exception) when (ct.IsCancellationRequested || _listener is null || !_listener.IsListening) { break; }
-            catch (Exception) { continue; }
-            _ = Task.Run(() => HandleAsync(context, ct), ct);
+            catch (Exception ex)
+            {
+                // v2.3.0 (Task 3): a non-shutdown accept failure used to be
+                // swallowed by a bare continue with no record at all.
+                _options.Log?.Invoke($"Dashboard accept loop error: {ex.GetType().Name}");
+                continue;
+            }
+            // v2.3.0 (Task 4): do NOT pass the server token to Task.Run — if
+            // shutdown cancelled it before the delegate started, the accepted
+            // context would be abandoned without its response ever being
+            // closed (HandleAsync's finally does that). The handler receives
+            // the token and drops the connection itself on cancellation.
+            _ = Task.Run(() => HandleAsync(context, ct), CancellationToken.None);
         }
     }
 
@@ -497,9 +508,17 @@ public sealed class DashboardHttpServer
             client.Channel.Writer.TryWrite($"data: {JsonSerializer.Serialize(snapshot, JsonOpts)}\n\n");
             await Task.Delay(Timeout.Infinite, ct);
         }
-        catch (Exception)
+        catch (Exception) when (ct.IsCancellationRequested)
         {
             // request cancelled (disconnect/stop): complete the channel so the writer task exits
+            try { client.Channel.Writer.TryComplete(); } catch (Exception) { }
+        }
+        catch (Exception ex)
+        {
+            // v2.3.0 (Task 3): a snapshot-provider fault on the events stream
+            // used to be swallowed by the same catch as a client disconnect;
+            // record it (the /api/snapshot path already surfaces these as 500).
+            _options.Log?.Invoke($"Dashboard events stream failed: {ex.GetType().Name}");
             try { client.Channel.Writer.TryComplete(); } catch (Exception) { }
         }
     }

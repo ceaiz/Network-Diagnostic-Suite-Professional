@@ -9,6 +9,18 @@ public interface IDatabase
     SqliteConnection OpenConnection();
     Task InitializeAsync();
     Task BackupAsync(string destinationPath);
+
+    // ── v2.3.0 (Task 1): off-thread initialization ──────────────────────
+    /// <summary>Starts initialization on a thread-pool thread (idempotent)
+    /// and returns the shared initialization task immediately, without
+    /// blocking the calling (UI) thread. Safe to call any number of times.</summary>
+    Task StartInitialization();
+
+    /// <summary>The shared initialization task: start it (via
+    /// <see cref="StartInitialization"/>) if it has not started yet, then
+    /// await completion. Data-dependent services await this before their
+    /// first query so migrations always complete before any other access.</summary>
+    Task ReadyTask { get; }
 }
 
 /// <summary>SQLite access with versioned migrations. Enables WAL journaling once at
@@ -18,6 +30,8 @@ public sealed class Database : IDatabase
 {
     private readonly string _connectionString;
     private readonly ILogger<Database> _logger;
+    private readonly object _initSync = new();
+    private Task? _initTask;
 
     public Database(string databasePath, ILogger<Database> logger)
     {
@@ -39,7 +53,27 @@ public sealed class Database : IDatabase
         return c;
     }
 
-    public async Task InitializeAsync()
+    // ── v2.3.0 (Task 1): initialization used to run entirely on the caller's
+    // thread context: App.OnStartup awaited InitializeAsync() before creating
+    // the main window, so connection open + WAL pragma + version check + the
+    // full migration chain all delayed first paint. Initialization now runs
+    // on a thread-pool thread; the UI thread only dispatches it and the main
+    // window is shown while it completes. Callers that need the schema await
+    // ReadyTask. Behaviour is unchanged: the same pragmas and the same
+    // migration chain, in the same order, exactly once.
+    public Task StartInitialization()
+    {
+        lock (_initSync)
+        {
+            return _initTask ??= Task.Run(InitializeCoreAsync);
+        }
+    }
+
+    public Task ReadyTask => StartInitialization();
+
+    public Task InitializeAsync() => StartInitialization();
+
+    private async Task InitializeCoreAsync()
     {
         await using var connection = OpenConnection();
         // WAL journaling is a persistent database property: set it once at initialization so
@@ -47,7 +81,7 @@ public sealed class Database : IDatabase
         await using (var wal = connection.CreateCommand())
         {
             wal.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;";
-            await wal.ExecuteNonQueryAsync();
+            await wal.ExecuteNonQueryAsync().ConfigureAwait(false);
         }
         var version = GetVersion(connection);
         foreach (var migration in Migrations.All)
@@ -62,12 +96,12 @@ public sealed class Database : IDatabase
                     await using var cmd = connection.CreateCommand();
                     cmd.Transaction = tx;
                     cmd.CommandText = batch.Trim();
-                    await cmd.ExecuteNonQueryAsync();
+                    await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
                 }
                 await using var v = connection.CreateCommand();
                 v.Transaction = tx;
                 v.CommandText = $"PRAGMA user_version={migration.Version}";
-                await v.ExecuteNonQueryAsync();
+                await v.ExecuteNonQueryAsync().ConfigureAwait(false);
                 tx.Commit();
             }
             catch (Exception ex)
@@ -96,7 +130,7 @@ public sealed class Database : IDatabase
         await using var cmd = source.CreateCommand();
         cmd.CommandText = "VACUUM INTO $path";
         cmd.Parameters.AddWithValue("$path", full);
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
         _logger.LogInformation("Database backed up to {Path}", full);
     }
 }

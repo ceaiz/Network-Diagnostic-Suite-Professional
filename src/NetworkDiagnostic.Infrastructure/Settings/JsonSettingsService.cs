@@ -28,9 +28,13 @@ public sealed class JsonSettingsService : ISettingsService
     private AppSettings _current;
     private bool _loadedLegacySecrets;
     private readonly ILogger<JsonSettingsService>? _logger;
+    private readonly AppDiagnosticsLog? _diagnostics;
 
     public JsonSettingsService(string? directoryOverride = null, ILogger<JsonSettingsService>? logger = null, AppDiagnosticsLog? diagnostics = null)
     {
+        // v2.3.0 (Task 3): kept as a field (it previously only wired the
+        // SecretProtection hook) so load failures below can be recorded too.
+        _diagnostics = diagnostics;
         // v2.2.0: surface silent DPAPI unprotect failures (previously a secret
         // silently became "") into the diagnostics log / logger when provided.
         // SecretProtection.LastError is always set regardless of wiring.
@@ -80,15 +84,24 @@ public sealed class JsonSettingsService : ISettingsService
                 }
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
             // Corrupt settings fall back to defaults; the broken file is preserved for inspection.
+            // v2.3.0 (Task 3): this used to happen with NO record anywhere —
+            // the user's settings silently reverted to defaults. Record it in
+            // the diagnostics log and the logger (no settings content is ever
+            // included, only the failure).
+            _logger?.LogWarning(ex, "Settings file was corrupt — falling back to defaults; the broken file was preserved.");
+            _diagnostics?.Add(DiagnosticsCategories.Service,
+                "Settings file was corrupt and could not be loaded — defaults are in use; the broken file was preserved as settings.json.corrupt.");
             PreserveBrokenFile();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Unreadable file (locked, denied, disk issues): defaults, never a startup crash.
             _logger?.LogWarning(ex, "Settings file could not be read — falling back to defaults.");
+            _diagnostics?.Add(DiagnosticsCategories.Service,
+                "Settings file could not be read — defaults are in use: " + ex.Message);
         }
         return new AppSettings();
     }
@@ -99,6 +112,8 @@ public sealed class JsonSettingsService : ISettingsService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger?.LogWarning(ex, "Corrupt settings file could not be preserved.");
+            _diagnostics?.Add(DiagnosticsCategories.Service,
+                "Corrupt settings file could not be preserved: " + ex.Message);
         }
     }
 

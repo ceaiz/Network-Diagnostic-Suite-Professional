@@ -178,7 +178,7 @@ public sealed class ReportService
                 new List<string> { "Internet", $"{uptime.InternetAvailabilityPercent:F2}%" },
                 new List<string> { "Gateway", $"{uptime.GatewayAvailabilityPercent:F2}%" },
                 new List<string> { "DNS", $"{uptime.DnsAvailabilityPercent:F2}%" },
-                new List<string> { "HTTP", $"{uptime.HttpAvailabilityPercent:F2}%" },
+                new List<string> { "HTTP response (HEAD)", $"{uptime.HttpAvailabilityPercent:F2}%" },
                 new List<string> { "Average latency", uptime.AverageLatencyMs is { } l ? $"{l:F1} ms" : "n/a" },
                 new List<string> { "Average packet loss", uptime.AverageLossPercent is { } p ? $"{p:F2}%" : "n/a" }
             ]);
