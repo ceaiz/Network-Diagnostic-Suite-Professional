@@ -4,16 +4,29 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 2.2.0** · Created by **Amir (ceaiz)** and **Muse** ·
+**Version 2.3.0** · Created by **Amir (ceaiz)** and **Muse** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
-> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **581 tests** on Windows CI:
-> 460 unit, 104 integration, 2 performance, 15 GUI asset tests; the Linux CI job runs the 566
+> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **610 tests** on Windows CI:
+> 477 unit, 111 integration, 2 performance, 20 GUI asset tests; the Linux CI job runs the 590
 > non-GUI tests). The WPF GUI itself can only *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 2.3.0
+
+A stability + performance release — no new features; it fixes what real use exposed and closes the 2.2.0 partials.
+
+- **Sessions always close and score now** — a real session export showed a monitor session with `EndedAt = null` and no quality score: only the Monitoring page's Stop button ever completed a session, so app exit, the service host, or a crash left it open forever. The engine itself now closes its session (first close wins), app exit has a safety-net close, and startup crash recovery closes orphaned sessions — scored, with `EndedAt` at their last activity and a `[Recovered]` marker in the notes.
+- **Session exports carry the real detail** — the JSON export's Ping/DNS/HTTP arrays were empty for monitor sessions; they are now filled from the session's recorded samples (fields never recorded stay honestly empty — nothing is invented).
+- **The HTTP sample is a response time, not a page download** — the probe sent a full GET and read up to 10 MB (≈2.1 s for a heavy page vs ≈210 ms ping). It now sends HEAD (ranged-GET fallback) and never reads the body, and the metric is labelled **"HTTP response (HEAD)"** everywhere.
+- **Gateway misconfiguration warns instead of misleading** — setting a public hostname (e.g. youtube.com) as the "gateway" duplicated the Internet metrics and fired LAN latency/jitter warnings against the open internet. The Monitoring page now warns when the gateway equals the internet target, is a public address/hostname, or shows an implausible LAN latency — also when saving such a profile in Settings.
+- **Faster, calmer cold startup** — the window appears after only the synchronous minimum; database init/migrations run off the UI thread and the remaining services start deferred, in order, with failures recorded (startup milestones with timings are in the Diagnostics Log). Measured honestly in `docs/LIMITATIONS.md` / CHANGELOG: the database itself was never the bottleneck; one workflow-pinned cost (single-file compression) is documented as a recommended follow-up.
+- **No silent failures, round three** — seventeen more swallowed-failure sites (engine probes, dashboard server, settings corruption, history import, Telegram providers…) now record to the Diagnostics Log; a blocking `GetAwaiter().GetResult()` came out of the Telegram `/report` path.
+- **Localization round three** — 834 FA/EN keys (was 372): the Tools output surface and catalogue, and the remaining view models' runtime text are localized; the precise remaining-English inventory is in LIMITATIONS.md.
+- **Windows Service completed** — the service host now serves the **full dashboard SPA** (assets moved to Core; real snapshot/topology providers; /report reads the real session store) and **ships inside the installer** (`Service\` folder next to the app; registration still via the bundled elevated `install-service.ps1` — the per-user installer cannot register services, and its finish page says so).
 
 ## What's new in 2.2.0
 
