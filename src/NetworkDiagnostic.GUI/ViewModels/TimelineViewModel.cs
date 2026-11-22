@@ -49,11 +49,11 @@ public partial class TimelineViewModel : ObservableObject
             Events.Clear();
             foreach (var e in results)
                 Events.Add(new TimelineEvent(e.Timestamp.ToLocalTime(), e.CategoryName, e.SeverityName, e.Target, e.Message, e.Evidence, e.SessionId));
-            StatusText = $"{Events.Count} event(s).";
+            StatusText = string.Format(LocalizationService.Get("Str.Vm.Timeline.EventsCount", "{0} event(s)."), Events.Count);
         }
         catch (Exception ex)
         {
-            StatusText = "Loading events failed: " + ex.Message;
+            StatusText = string.Format(LocalizationService.Get("Str.Vm.Timeline.LoadFailed", "Loading events failed: {0}"), ex.Message);
         }
         finally { IsBusy = false; }
     }
@@ -62,7 +62,7 @@ public partial class TimelineViewModel : ObservableObject
     [RelayCommand]
     private async Task ExportAsync()
     {
-        if (Events.Count == 0) { _notifier.ShowToast("No events to export.", "Warning"); return; }
+        if (Events.Count == 0) { _notifier.ShowToast(LocalizationService.Get("Str.Vm.Timeline.NoEventsExport", "No events to export."), "Warning"); return; }
         try
         {
             var run = OutputPaths.NewRunFolder(configuredRoot: _settings.Current.ReportDirectory);
@@ -77,12 +77,12 @@ public partial class TimelineViewModel : ObservableObject
                 System.Text.Json.JsonSerializer.Serialize(payload,
                     new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             OutputPaths.WriteRunManifest(run, $"Event log export ({Events.Count} events, Logs section)", AppVersion.Value);
-            _notifier.ShowToast($"Exported {Events.Count} events to Exports/{OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)}", "Good");
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Timeline.ExportedToast", "Exported {0} events to Exports/{1}"), Events.Count, OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
             OutputPaths.Reveal(run);
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast("Export failed: " + ex.Message, "Critical");
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.ExportFailed", "Export failed: {0}"), ex.Message), "Critical");
         }
     }
 }

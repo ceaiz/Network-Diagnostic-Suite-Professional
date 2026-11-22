@@ -64,7 +64,7 @@ public partial class DiagnosticsViewModel : ObservableObject
             StageStatus.Add(row);
         }
         row.Apply(update);
-        Output.Add($"[{DateTime.Now:HH:mm:ss}] {update.Stage}: {update.State} — {update.Detail}");
+        Output.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.StageLine", "[{0}] {1}: {2} — {3}"), DateTime.Now.ToString("HH:mm:ss"), update.Stage, update.State, update.Detail));
         ProgressText = $"{update.Stage}: {update.Detail}";
     }
 
@@ -111,7 +111,7 @@ public partial class DiagnosticsViewModel : ObservableObject
         try
         {
             ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.Running", "Running diagnostics…");
-            Output.Add($"[{DateTime.Now:HH:mm:ss}] Session started — target {options.Target}, mode {(quick ? "quick" : $"selected ({SelectedTestCount} test(s))")}");
+            Output.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.SessionStarted", "[{0}] Session started — target {1}, mode {2}"), DateTime.Now.ToString("HH:mm:ss"), options.Target, quick ? LocalizationService.Get("Str.Vm.Diagnostics.ModeQuick", "quick") : string.Format(LocalizationService.Get("Str.Vm.Diagnostics.ModeSelected", "selected ({0} test(s))"), SelectedTestCount)));
             var outcome = await _orchestrator.RunAsync(options, _cancellation.Token);
             foreach (var warning in outcome.Warnings) Warnings.Add(warning);
             foreach (var finding in outcome.Findings)
@@ -119,10 +119,10 @@ public partial class DiagnosticsViewModel : ObservableObject
                     finding.PossibleCause, $"{finding.ConfidencePercent:F0}%", finding.Recommendation));
             QualityScore = outcome.QualityScore;
             QualityColor = outcome.QualityScore >= 75 ? "Good" : outcome.QualityScore >= 50 ? "Warning" : "Critical";
-            Output.Add($"[{DateTime.Now:HH:mm:ss}] Session {outcome.SessionId} complete · score {outcome.QualityScore}/100 · {outcome.Findings.Count} finding(s)");
+            Output.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.SessionComplete", "[{0}] Session {1} complete · score {2}/100 · {3} finding(s)"), DateTime.Now.ToString("HH:mm:ss"), outcome.SessionId, outcome.QualityScore, outcome.Findings.Count));
             if (outcome.Bandwidth is { } bw)
-                Output.Add($"    Bandwidth: ↓ {Format.Mbps(bw.DownloadMbps)} · ↑ {Format.Mbps(bw.UploadMbps)}");
-            ResultSummary = $"Score {outcome.QualityScore}/100 · {outcome.Findings.Count} finding(s) · {Warnings.Count} warning(s)";
+                Output.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.BandwidthLine", "    Bandwidth: ↓ {0} · ↑ {1}"), Format.Mbps(bw.DownloadMbps), Format.Mbps(bw.UploadMbps)));
+            ResultSummary = string.Format(LocalizationService.Get("Str.Vm.Diagnostics.ResultSummary", "Score {0}/100 · {1} finding(s) · {2} warning(s)"), outcome.QualityScore, outcome.Findings.Count, Warnings.Count);
             ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.Done", "Done.");
             _lastOutcome = outcome;
             _notifier.SetStatus(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.Finished", "Diagnostics finished (session {0})."), outcome.SessionId));
@@ -131,13 +131,13 @@ public partial class DiagnosticsViewModel : ObservableObject
         catch (OperationCanceledException)
         {
             ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.CancelledState", "Cancelled.");
-            Output.Add($"[{DateTime.Now:HH:mm:ss}] Run cancelled by the user.");
+            Output.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.RunCancelledLine", "[{0}] Run cancelled by the user."), DateTime.Now.ToString("HH:mm:ss")));
             _notifier.ShowToast(LocalizationService.Get("Str.Vm.Diagnostics.Cancelled", "Diagnostic run cancelled."), "Informational");
         }
         catch (Exception ex)
         {
             ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.FailedState", "Failed.");
-            Warnings.Add("Run failed: " + ex.Message);
+            Warnings.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.RunFailedWarning", "Run failed: {0}"), ex.Message));
             _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.Failed", "Diagnostic run failed: {0}"), ex.Message), "Critical");
         }
         finally
@@ -253,11 +253,11 @@ public sealed partial class StageRow : ObservableObject
 
     public string StatusLabel => Status switch
     {
-        TestStatus.Pending => "QUEUED",
-        TestStatus.Running => "RUNNING",
-        TestStatus.Completed => "DONE",
-        TestStatus.Failed => "FAILED",
-        _ => "SKIPPED"
+        TestStatus.Pending => LocalizationService.Get("Str.Vm.Diagnostics.StatusQueued", "QUEUED"),
+        TestStatus.Running => LocalizationService.Get("Str.Vm.Diagnostics.StatusRunning", "RUNNING"),
+        TestStatus.Completed => LocalizationService.Get("Str.Vm.Diagnostics.StatusDone", "DONE"),
+        TestStatus.Failed => LocalizationService.Get("Str.Vm.Diagnostics.StatusFailed", "FAILED"),
+        _ => LocalizationService.Get("Str.Vm.Diagnostics.StatusSkipped", "SKIPPED")
     };
 
     public string StatusColor => Status switch

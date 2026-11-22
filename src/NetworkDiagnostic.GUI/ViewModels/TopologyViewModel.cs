@@ -77,7 +77,7 @@ public partial class TopologyViewModel : ObservableObject
             _graph = await _topology.BuildAsync(inventory, hosts, ct);
             NodeSummaries.Clear();
             foreach (var node in _graph.Nodes)
-                NodeSummaries.Add($"{node.Kind,-10} {node.IpAddress,-16} {(node.Reachable ? "online" : "offline")} {node.Label}");
+                NodeSummaries.Add(string.Format(LocalizationService.Get("Str.Vm.Topology.NodeSummary", "{0,-10} {1,-16} {2} {3}"), node.Kind, node.IpAddress, node.Reachable ? LocalizationService.Get("Str.Vm.Topology.Online", "online") : LocalizationService.Get("Str.Vm.Topology.Offline", "offline"), node.Label));
             GraphReady?.Invoke(this, _graph);
             StatusText = string.Format(LocalizationService.Get("Str.Vm.Topology.Built",
                 "Topology built: {0} node(s), {1} link(s). Drag nodes, zoom with the wheel; green = ok, yellow = slow, red = down/critical."),
@@ -163,7 +163,7 @@ public partial class TopologyViewModel : ObservableObject
                     NodeLiveStatus?.Invoke(this, (node.Id, ms is not null, ms));
                     for (var i = 0; i < NodeSummaries.Count; i++)
                         if (NodeSummaries[i].Contains(node.IpAddress, StringComparison.Ordinal))
-                            NodeSummaries[i] = $"{node.Kind,-10} {node.IpAddress,-16} {(ms is not null ? "online" : "offline")} {node.Label}";
+                            NodeSummaries[i] = string.Format(LocalizationService.Get("Str.Vm.Topology.NodeSummary", "{0,-10} {1,-16} {2} {3}"), node.Kind, node.IpAddress, ms is not null ? LocalizationService.Get("Str.Vm.Topology.Online", "online") : LocalizationService.Get("Str.Vm.Topology.Offline", "offline"), node.Label);
                 }
                 StatusText = string.Format(LocalizationService.Get("Str.Vm.Topology.LiveUpdated",
                     "Live status updated at {0} — colors reflect the latest probe."), DateTime.Now.ToString("HH:mm:ss"));
@@ -193,10 +193,14 @@ public partial class TopologyViewModel : ObservableObject
 
     public void SelectNode(TopologyNode node)
     {
-        SelectedNodeDetails = $"{node.Label}\nIP: {node.IpAddress}\nType: {node.Kind}\nStatus: {(node.Reachable ? "online (measured)" : "offline / not verified")}\nHealth: {node.Health}"
-            + (node.MacAddress is null ? "" : $"\nMAC: {node.MacAddress}")
-            + (node.MacAddress is null ? "" : $"\nVendor: {Network.MacVendorService.Lookup(node.MacAddress).Vendor ?? "unknown"}")
-            + (node.LatencyMs.HasValue ? $"\nLatency: {node.LatencyMs:F1} ms" : "");
+        SelectedNodeDetails = node.Label
+            + "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailIp", "IP: {0}"), node.IpAddress)
+            + "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailType", "Type: {0}"), node.Kind)
+            + "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailStatus", "Status: {0}"), node.Reachable ? LocalizationService.Get("Str.Vm.Topology.DetailOnlineMeasured", "online (measured)") : LocalizationService.Get("Str.Vm.Topology.DetailOfflineUnverified", "offline / not verified"))
+            + "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailHealth", "Health: {0}"), node.Health)
+            + (node.MacAddress is null ? "" : "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailMac", "MAC: {0}"), node.MacAddress))
+            + (node.MacAddress is null ? "" : "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailVendor", "Vendor: {0}"), Network.MacVendorService.Lookup(node.MacAddress).Vendor ?? LocalizationService.Get("Str.Vm.Topology.DetailUnknownVendor", "unknown")))
+            + (node.LatencyMs.HasValue ? "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailLatency", "Latency: {0:F1} ms"), node.LatencyMs.Value) : "");
     }
 
     /// <summary>Freezes the current graph as a stored topology snapshot (v2.2.0).</summary>
@@ -212,7 +216,7 @@ public partial class TopologyViewModel : ObservableObject
         if (_snapshotStore is null)
         {
             SnapshotDiffText = string.Format(LocalizationService.Get("Str.Vm.Topology.SaveFailed",
-                "Could not save the topology snapshot: {0}"), "snapshot storage is unavailable");
+                "Could not save the topology snapshot: {0}"), LocalizationService.Get("Str.Vm.Topology.StorageUnavailable", "snapshot storage is unavailable"));
             return;
         }
         try
@@ -247,7 +251,7 @@ public partial class TopologyViewModel : ObservableObject
         if (_snapshotStore is null)
         {
             SnapshotDiffText = string.Format(LocalizationService.Get("Str.Vm.Topology.CompareFailed",
-                "Topology comparison failed: {0}"), "snapshot storage is unavailable");
+                "Topology comparison failed: {0}"), LocalizationService.Get("Str.Vm.Topology.StorageUnavailable", "snapshot storage is unavailable"));
             return;
         }
         try

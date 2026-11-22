@@ -54,7 +54,7 @@ public partial class AboutViewModel : ObservableObject
                 _verifiedInstallerPath = result.InstallerPath;
                 CanInstallUpdate = true;
                 UpdateDownloadProgress = 100;
-                _notifier.ShowToast("Update downloaded and verified. Use 'Install update' when you are ready.", "Good");
+                _notifier.ShowToast(LocalizationService.Get("Str.Vm.About.DownloadedVerifiedToast", "Update downloaded and verified. Use 'Install update' when you are ready."), "Good");
             }
             else
             {
@@ -63,7 +63,7 @@ public partial class AboutViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            UpdateStatus = "Update download cancelled.";
+            UpdateStatus = LocalizationService.Get("Str.Vm.About.DownloadCancelled", "Update download cancelled.");
         }
         finally { IsDownloadingUpdate = false; }
     }
@@ -74,24 +74,13 @@ public partial class AboutViewModel : ObservableObject
     {
         if (_verifiedInstallerPath is null) return;
         if (_updates.LaunchInstaller(_verifiedInstallerPath))
-            UpdateStatus = "Installer launched. Follow the setup wizard to complete the update.";
+            UpdateStatus = LocalizationService.Get("Str.Vm.About.InstallerLaunched", "Installer launched. Follow the setup wizard to complete the update.");
         else
-            _notifier.ShowToast("Could not launch the installer (file missing or blocked).", "Warning");
+            _notifier.ShowToast(LocalizationService.Get("Str.Vm.About.LaunchFailedToast", "Could not launch the installer (file missing or blocked)."), "Warning");
     }
 
-    public string Description =>
-        "A professional Windows desktop application for network diagnostics, monitoring, analytics and reporting.\n\n" +
-        "• Real measurements only — no fabricated data in production mode\n" +
-        "• Unified interactive charts (Line / Area / Bar) with zoom and tooltips\n" +
-        "• 17 real network tools in one hub (ping, traceroute, DNS, WHOIS, SSL, speed test, WiFi analyzer…)\n" +
-        "• Interactive topology with live per-node status and export\n" +
-        "• Structured exports: every run gets its own Exports/Test_…/ folder (JSON · TXT · XLSX)\n" +
-        "• Local web dashboard with live Server-Sent-Events updates — no page reloads\n" +
-        "• System-tray integration with background monitoring and update checks\n" +
-        "• SQLite-backed history with export, import and backup\n" +
-        "• Dark and light themes with runtime switching\n\n" +
-        "Scanning features are deliberately bounded to the local /24 subnet and safe concurrency limits. " +
-        "Certificate validation is never bypassed. A failed ICMP probe is not proof that a host is offline.";
+    public string Description => LocalizationService.Get("Str.Vm.About.Description",
+        "A professional Windows desktop application for network diagnostics, monitoring, analytics and reporting.\n\n• Real measurements only — no fabricated data in production mode\n• Unified interactive charts (Line / Area / Bar) with zoom and tooltips\n• 17 real network tools in one hub (ping, traceroute, DNS, WHOIS, SSL, speed test, WiFi analyzer…)\n• Interactive topology with live per-node status and export\n• Structured exports: every run gets its own Exports/Test_…/ folder (JSON · TXT · XLSX)\n• Local web dashboard with live Server-Sent-Events updates — no page reloads\n• System-tray integration with background monitoring and update checks\n• SQLite-backed history with export, import and backup\n• Dark and light themes with runtime switching\n\nScanning features are deliberately bounded to the local /24 subnet and safe concurrency limits. Certificate validation is never bypassed. A failed ICMP probe is not proof that a host is offline.");
 
     [RelayCommand]
     private void OpenGitHub()
@@ -102,14 +91,14 @@ public partial class AboutViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast("Could not open the browser: " + ex.Message, "Warning");
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.About.OpenBrowserFailed", "Could not open the browser: {0}"), ex.Message), "Warning");
         }
     }
 
     [RelayCommand]
     private async Task CheckForUpdateAsync()
     {
-        UpdateStatus = "Checking GitHub Releases…";
+        UpdateStatus = LocalizationService.Get("Str.Vm.About.CheckingUpdates", "Checking GitHub Releases…");
         var result = await _updates.CheckAsync();
         UpdateStatus = result.Message;
         _lastCheck = result;

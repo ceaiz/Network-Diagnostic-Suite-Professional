@@ -374,4 +374,482 @@
     <sys:String x:Key="Str.Vm.Diagnostics.Done">تمام شد.</sys:String>
     <sys:String x:Key="Str.Vm.Diagnostics.CancelledState">لغو شد.</sys:String>
     <sys:String x:Key="Str.Vm.Diagnostics.FailedState">ناموفق بود.</sys:String>
+
+    <sys:String x:Key="Str.Tools.Catalog.Ping.Name">آزمون پینگ</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Ping.Desc">پژواک ICMP به یک میزبان با نتایج هر بسته و آمار.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Traceroute.Name">ردیابی مسیر</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Traceroute.Desc">جهش‌هایی را که بسته‌ها تا مقصد طی می‌کنند نشان می‌دهد (انقضای TTL در ICMP).</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ContinuousTraceroute.Name">MTR (ردیابی پیوستهٔ مسیر)</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ContinuousTraceroute.Desc">ردیابی را تکرار می‌کند و آمار اتلاف و تأخیر هر جهش را انباشته می‌کند (به سبک MTR). لغو زودتر متوقفش می‌کند؛ جدول هر ۵ چرخه و در پایان چاپ می‌شود.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.DnsLookup.Name">جست‌وجوی DNS</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.DnsLookup.Desc">پرس‌وجوی کامل DNS: رکوردهای A، AAAA، MX، TXT، NS، CNAME، PTR با هر حل‌کننده‌ای.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ReverseDns.Name">DNS معکوس</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ReverseDns.Desc">یک نشانی IP را به نام میزبان آن برمی‌گرداند (PTR).</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.TcpPortChecker.Name">بررسی‌کنندهٔ درگاه TCP</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.TcpPortChecker.Desc">بررسی می‌کند درگاه‌های TCP باز، بسته یا پالایش‌شده‌اند.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.IpScanner.Name">اسکنر IP</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.IpScanner.Desc">پینگ گستردهٔ زیرشبکهٔ محلی /24 همراه با غنی‌سازی MAC و نام میزبان.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SubnetCalculator.Name">ماشین‌حساب زیرشبکه</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SubnetCalculator.Desc">شبکه، پخش همگانی، بازهٔ میزبان، ماسک، کلاس و گستره برای هر CIDR از نوع IPv4.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Whois.Name">جست‌وجوی WHOIS</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Whois.Desc">مالکیت دامنه: ثبت‌کننده، تاریخ‌ها و سرورهای نام (RFC 3912 روی TCP/43).</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ArpTable.Name">جدول ARP</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.ArpTable.Desc">حافظهٔ نهان محلی ARP: نگاشت‌های IP ↔ MAC که سیستم‌عامل آموخته است.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.RouteTable.Name">جدول مسیریابی</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.RouteTable.Desc">جدول مسیریابی IPv4 همراه با معیارها و مسیر پیش‌فرض.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NetworkInterfaces.Name">رابط‌های شبکه</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NetworkInterfaces.Desc">همهٔ آداپتورها: IPها، MAC، MTU، دروازه‌ها، DNS و شمارنده‌های ترافیک.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.PublicIpInfo.Name">IP عمومی + GeoIP</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.PublicIpInfo.Desc">IP عمومی شما، کشور، شهر، ISP و مالک شبکه.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.MacLookup.Name">جست‌وجوی نشانی MAC</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.MacLookup.Desc">سازندهٔ دستگاه را از پیشوند OUI نشانی MAC شناسایی می‌کند.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.HttpHeaders.Name">بررسی‌کنندهٔ سرآیند HTTP</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.HttpHeaders.Desc">یک URL را می‌خواند و وضعیت، زمان‌بندی و همهٔ سرآیندهای پاسخ را نشان می‌دهد.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SslCertificate.Name">بررسی‌کنندهٔ گواهی SSL</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SslCertificate.Desc">زنجیرهٔ گواهی TLS، صادرکننده و انقضای یک میزبان HTTPS را بررسی می‌کند.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SpeedTest.Name">آزمون سرعت</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SpeedTest.Desc">اندازه‌گیری دانلود/آپلود در برابر speed.cloudflare.com (از دادهٔ واقعی استفاده می‌کند).</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.WiFiAnalyzer.Name">تحلیل‌گر WiFi</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.WiFiAnalyzer.Desc">نقاط دسترسی نزدیک: کانال، باند و سیگنال؛ هم‌پوشانی کانال‌ها را برجسته می‌کند و کم‌ازدحام‌ترین کانال را پیشنهاد می‌دهد.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.WakeOnLan.Name">بیدارکردن از شبکه (Wake-on-LAN)</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.WakeOnLan.Desc">یک بستهٔ جادویی برای بیدار کردن دستگاه خفته در شبکهٔ محلی می‌فرستد.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NtpCheck.Name">بررسی ساعت NTP</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NtpCheck.Desc">ساعت این رایانه را با یک سرور زمان NTP مقایسه می‌کند و اختلاف را گزارش می‌دهد.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NatCheck.Name">بررسی NAT / CGNAT</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.NatCheck.Desc">اتصال مستقیم، NAT تکی، NAT دوتایی یا NAT سطح اپراتور ISP را از نخستین جهش‌ها به سوی اینترنت تشخیص می‌دهد.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.LanDiscovery.Name">کشف شبکهٔ محلی</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.LanDiscovery.Desc">زیرشبکهٔ محلی (یا CIDR در فیلد جزئیات / تنظیمات) را اسکن می‌کند و نتیجه را با خط مبنای دستگاه‌های شناخته‌شده مقایسه می‌کند؛ نخستین اسکن خط مبنا را می‌سازد و اسکن‌های بعدی دستگاه‌های [NEW] را نشانه می‌گذارند.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.InternetSpeedTest.Name">آزمون سرعت اینترنت (نسخهٔ ۲)</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.InternetSpeedTest.Desc">آزمون سرعت داخلی در برابر نقاط پایانی پیکربندی‌شده (تنظیمات ← آزمون سرعت؛ به‌طور پیش‌فرض Cloudflare): تأخیر، دانلود، آپلود. نتایج به تاریخچهٔ سرویس و ذخیره‌ساز SQLite می‌روند.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SnmpPoll.Name">نظرسنجی SNMP</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.SnmpPoll.Desc">همهٔ دستگاه‌های SNMP پیکربندی‌شده در تنظیمات (SNMP v2c) را نظرسنجی می‌کند: دسترس‌پذیری، sysName، زمان کارکرد و شمار رابط‌های بالا/پایین.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.PacketCapture.Name">ضبط بسته‌ها</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.PacketCapture.Desc">ضبط محدود بسته‌ها در یک فایل .pcap در پوشهٔ خروجی‌ها (SharpPcap وقتی درایور موجود است، و در ویندوز جایگزین سوکت خام). جزئیات: ثانیه,بسته.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Plugins.Name">افزونه‌ها</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Plugins.Desc">ابزارهای افزونهٔ کاربر از پوشهٔ افزونه‌ها. اجرا با فیلد جزئیات خالی، افزونه‌های کشف‌شده را فهرست می‌کند؛ شناسهٔ افزونه را در فیلد جزئیات وارد کنید تا اجرا شود (فیلد هدف آرگومان {target} آن می‌شود). دروازه‌ها (کلید اصلی + فعال بودن مانیفست) به‌صورت متن نتیجه نمایش داده می‌شوند.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Bufferbloat.Name">آزمون بافربلوت</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.Bufferbloat.Desc">تأخیر زیر بار (نسخهٔ ۲٫۱٫۰): پینگ را در حالت بیکار و سپس هنگام اشباع پیوند با دانلود و آپلود اندازه می‌گیرد و افزایش را از A+ تا F درجه‌بندی می‌کند. مانند آزمون سرعت از نقاط پایانی پیکربندی‌شدهٔ آزمون سرعت (به‌طور پیش‌فرض Cloudflare) و دادهٔ واقعی استفاده می‌کند.</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.DnsApply.Name">اعمال DNS سیستمی</sys:String>
+    <sys:String x:Key="Str.Tools.Catalog.DnsApply.Desc">DNS سیستمی با یک کلیک (نسخهٔ ۲٫۱٫۰، ویندوز): DNS آداپتور فعال را روی یک حل‌کنندهٔ شناخته‌شده بگذارید — هدف نام کاتالوگ (Shecan، Electro، Radar، Cloudflare، Google، Quad9) یا IPهای جداشده با ویرگول است — یا 'auto' برای بازگرداندن DNS اختصاص‌یافته از DHCP. به اجرای برنامه با دسترسی مدیر نیاز دارد؛ وقتی ویندوز نپذیرد نتیجه همین را می‌گوید.</sys:String>
+    <sys:String x:Key="Str.Tools.Label.HostOrIp">میزبان یا IP</sys:String>
+    <sys:String x:Key="Str.Tools.Label.DomainName">نام دامنه</sys:String>
+    <sys:String x:Key="Str.Tools.Label.IpAddress">نشانی IP</sys:String>
+    <sys:String x:Key="Str.Tools.Label.LocalSubnet">(زیرشبکهٔ محلی)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.CidrOrMask">نشانی/پیشوند یا ماسک</sys:String>
+    <sys:String x:Key="Str.Tools.Label.Domain">دامنه</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SystemArpCache">(حافظهٔ نهان ARP سیستم)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SystemRoutingTable">(جدول مسیریابی سیستم)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.AllAdapters">(همهٔ آداپتورها)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.AutoDetect">(تشخیص خودکار)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.MacAddress">نشانی MAC</sys:String>
+    <sys:String x:Key="Str.Tools.Label.Url">URL</sys:String>
+    <sys:String x:Key="Str.Tools.Label.Host">میزبان</sys:String>
+    <sys:String x:Key="Str.Tools.Label.CloudflareEndpoint">(نقطهٔ پایانی Cloudflare)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.WirelessSurvey">(پیمایش بی‌سیم)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.NtpServer">سرور NTP</sys:String>
+    <sys:String x:Key="Str.Tools.Label.TraceTargetOptional">هدف ردیابی (اختیاری)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.ConfiguredEndpoint">(نقطهٔ پایانی پیکربندی‌شده)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.DevicesFromSettings">(دستگاه‌ها از تنظیمات)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.InterfaceIp">IP رابط</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PluginTarget">هدف (اختیاری، {target})</sys:String>
+    <sys:String x:Key="Str.Tools.Label.ResolverNameOrIps">نام یا IPهای حل‌کننده، یا auto</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PacketCount">شمار بسته‌ها (۱ تا ۲۰)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.MaxHops">حداکثر جهش (۱ تا ۳۰)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.Cycles">چرخه‌ها (۱ تا ۲۰۰)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.RecordType">نوع رکورد</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PortsList">درگاه‌ها (فهرست یا بازه)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SplitPrefix">پیشوند تقسیم (اختیاری)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SpecificIp">IP مشخص (اختیاری)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PortOptional">درگاه (اختیاری)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.MbPerDirection">مگابایت در هر جهت (۱ تا ۱۰۰)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.BroadcastOptional">پخش همگانی (اختیاری)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SubnetOverride">CIDR جایگزین زیرشبکه (اختیاری)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SecondsPackets">ثانیه,بسته (محدود)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PluginId">شناسهٔ افزونه (خالی = فهرست)</sys:String>
+    <sys:String x:Key="Str.Tools.Label.SplitPlaceholder">مثلاً ۲۶ برای تقسیم به زیرشبکه‌ها</sys:String>
+    <sys:String x:Key="Str.Tools.Label.PluginIdPlaceholder">شناسهٔ افزونه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.InitialStatus">یک ابزار انتخاب کنید، ورودی را بدهید و «اجرا» را بزنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.StatusRunning">در حال اجرای {0}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.StatusCancelled">{0} لغو شد.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.StatusFailed">{0} ناموفق بود: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.ResultHeader">{0} — {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.UnknownTool">ابزار ناشناخته.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.CancelledLine">[لغو شد]</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.ErrorLine">[خطا] {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.RequireTarget">{0} برای این ابزار لازم است.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelTarget">یک هدف</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelInterfaceIp">IP یک رابط</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelDomainName">یک نام دامنه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelIpAddress">یک نشانی IP</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelCidr">یک نشانی به شکل CIDR</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelMac">یک نشانی MAC</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelUrl">یک URL</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.LabelHostName">یک نام میزبان</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Pinging">در حال پینگ {0} با {1} بسته…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PingReply" xml:space="preserve">  #{0}: پاسخ از {1} در {2:F1} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PingStatus" xml:space="preserve">  #{0}: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PingStats" xml:space="preserve">  ارسال {0}، دریافت {1}، اتلاف {2:F0}٪</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PingMinAvgMax" xml:space="preserve">  کمینه {0:F1} / میانگین {1:F1} / بیشینه {2:F1} میلی‌ثانیه، جیتر {3:F1} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Tracing">در حال ردیابی مسیر به {0}، حداکثر {1} جهش…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HopTimeout" xml:space="preserve">  {0,2}: * * * (پایان زمان)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HopLine" xml:space="preserve">  {0,2}: {1,-16} {2,-28} {3,7:F1} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TraceFamily" xml:space="preserve">  خانواده: {0}، {1} از {2} جهش پاسخ دادند</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HopLabel">جهش {0} · {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RouteMapLocated" xml:space="preserve">  نقشهٔ مسیر: {0} جهش مکان‌یابی شدند — برای مشاهده «نقشه» بالای خروجی را فعال کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RouteMapNone" xml:space="preserve">  نقشهٔ مسیر: هیچ جهشی مکان‌یابی نشد (نشانی‌های خصوصی یا بدون مکان رد می‌شوند).</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RouteMapUnavailable" xml:space="preserve">  نقشهٔ مسیر در دسترس نیست: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ScanningPrimary">در حال اسکن زیرشبکهٔ محلی اصلی…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ScanningCidr">در حال اسکن {0}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColIp">IP</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColMac">MAC</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColVendor">سازنده</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColHostname">نام میزبان</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DeviceHeader">{0,-16} {1,-19} {2,-22} {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NewTag" xml:space="preserve">[جدید] </sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DeviceRow">{0}{1,-16} {2,-19} {3,-22} {4}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.BaselineEstablished">خط مبنا با {0} دستگاه ساخته شد ({1}). اسکن‌های آینده دستگاه‌های جدید را نشانه می‌گذارند.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DevicesFound">{0} دستگاه یافت شد؛ {1} دستگاه از زمان خط مبنا جدیدند.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Measuring">در حال اندازه‌گیری… (کاوش‌های تأخیر، سپس یک دانلود و آپلود واقعی — این کار داده مصرف می‌کند)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.StatusSpeedRunning">آزمون سرعت در حال اجراست…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Latency" xml:space="preserve">  تأخیر:  {0:F0} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Download" xml:space="preserve">  دانلود: {0:F1} Mbps</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Upload" xml:space="preserve">  آپلود:   {0:F1} Mbps</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Server" xml:space="preserve">  سرور:   {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Warn" xml:space="preserve">  [هشدار] {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.WarnIndent" xml:space="preserve">    [هشدار] {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecordedSqlite" xml:space="preserve">  در ذخیره‌ساز تاریخچهٔ SQLite ثبت شد.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecordFailed" xml:space="preserve">  [هشدار] ثبت در SQLite ممکن نشد: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecentResults" xml:space="preserve">  نتایج اخیر (تاریخچهٔ سرویس):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecentRow" xml:space="preserve">    {0:MM-dd HH:mm}  ↓ {1:F1}  ↑ {2:F1} Mbps  {3:F0} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MeasuringBufferbloat">در حال اندازه‌گیری بافربلوت… (تأخیر بیکار، سپس تأخیر زیر بار دانلود و آپلود — این کار داده مصرف می‌کند)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.StatusBufferbloatRunning">آزمون بافربلوت در حال اجراست…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.IdleLatency" xml:space="preserve">  تأخیر بیکار:            {0:F0} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.LoadedDownloadLatency" xml:space="preserve">  تأخیر زیر دانلود:  {0:F0} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.LoadedUploadLatency" xml:space="preserve">  تأخیر زیر آپلود:    {0:F0} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.BufferbloatGrade" xml:space="preserve">  درجهٔ بافربلوت:       {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.BufferbloatServer" xml:space="preserve">  سرور:                  {0} (نقطهٔ پایانی آزمون سرعت — نتایج نقطهٔ پایانی و مسیر را هم بازتاب می‌دهند)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ApplyingDns">در حال اعمال DNS {0} ({1})…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DnsCatalogError" xml:space="preserve">  [خطا] یک نام کاتالوگ (Shecan، Electro، Radar، Cloudflare، Google، Quad9)، IPهای DNS جداشده با ویرگول، یا 'auto' وارد کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ResultLine" xml:space="preserve">  {0} {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoSnmpDevices">هیچ دستگاه SNMP پیکربندی نشده است. دستگاه‌ها را در تنظیمات ← دستگاه‌های SNMP اضافه کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PollingSnmp">در حال نظرسنجی {0} دستگاه SNMP…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SnmpUnreachable" xml:space="preserve">  {0} ({1}): دسترس‌ناپذیر — {2}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoResponse">بدون پاسخ</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SnmpUp" xml:space="preserve">  {0} ({1}): بالا — sysName {2}، زمان کارکرد {3}، رابط‌ها {4} ({5} بالا / {6} پایین)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Capturing">در حال ضبط روی {0} تا {1} ثانیه / {2} بسته ← {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Backend" xml:space="preserve">  پشتوانه: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PacketsWritten" xml:space="preserve">  بسته‌های نوشته‌شده: {0} ({1} بایت)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.FileLine" xml:space="preserve">  فایل: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoPlugins">هیچ افزونه‌ای یافت نشد. پوشه: {0} (کلید اصلی افزونه‌ها: {1})</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.On">روشن</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Off">خاموش</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColId">شناسه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColEnabled">فعال</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColValid">معتبر</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColNameDescription">نام / توضیح</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PluginsHeader">{0,-24} {1,-8} {2,-6} {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Yes">بله</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.No">خیر</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PluginRow">{0,-24} {1,-8} {2,-6} {3} — {4}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PluginInvalidRow">{0,-24} {1,-8} {2,-6} {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.EnterPluginId">شناسهٔ افزونه را در فیلد جزئیات وارد کنید و برای اجرایش دوباره «اجرا» را بزنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PluginNotFound">[خطا] هیچ افزونه‌ای با شناسهٔ '{0}' کشف نشد.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PluginFinished">افزونهٔ '{0}' در {1} میلی‌ثانیه تمام شد (خروج {2}).</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrStart">MTR به {0}: تا {1} چرخه، حداکثر {2} جهش — لغو زودتر متوقف می‌کند…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrCycle" xml:space="preserve">  چرخه {0}/{1}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrCycleFailed" xml:space="preserve">  [هشدار] چرخهٔ ردیابی ناموفق بود ({0}) — ادامه دارد</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrFinished">MTR تمام شد: {0} چرخه کامل شد.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrStatsAfterCycle" xml:space="preserve">  --- آمار جهش‌ها پس از چرخهٔ {0} ---</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrStatsPartial" xml:space="preserve">  --- آمار جهش‌ها (اجرای ناتمام) ---</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColHop">جهش</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColHost">میزبان</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColLoss">اتلاف٪</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColSent">ارسال</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColLast">آخرین</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColAvg">میانگین</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColBest">بهترین</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ColWorst">بدترین</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrHeader" xml:space="preserve">  {0,3}  {1,-28} {2,6} {3,5} {4,8} {5,8} {6,8} {7,8}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MtrRow" xml:space="preserve">  {0,3}  {1,-28} {2,5:F1}٪ {3,5} {4} {5} {6} {7}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Resolving">در حال حل {0} ({1}) از طریق {2} (در حافظهٔ نهان DNS ذخیره می‌شود)…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SystemWord">سیستم</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SuccessWord">موفق</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.FailedWord">ناموفق</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ResolverLine" xml:space="preserve">  حل‌کننده: {0} · {1} · {2:F0} میلی‌ثانیه (برخوردهای حافظهٔ نهان {3}/{4})</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ValueLine" xml:space="preserve">  {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ErrorPrefix" xml:space="preserve">  خطا: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ReverseLookup">جست‌وجوی معکوس برای {0}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoPtr" xml:space="preserve">  هیچ رکورد PTR برای این نشانی یافت نشد.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.InvalidIp">'{0}' یک نشانی IP معتبر نیست.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CheckingPorts">در حال بررسی {0} درگاه روی {1}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PortRow" xml:space="preserve">  {0,-6} {1,-8} {2,-18} {3,7:F0} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PortSummary" xml:space="preserve">  {0} باز / {1} بررسی‌شده</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.EnterPortsExample">حداقل یک درگاه وارد کنید، مثلاً 443، 8080-8082.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.EnterAtLeastOnePort">حداقل یک درگاه وارد کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.InvalidPortRange">'{0}' یک بازهٔ درگاه معتبر نیست.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.InvalidPortValue">'{0}' یک درگاه معتبر نیست.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.InvalidPortOrRange">'{0}' یک درگاه یا بازهٔ معتبر نیست.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ScanningSubnet">در حال اسکن زیرشبکهٔ محلی /24 (محدود، هم‌زمانی امن)…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ScanHostRow" xml:space="preserve">  {0,-16} {1,-24} {2,-18} {3} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RespondedSummary" xml:space="preserve">  {0} دستگاه از {1} نامزد پاسخ دادند</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DefaultGateway" xml:space="preserve">  دروازهٔ پیش‌فرض: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetAddress" xml:space="preserve">  نشانی        : {0}/{1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetNetwork" xml:space="preserve">  شبکه        : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetBroadcast" xml:space="preserve">  پخش همگانی      : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetUsableHosts" xml:space="preserve">  میزبان‌های قابل استفاده   : {0} – {1}  ({2:N0} میزبان)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetMask" xml:space="preserve">  ماسک زیرشبکه    : {0}  (معکوس {1})</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetTotal" xml:space="preserve">  مجموع نشانی‌ها: {0:N0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetClassScope" xml:space="preserve">  کلاس / گستره  : {0} · {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetSplitInto" xml:space="preserve">  تقسیم به /{0} — {1} زیرشبکه:</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetSplitRow" xml:space="preserve">    {0}/{1}  میزبان‌ها {2} – {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubnetSplitMore" xml:space="preserve">    … و {0} مورد دیگر</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.WhoisLookup">جست‌وجوی WHOIS برای {0} (ارجاع IANA ← ثبت‌کننده)…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ServerLine" xml:space="preserve">  سرور: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RegistrarLine" xml:space="preserve">  ثبت‌کننده: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CreatedLine" xml:space="preserve">  ساخته‌شده: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ExpiresLine" xml:space="preserve">  انقضا: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NameServersHeader" xml:space="preserve">  سرورهای نام:</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ValueIndent4" xml:space="preserve">    {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.WhoisRawHeader">--- پاسخ خام WHOIS ---</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TruncatedSuffix" xml:space="preserve">
+  … (بریده شد)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ArpHeader">حافظهٔ نهان ARP (IP ↔ MAC):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ArpEmpty" xml:space="preserve">  (خالی است — ابتدا چند میزبان را پینگ کنید)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.UnknownVendor">سازندهٔ ناشناخته</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ArpRow" xml:space="preserve">  {0,-16} {1,-18} {2,-10}{3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ArpEntries" xml:space="preserve">  {0} مدخل</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RouteHeader">جدول مسیریابی IPv4 (مقصد / ماسک ← دروازه، معیار):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RouteRow" xml:space="preserve">  {0,-16} {1,-16} از طریق {2,-16} رابط {3,-12} معیار {4}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RoutesCount" xml:space="preserve">  {0} مسیر</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.AdaptersHeader">آداپتورهای شبکه:</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.AdapterLine" xml:space="preserve">  [{0}] {1} — {2} ({3})</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MacMtuLine" xml:space="preserve">     MAC: {0} · MTU: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Ipv4Line" xml:space="preserve">     IPv4: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Ipv6Line" xml:space="preserve">     IPv6: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.GatewayDnsLine" xml:space="preserve">     دروازه: {0} · DNS: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TrafficLine" xml:space="preserve">     ترافیک: ↓ {0:F1} مگابایت · ↑ {1:F1} مگابایت</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.WifiLine" xml:space="preserve">  Wi-Fi: SSID {0} · سیگنال {1} · کانال {2} · {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.LookingUpProvided">در حال جست‌وجوی نشانی داده‌شده {0}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.DetectingPublicIp">در حال تشخیص نشانی IP عمومی…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.PublicIpLine" xml:space="preserve">  IP عمومی: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.CouldNotDetectPublicIp">تشخیص IP عمومی ممکن نشد: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.GeolocationError" xml:space="preserve">  مکان جغرافیایی: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CountryLine" xml:space="preserve">  کشور    : {0} ({1})</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RegionCityLine" xml:space="preserve">  منطقه/شهر: {0} / {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TimezoneLine" xml:space="preserve">  منطقهٔ زمانی   : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.IspLine" xml:space="preserve">  ISP        : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.OrgLine" xml:space="preserve">  سازمان/AS     : {0} · {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CoordinatesLine" xml:space="preserve">  مختصات: {0:F3}, {1:F3}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MacLine" xml:space="preserve">  MAC    : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.OuiLine" xml:space="preserve">  OUI    : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.VendorLine" xml:space="preserve">  سازنده : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.UnknownOffline">ناشناخته (جدول آفلاین)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SourceLine" xml:space="preserve">  منبع : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Probing">در حال کاوش {0}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.OkWord" xml:space="preserve">موفق </sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.FailWord" xml:space="preserve">ناموفق </sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HttpStatusLine" xml:space="preserve">  وضعیت: {0}{1} {2}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HttpTimingLine" xml:space="preserve">  زمان‌بندی: DNS {0:F0} میلی‌ثانیه · TCP {1:F0} میلی‌ثانیه · TLS {2:F0} میلی‌ثانیه · مجموع {3:F0} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HttpBodyLine" xml:space="preserve">  بدنهٔ دریافتی: {0:F1} کیلوبایت</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HeadersHeader" xml:space="preserve">  سرآیندهای پاسخ:</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.HeaderRow" xml:space="preserve">    {0}: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.InspectingCert">در حال بررسی گواهی TLS {0}:{1}…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TlsVersionLine" xml:space="preserve">  نسخهٔ TLS : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SubjectLine" xml:space="preserve">  موضوع     : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.IssuerLine" xml:space="preserve">  صادرکننده      : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ValidFromLine" xml:space="preserve">  معتبر از  : {0:yyyy-MM-dd}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ValidUntilLine" xml:space="preserve">  معتبر تا : {0:yyyy-MM-dd} ({1} روز باقی مانده)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CertStatusLine" xml:space="preserve">  وضعیت      : {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ValidWord">معتبر</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ExpiredWord">منقضی / نامعتبر</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ChainHeader" xml:space="preserve">  زنجیره:</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RunningSpeedTest">در حال اجرای آزمون سرعت {0} مگابایت در هر جهت در برابر speed.cloudflare.com…</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SpeedDownloadLine" xml:space="preserve">  دانلود: {0} Mbps ({1:F1} مگابایت در {2:F1} ثانیه)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SpeedUploadLine" xml:space="preserve">  آپلود  : {0} Mbps ({1:F1} مگابایت در {2:F1} ثانیه)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.StabilityLine" xml:space="preserve">  پایداری: {0:F0}٪</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.EndpointLine" xml:space="preserve">  نقطهٔ پایانی: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CurrentConnectionHeader">اتصال فعلی:</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.CurrentConnectionLine" xml:space="preserve">  SSID {0} · BSSID {1} · کانال {2} · سیگنال {3} · {4}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NearbyHeader">نقاط دسترسی نزدیک (قوی‌ترین اول):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoNetworks" xml:space="preserve">  هیچ شبکهٔ بی‌سیمی یافت نشد (بدون آداپتور یا خارج از ویندوز).</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NetworkRow" xml:space="preserve">  {0,-26} {1,-18} کانال {2,3} {3,-7} {4,3}٪  {5}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.OverlapHeader">هم‌پوشانی کانال (تداخل احتمالی):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.OverlapRow" xml:space="preserve">  کانال {0}: {1} شبکه این کانال را به اشتراک می‌گذارند</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoOverlap">در میان شبکه‌های قابل مشاهده هم‌پوشانی کانالی تشخیص داده نشد.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NetworksVisible" xml:space="preserve">  {0} شبکه قابل مشاهده است</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecommendedHeader">کانال‌های پیشنهادی (کم‌ازدحام‌ترین):</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RecommendedRow" xml:space="preserve">  {0}: کانال {1} — {2}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.SendingMagic">در حال فرستادن بستهٔ جادویی به {0} از طریق {1}:9 …</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.MagicSent">بستهٔ جادویی به {0} فرستاده شد. اگر دستگاه از Wake-on-LAN پشتیبانی کند و در میان‌افزار/سیستم‌عامل آن فعال باشد، باید ظرف چند ثانیه روشن شود.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.QueryingNtp">در حال پرس‌وجو از {0} (UDP/123) …</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ServerTimeLine">زمان سرور: {0:yyyy-MM-dd HH:mm:ss.fff}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.AheadOf">جلوتر از</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.Behind">عقب‌تر از</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.ClockOffsetLine">اختلاف ساعت: {0:F1} میلی‌ثانیه (این رایانه {2:F1} میلی‌ثانیه {1} سرور است)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.RoundTripLine">رفت‌وبرگشت: {0:F1} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NtpVerdictGood">نتیجه: ساعت با سرور زمان توافق خوبی دارد.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NtpVerdictBad">نتیجه: ساعت به‌طور محسوسی متفاوت است — سرویس زمان ویندوز و منطقهٔ زمانی را بررسی کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TracingFirstHops">در حال ردیابی نخستین جهش‌ها به سوی {0} …</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NoReply">(بدون پاسخ)</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.TimedOutSuffix" xml:space="preserve"> — پایان زمان</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.NatHopLine" xml:space="preserve">  جهش {0}: {1}{2}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.VerdictLine">نتیجه: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Tools.Out.EvidenceLine" xml:space="preserve">  · {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Common.NotAvailable">ناموجود</sys:String>
+    <sys:String x:Key="Str.Vm.Common.MsValue">{0:F1} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Common.PercentValue">{0:F1}٪</sys:String>
+    <sys:String x:Key="Str.Vm.Common.SelectSessionFirst">ابتدا یک نشست انتخاب کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NotRefreshedYet">هنوز تازه‌سازی نشده است</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.EmptyInitial">روی «تازه‌سازی» کلیک کنید تا یک عکس فوری زنده از شبکه‌تان بگیرید.</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.UpdatedAt">به‌روز شد {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.SnapshotFailed">عکس فوری ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardInternet">اینترنت</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardGateway">دروازه</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardDns">DNS</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardLatency">تأخیر</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardLoss">اتلاف</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardUptime">زمان کارکرد</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardDefaultGateway">دروازهٔ پیش‌فرض</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardDnsStatus">وضعیت DNS</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardPublicIp">IP عمومی</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardLocalIp">IP محلی</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardActiveAdapter">آداپتور فعال</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardAvgLatency">میانگین تأخیر</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardJitter">جیتر</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardPacketLoss">اتلاف بسته</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardHttpResponse">پاسخ HTTP</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardDownloadSpeed">سرعت دانلود</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardNetworkQuality">کیفیت شبکه</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.CardMonitoringTargets">هدف‌های پایش</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.Reachable">قابل دسترس</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NoIcmpReply">بدون پاسخ ICMP</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.IcmpProbeDetail">کاوش ICMP به 1.1.1.1 (IPv4)</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NotDetected">تشخیص داده نشد</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NoGatewayFound">هیچ دروازه‌ای یافت نشد</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.AvgMs">میانگین {0:F1} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.Ok">موفق</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.Failed">ناموفق</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.ResolverMs">{0} · {1:F0} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.MinMax">کمینه {0:F1} · بیشینه {1:F1} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.Replies">{0}/{1} پاسخ</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.InternetReachableIn">اینترنت در {0}/{1} عکس فوری داشبورد قابل دسترس بود</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NotAvailable">در دسترس نیست</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.ViaIpify">از طریق api.ipify.org</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NoActiveAdapter">هیچ آداپتور فعالی نیست</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.TotalAdapters">مجموعاً {0} آداپتور</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.JitterDetail">میانگین قدرمطلق اختلاف RTTهای پیاپی</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.StatusTls">وضعیت {0} · TLS {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.ProbeFailed">کاوش ناموفق بود</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.HttpMs">{0:F0} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.NotMeasured">اندازه‌گیری نشده است</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.RunBandwidthDetail">آزمون پهنای باند را در عیب‌یابی اجرا کنید</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.QualityDetail">امتیاز وزن‌دار قابل پیکربندی</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.TargetsValue">1.1.1.1 + دروازه</sys:String>
+    <sys:String x:Key="Str.Vm.Dashboard.TargetsDetail">برای بررسی‌های پیوسته پایش زنده را شروع کنید</sys:String>
+    <sys:String x:Key="Str.Vm.History.SessionsStored">{0} نشست ذخیره شده است. هیچ‌چیز به‌طور خودکار حذف نمی‌شود.</sys:String>
+    <sys:String x:Key="Str.Vm.History.LoadFailed">بارگذاری تاریخچه ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailSession">نشست: {0} ({1})</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailStarted">شروع: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailEnded">پایان:   {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.InProgress">در حال انجام</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailQuality">کیفیت: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailCounts1">پینگ‌ها: {0} · DNS: {1} · ردیابی‌ها: {2}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailCounts2">HTTP: {0} · درگاه‌ها: {1} · LAN: {2}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailCounts3">نمونه‌های پایش: {0} · رویدادها: {1}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailBandwidth">پهنای باند: ↓{0:F2} / ↑{1:F2} Mbps</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailMtu">MTU مسیر: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.Inconclusive">بی‌نتیجه</sys:String>
+    <sys:String x:Key="Str.Vm.History.DetailLoadFailed">بارگذاری جزئیات ممکن نشد: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.DeleteConfirm" xml:space="preserve">نشست '{0}' برای همیشه حذف شود؟
+این کار قابل بازگشت نیست.</sys:String>
+    <sys:String x:Key="Str.Vm.History.DeleteTitle">حذف نشست</sys:String>
+    <sys:String x:Key="Str.Vm.History.Deleted">نشست حذف شد.</sys:String>
+    <sys:String x:Key="Str.Vm.History.SessionExportFilter">خروجی JSON نشست|*.json</sys:String>
+    <sys:String x:Key="Str.Vm.History.ExportTitle">صدور نشست</sys:String>
+    <sys:String x:Key="Str.Vm.History.ExportedTo">نشست به {0} صادر شد</sys:String>
+    <sys:String x:Key="Str.Vm.History.ExportFailed">صدور ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.ImportTitle">وارد کردن نشست</sys:String>
+    <sys:String x:Key="Str.Vm.History.Imported">نشست وارد شد (شناسه {0}).</sys:String>
+    <sys:String x:Key="Str.Vm.History.ImportFailed">وارد کردن ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.History.BackupFilter">پایگاه دادهٔ SQLite|*.db</sys:String>
+    <sys:String x:Key="Str.Vm.History.BackupTitle">پشتیبان‌گیری از پایگاه داده</sys:String>
+    <sys:String x:Key="Str.Vm.History.BackedUp">از پایگاه داده در {0} پشتیبان گرفته شد</sys:String>
+    <sys:String x:Key="Str.Vm.History.BackupFailed">پشتیبان‌گیری ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.InitialStatus">یک نشست و نوع گزارش انتخاب کنید، سپس تولید کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.LoadFailed">بارگذاری نشست‌ها ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.ComparePickTwo">دو نشست متفاوت برای مقایسه انتخاب کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.GeneratingStatus">در حال تولید گزارش (JSON، TXT، HTML، XLSX)…</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.GeneratedStatus">گزارش در {0}\Reports تولید شد.</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.GeneratedToast">گزارش {0} (JSON، TXT، HTML، XLSX) در Exports/{1} تولید شد</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.GenerationFailedStatus">تولید گزارش ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.GenerationFailedDialog" xml:space="preserve">تولید گزارش ناموفق بود:
+{0}</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.OpenFolderFailed">باز کردن پوشه ممکن نشد: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Timeline.EventsCount">{0} رویداد.</sys:String>
+    <sys:String x:Key="Str.Vm.Timeline.LoadFailed">بارگذاری رویدادها ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Timeline.NoEventsExport">هیچ رویدادی برای صدور نیست.</sys:String>
+    <sys:String x:Key="Str.Vm.Timeline.ExportedToast">{0} رویداد به Exports/{1} صادر شد</sys:String>
+    <sys:String x:Key="Str.Vm.About.DownloadedVerifiedToast">به‌روزرسانی دانلود و راستی‌آزمایی شد. وقتی آماده بودید از «نصب به‌روزرسانی» استفاده کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.About.DownloadCancelled">دانلود به‌روزرسانی لغو شد.</sys:String>
+    <sys:String x:Key="Str.Vm.About.InstallerLaunched">نصب‌کننده اجرا شد. برای کامل کردن به‌روزرسانی، جادوگر نصب را دنبال کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.About.LaunchFailedToast">اجرای نصب‌کننده ممکن نشد (فایل نیست یا مسدود شده است).</sys:String>
+    <sys:String x:Key="Str.Vm.About.CheckingUpdates">در حال بررسی انتشارهای GitHub…</sys:String>
+    <sys:String x:Key="Str.Vm.About.OpenBrowserFailed">باز کردن مرورگر ممکن نشد: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.InitialStatus">تحلیل روی تازه‌ترین نشست اجرا می‌شود.</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.NoSessions">هنوز هیچ نشستی نیست — ابتدا یک عیب‌یابی اجرا کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.StabilityWithData">پایداری (پنجرهٔ پایش): {0:F0}/100 در {1} نمونه.</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.StabilityNoData">پایداری وقتی محاسبه می‌شود که دادهٔ پایش در دسترس باشد.</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.AnalyzedSession">نشست '{0}' تحلیل شد.</sys:String>
+    <sys:String x:Key="Str.Vm.Analytics.Failed">تحلیل ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StatusQueued">در صف</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StatusRunning">در حال اجرا</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StatusDone">تمام شد</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StatusFailed">ناموفق</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StatusSkipped">رد شد</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.StageLine">[{0}] {1}: {2} — {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.SessionStarted">[{0}] نشست شروع شد — هدف {1}، حالت {2}</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.ModeQuick">سریع</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.ModeSelected">انتخاب‌شده ({0} آزمون)</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.SessionComplete">[{0}] نشست {1} کامل شد · امتیاز {2}/100 · {3} یافته</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.BandwidthLine" xml:space="preserve">    پهنای باند: ↓ {0} · ↑ {1}</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.ResultSummary">امتیاز {0}/100 · {1} یافته · {2} هشدار</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.RunCancelledLine">[{0}] اجرا از سوی کاربر لغو شد.</sys:String>
+    <sys:String x:Key="Str.Vm.Diagnostics.RunFailedWarning">اجرا ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.NodeSummary">{0,-10} {1,-16} {2} {3}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.Online">برخط</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.Offline">خارج از خط</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.StorageUnavailable">ذخیره‌ساز عکس فوری در دسترس نیست</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailIp">IP: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailType">نوع: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailStatus">وضعیت: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailOnlineMeasured">برخط (اندازه‌گیری‌شده)</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailOfflineUnverified">خارج از خط / راستی‌آزمایی‌نشده</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailHealth">سلامت: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailMac">MAC: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailVendor">سازنده: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailUnknownVendor">ناشناخته</sys:String>
+    <sys:String x:Key="Str.Vm.Topology.DetailLatency">تأخیر: {0:F1} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.IntervalHintRange">فاصله بر حسب ثانیه (۱ تا ۳۶۰۰).</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.IntervalHintNumbersOnly">فقط عدد.</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.IntervalHintRangeValue">مقدار باید بین ۱ و ۳۶۰۰ باشد.</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.LatencyMs">{0:F1} میلی‌ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.HttpSeriesLabel">پاسخ HTTP (HEAD) (میلی‌ثانیه)</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.GatewayWarningTemplate">هدف دروازهٔ '{0}' نادرست به نظر می‌رسد: {1}. دروازه و اینترنت تقریباً یک مسیر را اندازه می‌گیرند، پس هشدارهای تأخیر/جیتر شبکهٔ محلی ممکن است گمراه‌کننده باشند. IP خصوصی روترتان (مثلاً 192.168.1.1) را به‌عنوان هدف دروازه به کار ببرید، یا آن را برای تشخیص خودکار خالی بگذارید.</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.GatewayReasonSameAsInternet">همان هدف کاوش اینترنت است ('{0}')</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.GatewayReasonPublicHostname">یک نام میزبان عمومی است، نه یک نشانی خصوصی شبکهٔ محلی</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.GatewayReasonPublicAddress">یک نشانی IP عمومی است، نه یک نشانی خصوصی شبکهٔ محلی</sys:String>
+    <sys:String x:Key="Str.Vm.Monitoring.GatewayPlausibilityWarning">تأخیر دروازه برای یک جهش شبکهٔ محلی به‌طور نامعقولی بالاست (میانه {0:F0} میلی‌ثانیه در نمونه‌های اخیر، آستانهٔ شبکهٔ محلی {1:F0} میلی‌ثانیه) و تأخیر اینترنت را از نزدیک دنبال می‌کند — هدف دروازه احتمالاً یک میزبان عمومی است، پس دروازه و اینترنت تقریباً یک مسیر را اندازه می‌گیرند و هشدارهای تأخیر/جیتر شبکهٔ محلی ممکن است گمراه‌کننده باشند.</sys:String>
+    <sys:String x:Key="Str.Vm.About.Description" xml:space="preserve">یک برنامهٔ دسکتاپ حرفه‌ای ویندوز برای عیب‌یابی، پایش، تحلیل و گزارش‌گیری شبکه.
+
+• فقط اندازه‌گیری‌های واقعی — بدون دادهٔ ساختگی در حالت تولید
+• نمودارهای تعاملی یکپارچه (خطی / ناحیه‌ای / میله‌ای) با بزرگ‌نمایی و راهنمای شناور
+• ۱۷ ابزار واقعی شبکه در یک مرکز (پینگ، ردیابی مسیر، DNS، WHOIS، SSL، آزمون سرعت، تحلیل‌گر WiFi…)
+• توپولوژی تعاملی با وضعیت زندهٔ هر گره و خروجی‌گیری
+• خروجی‌های ساخت‌یافته: هر اجرا پوشهٔ Exports/Test_… خودش را می‌گیرد (JSON · TXT · XLSX)
+• داشبورد وب محلی با به‌روزرسانی زندهٔ Server-Sent-Events — بدون بارگذاری دوبارهٔ صفحه
+• یکپارچگی با سینی سیستم همراه با پایش پس‌زمینه و بررسی به‌روزرسانی
+• تاریخچهٔ مبتنی بر SQLite با صدور، وارد کردن و پشتیبان‌گیری
+• پوسته‌های تیره و روشن با جابه‌جایی در زمان اجرا
+
+قابلیت‌های اسکن عمداً به زیرشبکهٔ محلی /24 و محدودیت‌های امن هم‌زمانی محدود شده‌اند. اعتبارسنجی گواهی هرگز دور زده نمی‌شود. ناموفق بودن یک کاوش ICMP دلیل آفلاین بودن یک میزبان نیست.</sys:String>
 </ResourceDictionary>

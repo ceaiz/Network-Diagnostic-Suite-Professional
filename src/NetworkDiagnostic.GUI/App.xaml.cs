@@ -37,9 +37,16 @@ public partial class App : Application
         ((App)Current)._services!.GetService<T>()
         ?? throw new InvalidOperationException($"Service {typeof(T).Name} is not registered.");
 
+    // v2.3.0 (Task 1): startup milestone timeline, created on first use so its
+    // stopwatch starts as close to process start as this code can observe.
+    private StartupTimeline? _timeline;
+    private StartupTimeline Timeline => _timeline ??= new StartupTimeline(
+        _services?.GetService<AppDiagnosticsLog>(), _services?.GetService<ILogger<App>>());
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        _ = Timeline; // start the milestone clock before any other startup work
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
@@ -192,24 +199,16 @@ public partial class App : Application
             reportProvider: () =>
             {
                 // /report (v2.2.0): the latest stored session summary when one
-                // exists, else the live monitoring state. The provider runs on
-                // the Telegram polling thread (no UI dispatcher involved), so
-                // the one-row store read is awaited inline with a fallback.
-                try
-                {
-                    var sessions = sp.GetRequiredService<ISessionStore>()
-                        .ListSessionsAsync(new SessionFilter(null, null, null, null, 1))
-                        .GetAwaiter().GetResult();
-                    if (sessions.Count > 0)
-                    {
-                        var last = sessions[0];
-                        return $"Latest session: {last.Name} ({last.Type}), started {last.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm}, " +
-                               $"{last.SampleCount} sample(s)" +
-                               (last.QualityScore is { } q ? $", quality {q}/100" : "") +
-                               (last.AvgLatencyMs is { } avg ? $", avg latency {avg:F0} ms" : "") + ".";
-                    }
-                }
-                catch (Exception) { /* fall through to the live summary */ }
+                // exists, else the live monitoring state.
+                // v2.3.0 (Task 4): this provider runs on the Telegram polling
+                // thread and used to block it with GetAwaiter().GetResult() on
+                // a database read (sync-over-async). It now returns the most
+                // recent asynchronously-refreshed summary (refreshed in the
+                // background on every call) and falls back to the live
+                // monitoring state until the first refresh lands.
+                TelegramReportCache.RequestRefresh(sp);
+                if (TelegramReportCache.Latest is { } cached)
+                    return cached;
                 var monitoring = sp.GetRequiredService<MonitoringViewModel>();
                 return $"No stored sessions yet. Monitoring: {monitoring.State}, {monitoring.SampleCount} sample(s) this session.";
             },
@@ -237,23 +236,53 @@ public partial class App : Application
         services.AddSingleton<MainWindow>();
 
         _services = services.BuildServiceProvider();
+        Timeline.Mark("service provider built");
 
-        try
-        {
-            await _services.GetRequiredService<IDatabase>().InitializeAsync();
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Database initialization failed:\n{ex.Message}", "Startup error",
-                MessageBoxButton.OK, MessageBoxImage.Error);
-            Shutdown(1);
-            return;
-        }
+        // ── v2.3.0 (Task 1) cold-start restructure ─────────────────────────
+        // Before: OnStartup awaited database initialization (connection open,
+        // WAL pragma, version check, full migration chain) and then
+        // synchronously constructed/resolved every post-window service BEFORE
+        // the main window was shown, so all of it delayed first paint.
+        // Now: initialization is DISPATCHED to a thread-pool thread here
+        // (StartInitialization returns immediately), the window is created and
+        // shown with only the truly-needed synchronous minimum (theme +
+        // language, which must be right at first paint), and everything
+        // data-dependent or non-essential runs afterwards in
+        // CompleteGuiStartupAsync, which first awaits the database ready-task.
+        var database = _services.GetRequiredService<IDatabase>();
+        var dbReady = database.StartInitialization();
 
         // Headless entry points (v1.9.0): run without a window and exit with a
         // status code — 0 when the scheduled run / CLI command succeeded.
+        // Headless behaviour is unchanged: it still awaits initialization and
+        // recovery before running, it just no longer pays for a window.
         if (headless)
         {
+            try { await dbReady; }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Database initialization failed:\n{ex.Message}", "Startup error",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+                return;
+            }
+            Timeline.Mark("database ready (headless)");
+
+            // ── v2.3.0 (Task 2a) startup recovery ──────────────────────────
+            // Close any session a previous crash/kill left open (EndedAt IS NULL):
+            // it is ended at its last sample/event, scored, and marked "[Recovered]"
+            // in its notes. Best-effort — a failure must never block startup, and
+            // the sessions simply stay open for the next launch's attempt.
+            // Ordering contract (preserved): recovery runs AFTER the database
+            // is initialized — here, after awaiting the ready-task.
+            try { await _services.GetRequiredService<ISessionStore>().CloseOpenSessionsAsync(markRecovered: true); }
+            catch (Exception ex)
+            {
+                // v2.3.0 (Task 4): recovery failures are recorded, not swallowed.
+                try { _services.GetRequiredService<AppDiagnosticsLog>().Add(DiagnosticsCategories.Service, "Startup session recovery failed: " + ex.Message); } catch (Exception) { }
+            }
+            // ── end v2.3.0 (Task 2a) startup recovery ──────────────────────
+
             var exitCode = 0;
             try
             {
@@ -277,9 +306,53 @@ public partial class App : Application
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Show();
+        Timeline.Mark("main window shown");
+
+        // Everything else happens after first paint, in the background.
+        _ = CompleteGuiStartupAsync(dbReady);
+    }
+
+    /// <summary>
+    /// v2.3.0 (Task 1): the deferred half of GUI startup. Awaits database
+    /// readiness (initialization itself runs on a thread-pool thread), runs
+    /// the Task-2a session recovery, wires the tray and alert subscriptions,
+    /// then starts the non-essential services in their original relative
+    /// order through the fault-isolating <see cref="DeferredStartupQueue"/>.
+    /// Every failure is recorded in the Diagnostics Log instead of being
+    /// swallowed or blocking the window.
+    /// </summary>
+    private async Task CompleteGuiStartupAsync(Task dbReady)
+    {
+        var services = _services!;
+        try { await dbReady.ConfigureAwait(true); }
+        catch (Exception ex)
+        {
+            try { services.GetRequiredService<AppDiagnosticsLog>().Add(DiagnosticsCategories.Service, "Database initialization failed: " + ex.Message); } catch (Exception) { }
+            MessageBox.Show($"Database initialization failed:\n{ex.Message}", "Startup error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
+        Timeline.Mark("database ready");
+
+        // ── v2.3.0 (Task 2a) startup recovery ──────────────────────────────
+        // Close any session a previous crash/kill left open (EndedAt IS NULL):
+        // it is ended at its last sample/event, scored, and marked "[Recovered]"
+        // in its notes. Best-effort — a failure must never block startup, and
+        // the sessions simply stay open for the next launch's attempt.
+        // Ordering contract (preserved): recovery runs AFTER the database is
+        // initialized — here, after awaiting the ready-task above.
+        try { await services.GetRequiredService<ISessionStore>().CloseOpenSessionsAsync(markRecovered: true); }
+        catch (Exception ex)
+        {
+            // v2.3.0 (Task 4): recovery failures are recorded, not swallowed.
+            try { services.GetRequiredService<AppDiagnosticsLog>().Add(DiagnosticsCategories.Service, "Startup session recovery failed: " + ex.Message); } catch (Exception) { }
+        }
+        // ── end v2.3.0 (Task 2a) startup recovery ──────────────────────────
+        Timeline.Mark("startup session recovery complete");
 
         // Tray icon is created only after the window exists so the shell has both surfaces.
-        var tray = _services.GetRequiredService<TrayService>();
+        var tray = services.GetRequiredService<TrayService>();
         tray.ShowRequested += () => _ = Dispatcher.InvokeAsync(ShowMainWindow);
         tray.ExitRequested += () => _ = Dispatcher.InvokeAsync(RequestFullExit);
 
@@ -287,9 +360,9 @@ public partial class App : Application
         // are singletons, so no unsubscribe is needed). The engine already
         // fault-isolates its subscribers, and NotificationService.Notify never
         // throws — a failing Telegram/SMTP send cannot disturb the monitoring loop.
-        var notifications = _services.GetRequiredService<INotificationService>();
-        var settingsService = _services.GetRequiredService<ISettingsService>();
-        _services.GetRequiredService<MonitoringEngine>().AlertRaised += (_, alert) =>
+        var notifications = services.GetRequiredService<INotificationService>();
+        var settingsService = services.GetRequiredService<ISettingsService>();
+        services.GetRequiredService<MonitoringEngine>().AlertRaised += (_, alert) =>
         {
             notifications.Notify(alert);
             // Optional alert sound (v1.9.0); read live so toggling the setting
@@ -301,56 +374,67 @@ public partial class App : Application
         // Multi-target alerts (v2.0.0) flow through the same notification + sound
         // plumbing as MonitoringEngine alerts. The monitor itself records the
         // events (it was built with IEventRecorder), so subscribers only notify.
-        _services.GetRequiredService<MultiTargetMonitor>().TargetAlertRaised += (_, alert) =>
+        services.GetRequiredService<MultiTargetMonitor>().TargetAlertRaised += (_, alert) =>
         {
             notifications.Notify(alert);
             if (settingsService.Current.Notifications?.SoundOnAlert == true)
                 System.Media.SystemSounds.Exclamation.Play();
         };
 
-        var settings = _services.GetRequiredService<ISettingsService>().Current;
+        // Deferred services, in the same relative order the old synchronous
+        // OnStartup started them. The floating widget's event wiring stays
+        // unconditional (Settings can show it later); only its Show is opt-in.
+        var settings = settingsService.Current;
+        var floatingWidget = services.GetRequiredService<FloatingWidgetService>();
+        floatingWidget.ShowMainWindowRequested += (_, _) => _ = Dispatcher.InvokeAsync(ShowMainWindow);
+
+        var deferred = new DeferredStartupQueue(
+            services.GetService<AppDiagnosticsLog>(), services.GetService<ILogger<App>>());
         if (settings.DashboardEnabled)
-            _ = _services.GetRequiredService<WebDashboardService>().StartAsync();
+            deferred.EnqueueAsync("web dashboard autostart",
+                () => services.GetRequiredService<WebDashboardService>().StartAsync());
 
         // Two-way Telegram /status (v2.1.0): opt-in; the service itself also
         // no-ops until Telegram notifications are configured.
         if (settings.TelegramStatusCommandsEnabled)
-            _services.GetRequiredService<TelegramStatusService>().Start();
+            deferred.Enqueue("telegram status commands",
+                () => services.GetRequiredService<TelegramStatusService>().Start());
 
         // Floating mini widget (v2.1.0): opt-in at startup; Settings toggles it live.
-        var floatingWidget = _services.GetRequiredService<FloatingWidgetService>();
-        floatingWidget.ShowMainWindowRequested += (_, _) => _ = Dispatcher.InvokeAsync(ShowMainWindow);
         if (settings.FloatingWidgetEnabled)
-            floatingWidget.Show();
+            deferred.Enqueue("floating widget", () => floatingWidget.Show());
 
         // Scheduled diagnostics: started unconditionally — the service checks
         // the opt-in schedule every 30 s and no-ops while it is disabled.
-        _services.GetRequiredService<ScheduledRunService>().Start();
+        deferred.Enqueue("scheduled diagnostics",
+            () => services.GetRequiredService<ScheduledRunService>().Start());
 
         // Device watch (v2.2.0): also unconditional — its loop polls only while
         // DeviceWatchEnabled is on, re-reading the setting every cycle.
-        _services.GetRequiredService<DeviceWatchService>().Start();
+        deferred.Enqueue("device watch",
+            () => services.GetRequiredService<DeviceWatchService>().Start());
 
         // Weekly uptime report email: also unconditional — the service checks
         // its own opt-in setting every minute and no-ops while disabled.
-        _services.GetRequiredService<WeeklyReportService>().Start();
+        deferred.Enqueue("weekly report",
+            () => services.GetRequiredService<WeeklyReportService>().Start());
 
         // Automatic history retention (v1.9.0): purge sessions older than the
         // configured window once at startup; 0 keeps everything. Best-effort —
-        // a failing purge must never block startup.
+        // a failing purge must never block startup (the queue logs it).
         if (settings.HistoryRetentionDays > 0)
         {
-            var store = _services.GetRequiredService<ISessionStore>();
+            var store = services.GetRequiredService<ISessionStore>();
             var retentionDays = settings.HistoryRetentionDays;
-            _ = Task.Run(async () =>
-            {
-                try { await store.PurgeOlderThanAsync(DateTimeOffset.UtcNow.AddDays(-retentionDays)); }
-                catch (Exception) { /* best-effort housekeeping */ }
-            });
+            deferred.EnqueueAsync("history retention purge",
+                () => store.PurgeOlderThanAsync(DateTimeOffset.UtcNow.AddDays(-retentionDays)));
         }
 
         if (settings.CheckUpdatesOnStart)
-            _ = CheckForUpdatesAsync(delaySeconds: 15);
+            deferred.Enqueue("update check", () => { _ = CheckForUpdatesAsync(delaySeconds: 15); });
+
+        await deferred.RunAllAsync().ConfigureAwait(true);
+        Timeline.Mark("deferred services started");
     }
 
     private async Task CheckForUpdatesAsync(int delaySeconds)
@@ -411,6 +495,19 @@ public partial class App : Application
             if (finished != cleanup)
                 logger?.LogWarning("Exit cleanup timed out after 5 s — continuing shutdown.");
             await cleanup; // observe aggregate exceptions from either stop
+            // ── v2.3.0 (Task 2a) exit close ────────────────────────────────
+            // StopMonitorSafeAsync above stops the engine, which now closes its
+            // own session. This safety net closes any OTHER session still open
+            // at exit (e.g. one created whose engine start failed), scored and
+            // ended at its last sample/event — without the "[Recovered]" marker,
+            // since this is a normal exit, not a crash recovery.
+            try
+            {
+                var store = _services?.GetService<ISessionStore>();
+                if (store is not null) await store.CloseOpenSessionsAsync(markRecovered: false);
+            }
+            catch (Exception ex) { logger?.LogWarning(ex, "Exit session close failed"); }
+            // ── end v2.3.0 (Task 2a) exit close ────────────────────────────
         }
         catch (Exception)
         {
@@ -505,3 +602,40 @@ public partial class App : Application
     }
 }
 
+
+/// <summary>
+/// v2.3.0 (Task 4): asynchronously-refreshed cache behind the Telegram
+/// /report provider, replacing its previous sync-over-async database read
+/// (GetAwaiter().GetResult() on the polling thread). Refreshes are
+/// single-flight and fault-swallowing: a failed refresh simply keeps the
+/// previous summary.
+/// </summary>
+internal static class TelegramReportCache
+{
+    private static int _refreshing;
+    public static string? Latest { get; private set; }
+
+    public static void RequestRefresh(IServiceProvider services)
+    {
+        if (Interlocked.Exchange(ref _refreshing, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var sessions = await services.GetRequiredService<ISessionStore>()
+                    .ListSessionsAsync(new SessionFilter(null, null, null, null, 1))
+                    .ConfigureAwait(false);
+                if (sessions.Count > 0)
+                {
+                    var last = sessions[0];
+                    Latest = $"Latest session: {last.Name} ({last.Type}), started {last.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm}, " +
+                           $"{last.SampleCount} sample(s)" +
+                           (last.QualityScore is { } q ? $", quality {q}/100" : "") +
+                           (last.AvgLatencyMs is { } avg ? $", avg latency {avg:F0} ms" : "") + ".";
+                }
+            }
+            catch (Exception) { /* keep the previous summary; /report falls back to live state */ }
+            finally { Interlocked.Exchange(ref _refreshing, 0); }
+        });
+    }
+}

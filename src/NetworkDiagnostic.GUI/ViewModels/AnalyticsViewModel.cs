@@ -22,7 +22,7 @@ public partial class AnalyticsViewModel : ObservableObject
     }
 
     [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private string _statusText = "Analytics run against the most recent session.";
+    [ObservableProperty] private string _statusText = LocalizationService.Get("Str.Vm.Analytics.InitialStatus", "Analytics run against the most recent session.");
     [ObservableProperty] private int _qualityScore;
     [ObservableProperty] private string _qualityColor = "#93A5BC";
     [ObservableProperty] private string _stabilitySummary = "";
@@ -41,7 +41,7 @@ public partial class AnalyticsViewModel : ObservableObject
             var sessions = await _sessions.ListSessionsAsync(new SessionFilter(null, null, null, null, 1));
             if (sessions.Count == 0)
             {
-                StatusText = "No sessions yet — run a diagnostic first.";
+                StatusText = LocalizationService.Get("Str.Vm.Analytics.NoSessions", "No sessions yet — run a diagnostic first.");
                 return;
             }
             var detail = await _sessions.GetSessionDetailAsync(sessions[0].Id);
@@ -62,16 +62,16 @@ public partial class AnalyticsViewModel : ObservableObject
                 Findings.Add(new FindingRow(f.Severity.ToString(), f.Title, f.Evidence, f.PossibleCause,
                     $"{f.ConfidencePercent:F0}%", f.Recommendation));
             StabilitySummary = detail.MonitorSamples.Count > 0
-                ? $"Stability (monitoring window): {StabilityCalculator.Compute(detail.MonitorSamples):F0}/100 across {detail.MonitorSamples.Count} samples."
-                : "Stability is computed when monitoring data is available.";
-            StatusText = $"Analyzed session '{detail.Session.Name}'.";
+                ? string.Format(LocalizationService.Get("Str.Vm.Analytics.StabilityWithData", "Stability (monitoring window): {0:F0}/100 across {1} samples."), StabilityCalculator.Compute(detail.MonitorSamples), detail.MonitorSamples.Count)
+                : LocalizationService.Get("Str.Vm.Analytics.StabilityNoData", "Stability is computed when monitoring data is available.");
+            StatusText = string.Format(LocalizationService.Get("Str.Vm.Analytics.AnalyzedSession", "Analyzed session '{0}'."), detail.Session.Name);
             BarsReady?.Invoke(this, EventArgs.Empty);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            StatusText = "Analytics failed: " + ex.Message;
-            _notifier.ShowToast("Analytics failed: " + ex.Message, "Warning");
+            StatusText = string.Format(LocalizationService.Get("Str.Vm.Analytics.Failed", "Analytics failed: {0}"), ex.Message);
+            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Analytics.Failed", "Analytics failed: {0}"), ex.Message), "Warning");
         }
         finally { IsBusy = false; }
     }

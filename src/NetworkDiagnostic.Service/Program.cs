@@ -82,10 +82,10 @@ services.AddSingleton<MonitoringEngine>();
 services.AddSingleton<ReportService>();
 
 // Telegram /status in the service: providers are built from the engines
-// directly (no view models exist here). The session-store report provider is
-// the engine/multi-target summary instead — the store read would need the
-// same sync-over-async the GUI performs, and the engine state is the fresher
-// signal for a 24-hour monitor anyway.
+// directly (no view models exist here). Since v2.3.0 the /report provider
+// reads the real session store — this host opens the same data.db as the GUI
+// through Infrastructure (see the IDatabase registration above) — mirroring
+// the GUI's provider, with the live engine summary as its fallback.
 services.AddSingleton<TelegramStatusService>(sp => new TelegramStatusService(
     sp.GetRequiredService<ISettingsService>(),
     () =>
@@ -112,9 +112,28 @@ services.AddSingleton<TelegramStatusService>(sp => new TelegramStatusService(
     },
     reportProvider: () =>
     {
+        // /report (v2.3.0): the latest stored session summary from the shared
+        // session store, exactly like the GUI's provider (the provider runs
+        // on the Telegram polling thread, so the one-row read is awaited
+        // inline); the live engine summary remains the fallback.
+        try
+        {
+            var sessions = sp.GetRequiredService<ISessionStore>()
+                .ListSessionsAsync(new SessionFilter(null, null, null, null, 1))
+                .GetAwaiter().GetResult();
+            if (sessions.Count > 0)
+            {
+                var last = sessions[0];
+                return $"Latest session: {last.Name} ({last.Type}), started {last.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm}, " +
+                       $"{last.SampleCount} sample(s)" +
+                       (last.QualityScore is { } q ? $", quality {q}/100" : "") +
+                       (last.AvgLatencyMs is { } avg ? $", avg latency {avg:F0} ms" : "") + ".";
+            }
+        }
+        catch (Exception) { /* fall through to the live summary */ }
         var engine = sp.GetRequiredService<MonitoringEngine>();
         var multi = sp.GetRequiredService<MultiTargetMonitor>();
-        return $"Service monitor report — engine: {engine.State}; multi-target: {multi.State} " +
+        return $"No stored sessions yet. Service monitor — engine: {engine.State}; multi-target: {multi.State} " +
                $"({multi.Snapshots.Count} target(s) tracked).";
     },
     diagnostics: sp.GetRequiredService<AppDiagnosticsLog>()));

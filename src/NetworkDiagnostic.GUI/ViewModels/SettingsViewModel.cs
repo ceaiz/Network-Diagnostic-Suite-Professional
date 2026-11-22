@@ -588,6 +588,18 @@ public partial class SettingsViewModel : ObservableObject
         RefreshTelegramStatusText();
         RefreshNotificationStatus();
         SaveStatusText = LocalizationService.Get("Str.Vm.Settings.Saved", "Settings saved.");
+        // v2.3.0: a profile gateway that is a public host / the Internet
+        // target itself saves fine but earns a visible warning — it would
+        // make Gateway and Internet measure nearly the same path.
+        foreach (var profile in Profiles)
+        {
+            if (string.IsNullOrWhiteSpace(profile.GatewayTarget)) continue;
+            var internet = string.IsNullOrWhiteSpace(profile.InternetHost) ? InternetProbeHost : profile.InternetHost;
+            var warning = GatewayTargetClassifier.BuildWarning(
+                GatewayTargetClassifier.Classify(profile.GatewayTarget, internet));
+            if (warning is not null)
+                SaveStatusText += $" Profile '{profile.Name.Trim()}': {warning}";
+        }
         if (droppedBlankHosts > 0)
             SaveStatusText += string.Format(LocalizationService.Get("Str.Vm.Settings.DroppedBlankHosts",
                 " {0} target row(s) with an empty Host were dropped."), droppedBlankHosts);

@@ -8,6 +8,15 @@
     <ApplicationIcon>..\..\assets\app.ico</ApplicationIcon>
     <AssemblyName>NetworkDiagnosticSuiteProfessional</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- v2.3.0 (Task 1): cold-start publish defaults for LOCAL publishes.
+         The installer workflow (.github/workflows/installer.yml) passes
+         -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true
+         -p:PublishReadyToRun=true on the command line, and command-line
+         properties OVERRIDE these project properties — so this setting does
+         NOT change installer builds (see the v2.3.0 report's workflow-change
+         recommendation). It only makes a plain local `dotnet publish`
+         produce the faster-starting, larger, uncompressed layout. -->
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
@@ -32,4 +41,48 @@
          embedded as a Resource so MainWindow can bind it via its pack URI. -->
     <Resource Include="..\..\assets\app.ico" Link="assets\app.ico" />
   </ItemGroup>
+
+  <!-- v2.3.0: carry the Windows Service host in the publish output. The installer
+       workflow publishes ONLY this project (single-file) into publish\ and
+       installer/setup.nsi packages that folder, so the service reaches the
+       installer by being published into a Service\ subfolder here. A nested
+       `dotnet publish` of the Service project is used instead of a
+       ProjectReference: the service keeps its own apphost exe, runtimeconfig
+       and dependency files LOOSE in Service\ (never bundled into the GUI's
+       single-file exe), exactly like a standalone service publish. This target
+       runs only after Publish — plain builds and `dotnet test` never trigger it. -->
+  <Target Name="PublishServiceHost" AfterTargets="Publish">
+    <PropertyGroup>
+      <_ServiceRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_ServiceRid>
+      <_ServiceRid Condition="'$(_ServiceRid)' == ''">win-x64</_ServiceRid>
+      <_ServiceProject>$(MSBuildThisFileDirectory)..\NetworkDiagnostic.Service\NetworkDiagnostic.Service.csproj</_ServiceProject>
+      <!-- Resolve PublishDir to an absolute path first (it may be relative to
+           this project), then append the Service subfolder + a trailing
+           separator, which the Service project's Publish target expects. -->
+      <_ServicePublishBase>$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(PublishDir)'))))</_ServicePublishBase>
+      <_ServiceOut>$([System.IO.Path]::Combine('$(_ServicePublishBase)', 'Service'))$([System.IO.Path]::DirectorySeparatorChar)</_ServiceOut>
+    </PropertyGroup>
+    <!-- v2.3.0 fix: do NOT shell out to dotnet. The previous <Exec> used
+         $(DotNetHostPath), which expanded to an empty string in the
+         installer-workflow publish (command became "" publish "...",
+         MSB3073 / Permission denied, no Service folder produced), and a
+         PATH-resolved `dotnet` is not guaranteed either. Instead invoke the
+         Service project's Publish target in-process via the MSBuild task:
+         no host path, no PATH, no shell involved.
+         Global (command-line) properties DO flow into an MSBuild task, so
+         the GUI's single-file publish properties are explicitly overridden /
+         removed here: PublishSingleFile=false is passed as a property, and
+         the single-file-only properties are stripped via RemoveProperties,
+         so the Service publishes as a normal loose multi-file app. -->
+    <!-- Restore must run in the same invocation (with the RID properties
+         below): a bare Publish target reuses the Service project's existing
+         project.assets.json, which — restored RID-less by a plain solution
+         build — has no 'net10.0-windows/win-x64' target and fails with
+         NETSDK1047. `dotnet publish` avoids this by restoring first; the
+         Restore;Publish target list is the MSBuild-task equivalent. -->
+    <MSBuild Projects="$(_ServiceProject)"
+             Targets="Restore;Publish"
+             RemoveProperties="IncludeNativeLibrariesForSelfExtract;EnableCompressionInSingleFile;PublishReadyToRun"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(_ServiceRid);SelfContained=true;PublishSingleFile=false;PublishDir=$(_ServiceOut)" />
+  </Target>
 </Project>

@@ -11,9 +11,13 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.0.1" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The real GUI assembly: these tests exist because every dashboard test in
+    <!-- The real dashboard assets: these tests exist because every dashboard test in
          IntegrationTests injects stub HTML, so the v2.1.0 missing-</script> defect
-         in the real DashboardAssets.Html was never exercised (see audit-dashboard.md). -->
-    <ProjectReference Include="..\..\src\NetworkDiagnostic.GUI\NetworkDiagnostic.GUI.csproj" />
+         in the real DashboardAssets.Html was never exercised (see audit-dashboard.md).
+         v2.3.0: DashboardAssets moved from the GUI project to Core (so the Windows
+         Service host serves the same SPA), and the reference follows it. The string
+         dictionary parity tests below locate the GUI Themes files by path and are
+         unaffected by the move. -->
+    <ProjectReference Include="..\..\src\NetworkDiagnostic.Core\NetworkDiagnostic.Core.csproj" />
   </ItemGroup>
 </Project>

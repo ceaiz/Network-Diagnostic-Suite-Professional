@@ -76,66 +76,71 @@ public partial class ToolsViewModel : ObservableObject
         _settings = settings; _notifier = notifier;
         Tools =
         [
-            new(ToolKind.Ping, "Ping Test", "\uE721", "ICMP echo to a host with per-packet results and statistics.",
-                "Host or IP", "1.1.1.1", true, "Packet count (1-20)", "4", true, "4"),
-            new(ToolKind.Traceroute, "Traceroute", "\uE9F5", "Shows the hops packets take to the destination (ICMP TTL expiry).",
-                "Host or IP", "1.1.1.1", true, "Max hops (1-30)", "20", true, "20"),
-            new(ToolKind.ContinuousTraceroute, "MTR (Continuous Traceroute)", "\uE895", "Repeats the trace and accumulates per-hop loss and latency statistics (MTR-style). Cancel stops early; the table prints every 5 cycles and at the end.",
-                "Host or IP", "1.1.1.1", true, "Cycles (1-200)", "20", true, "20"),
-            new(ToolKind.DnsLookup, "DNS Lookup", "\uE704", "Full DNS wire query: A, AAAA, MX, TXT, NS, CNAME, PTR with any resolver.",
-                "Domain name", "cloudflare.com", true, "Record type", "A / AAAA / MX / TXT / NS / CNAME / PTR", true, "A"),
-            new(ToolKind.ReverseDns, "Reverse DNS", "\uE8CB", "Resolves an IP address back to its host name (PTR).",
-                "IP address", "1.1.1.1", true, "", "", false),
-            new(ToolKind.TcpPortChecker, "TCP Port Checker", "\uE8EA", "Tests whether TCP ports are open, closed or filtered.",
-                "Host or IP", "1.1.1.1", true, "Ports (list or range)", "443, 80, 8080-8082", true, "443, 80, 8080-8082"),
-            new(ToolKind.IpScanner, "IP Scanner", "\uE809", "Ping sweep of the local /24 subnet with MAC and hostname enrichment.",
-                "(local subnet)", "", false, "", "", false),
-            new(ToolKind.SubnetCalculator, "Subnet Calculator", "\uE965", "Network, broadcast, host range, mask, class and scope for any IPv4 CIDR.",
-                "Address/prefix or mask", "192.168.1.10/24", true, "Split prefix (optional)", "e.g. 26 to split into subnets", false),
-            new(ToolKind.Whois, "WHOIS Lookup", "\uE8A5", "Domain ownership: registrar, dates and name servers (RFC 3912 over TCP/43).",
-                "Domain", "example.com", true, "", "", false),
-            new(ToolKind.ArpTable, "ARP Table", "\uE932", "The local ARP cache: IP ↔ MAC mappings learned by the OS.",
-                "(system ARP cache)", "", false, "", "", false),
-            new(ToolKind.RouteTable, "Route Table", "\uE823", "The IPv4 routing table with metrics and default route.",
-                "(system routing table)", "", false, "", "", false),
-            new(ToolKind.NetworkInterfaces, "Network Interfaces", "\uE839", "All adapters: IPs, MAC, MTU, gateways, DNS and traffic counters.",
-                "(all adapters)", "", false, "", "", false),
-            new(ToolKind.PublicIpInfo, "Public IP + GeoIP", "\uE946", "Your public IP, country, city, ISP and network owner.",
-                "(auto-detect)", "", false, "Specific IP (optional)", "e.g. 8.8.8.8", false),
-            new(ToolKind.MacLookup, "MAC Address Lookup", "\uE968", "Identifies the device manufacturer from the MAC OUI prefix.",
-                "MAC address", "00:1A:11:22:33:44", true, "", "", false),
-            new(ToolKind.HttpHeaders, "HTTP Header Checker", "\uE8F1", "Fetches a URL and shows status, timing and all response headers.",
-                "URL", "https://1.1.1.1", true, "", "", false),
-            new(ToolKind.SslCertificate, "SSL Certificate Checker", "\uE72E", "Inspects the TLS certificate chain, issuer and expiry of an HTTPS host.",
-                "Host", "cloudflare.com", true, "Port (optional)", "443", false, "443"),
-            new(ToolKind.SpeedTest, "Speed Test", "\uE9D5", "Download/upload measurement against speed.cloudflare.com (uses real data).",
-                "(cloudflare endpoint)", "", false, "MB per direction (1-100)", "10", true, "10"),
-            new(ToolKind.WiFiAnalyzer, "WiFi Analyzer", "\uE701", "Nearby access points: channel, band and signal; highlights channel overlap and recommends the least congested channel.",
-                "(wireless survey)", "", false, "", "", false),
-            new(ToolKind.WakeOnLan, "Wake-on-LAN", "\uE7C3", "Sends a magic packet to wake a sleeping device on the local network.",
-                "MAC address", "00:1A:11:22:33:44", true, "Broadcast (optional)", "255.255.255.255", false, "255.255.255.255"),
-            new(ToolKind.NtpCheck, "NTP Clock Check", "\uE823", "Compares this PC's clock with an NTP time server and reports the offset.",
-                "NTP server", "pool.ntp.org", true, "", "", false),
-            new(ToolKind.NatCheck, "NAT / CGNAT Check", "\uE946", "Detects direct connection, single NAT, double NAT or ISP carrier-grade NAT from the first hops towards the Internet.",
-                "Trace target (optional)", "1.1.1.1", false, "", "", false),
-            new(ToolKind.LanDiscovery, "LAN Discovery", "\uE968", "Scans the local subnet (or the CIDR in the detail field / Settings) and diffs the result against the known-device baseline; first scan establishes the baseline, later scans flag [NEW] devices.",
-                "(local subnet)", "", false, "Subnet override CIDR (optional)", "e.g. 192.168.1.0/24", false),
-            new(ToolKind.InternetSpeedTest, "Internet Speed Test (v2)", "\uE9D5", "Built-in speed test against the configured endpoints (Settings → Speed test; Cloudflare by default): latency, download, upload. Results go to the service history and the SQLite store.",
-                "(configured endpoint)", "", false, "", "", false),
-            new(ToolKind.SnmpPoll, "SNMP Poll", "\uE7F4", "Polls every SNMP device configured in Settings (SNMP v2c): reachability, sysName, uptime and interface up/down counts.",
-                "(devices from Settings)", "", false, "", "", false),
-            new(ToolKind.PacketCapture, "Packet Capture", "\uE8EA", "Bounded packet capture to a .pcap file in the Exports folder (SharpPcap when a driver is present, raw-socket fallback on Windows). Detail: seconds,packets.",
-                "Interface IP", "192.168.1.10", true, "Seconds,Packets (bounded)", "10,1000", true, "10,1000"),
-            new(ToolKind.Plugins, "Plugins", "\uE943", "User plugin tools from the plugins folder. Run with an empty detail field lists the discovered plugins; enter a plugin id in the detail field to run it (the target field becomes its {target} argument). Gates (master switch + manifest enabled) surface as result text.",
-                "Target (optional, {target})", "", false, "Plugin id (blank = list)", "plugin id", false),
-            new(ToolKind.Bufferbloat, "Bufferbloat Test", "\uE9D5", "Latency under load (v2.1.0): measures ping idle, then while a download and an upload saturate the link, and grades the increase A+ to F. Uses the configured speed-test endpoints (Cloudflare by default) and real data, like the speed test.",
-                "(configured endpoint)", "", false, "", "", false),
-            new(ToolKind.DnsApply, "Apply System DNS", "\uE704", "One-click system DNS (v2.1.0, Windows): set the active adapter's DNS to a known resolver — target is a catalog name (Shecan, Electro, Radar, Cloudflare, Google, Quad9) or comma-separated IPs — or 'auto' to restore DHCP-assigned DNS. Needs the app running as administrator; the result says so when Windows refuses.",
-                "Resolver name or IPs, or auto", "Shecan", true, "", "", false),
+            new(ToolKind.Ping, L("Str.Tools.Catalog.Ping.Name", "Ping Test"), "\uE721", L("Str.Tools.Catalog.Ping.Desc", "ICMP echo to a host with per-packet results and statistics."),
+                L("Str.Tools.Label.HostOrIp", "Host or IP"), "1.1.1.1", true, L("Str.Tools.Label.PacketCount", "Packet count (1-20)"), "4", true, "4"),
+            new(ToolKind.Traceroute, L("Str.Tools.Catalog.Traceroute.Name", "Traceroute"), "\uE9F5", L("Str.Tools.Catalog.Traceroute.Desc", "Shows the hops packets take to the destination (ICMP TTL expiry)."),
+                L("Str.Tools.Label.HostOrIp", "Host or IP"), "1.1.1.1", true, L("Str.Tools.Label.MaxHops", "Max hops (1-30)"), "20", true, "20"),
+            new(ToolKind.ContinuousTraceroute, L("Str.Tools.Catalog.ContinuousTraceroute.Name", "MTR (Continuous Traceroute)"), "\uE895", L("Str.Tools.Catalog.ContinuousTraceroute.Desc", "Repeats the trace and accumulates per-hop loss and latency statistics (MTR-style). Cancel stops early; the table prints every 5 cycles and at the end."),
+                L("Str.Tools.Label.HostOrIp", "Host or IP"), "1.1.1.1", true, L("Str.Tools.Label.Cycles", "Cycles (1-200)"), "20", true, "20"),
+            new(ToolKind.DnsLookup, L("Str.Tools.Catalog.DnsLookup.Name", "DNS Lookup"), "\uE704", L("Str.Tools.Catalog.DnsLookup.Desc", "Full DNS wire query: A, AAAA, MX, TXT, NS, CNAME, PTR with any resolver."),
+                L("Str.Tools.Label.DomainName", "Domain name"), "cloudflare.com", true, L("Str.Tools.Label.RecordType", "Record type"), "A / AAAA / MX / TXT / NS / CNAME / PTR", true, "A"),
+            new(ToolKind.ReverseDns, L("Str.Tools.Catalog.ReverseDns.Name", "Reverse DNS"), "\uE8CB", L("Str.Tools.Catalog.ReverseDns.Desc", "Resolves an IP address back to its host name (PTR)."),
+                L("Str.Tools.Label.IpAddress", "IP address"), "1.1.1.1", true, "", "", false),
+            new(ToolKind.TcpPortChecker, L("Str.Tools.Catalog.TcpPortChecker.Name", "TCP Port Checker"), "\uE8EA", L("Str.Tools.Catalog.TcpPortChecker.Desc", "Tests whether TCP ports are open, closed or filtered."),
+                L("Str.Tools.Label.HostOrIp", "Host or IP"), "1.1.1.1", true, L("Str.Tools.Label.PortsList", "Ports (list or range)"), "443, 80, 8080-8082", true, "443, 80, 8080-8082"),
+            new(ToolKind.IpScanner, L("Str.Tools.Catalog.IpScanner.Name", "IP Scanner"), "\uE809", L("Str.Tools.Catalog.IpScanner.Desc", "Ping sweep of the local /24 subnet with MAC and hostname enrichment."),
+                L("Str.Tools.Label.LocalSubnet", "(local subnet)"), "", false, "", "", false),
+            new(ToolKind.SubnetCalculator, L("Str.Tools.Catalog.SubnetCalculator.Name", "Subnet Calculator"), "\uE965", L("Str.Tools.Catalog.SubnetCalculator.Desc", "Network, broadcast, host range, mask, class and scope for any IPv4 CIDR."),
+                L("Str.Tools.Label.CidrOrMask", "Address/prefix or mask"), "192.168.1.10/24", true, L("Str.Tools.Label.SplitPrefix", "Split prefix (optional)"), L("Str.Tools.Label.SplitPlaceholder", "e.g. 26 to split into subnets"), false),
+            new(ToolKind.Whois, L("Str.Tools.Catalog.Whois.Name", "WHOIS Lookup"), "\uE8A5", L("Str.Tools.Catalog.Whois.Desc", "Domain ownership: registrar, dates and name servers (RFC 3912 over TCP/43)."),
+                L("Str.Tools.Label.Domain", "Domain"), "example.com", true, "", "", false),
+            new(ToolKind.ArpTable, L("Str.Tools.Catalog.ArpTable.Name", "ARP Table"), "\uE932", L("Str.Tools.Catalog.ArpTable.Desc", "The local ARP cache: IP ↔ MAC mappings learned by the OS."),
+                L("Str.Tools.Label.SystemArpCache", "(system ARP cache)"), "", false, "", "", false),
+            new(ToolKind.RouteTable, L("Str.Tools.Catalog.RouteTable.Name", "Route Table"), "\uE823", L("Str.Tools.Catalog.RouteTable.Desc", "The IPv4 routing table with metrics and default route."),
+                L("Str.Tools.Label.SystemRoutingTable", "(system routing table)"), "", false, "", "", false),
+            new(ToolKind.NetworkInterfaces, L("Str.Tools.Catalog.NetworkInterfaces.Name", "Network Interfaces"), "\uE839", L("Str.Tools.Catalog.NetworkInterfaces.Desc", "All adapters: IPs, MAC, MTU, gateways, DNS and traffic counters."),
+                L("Str.Tools.Label.AllAdapters", "(all adapters)"), "", false, "", "", false),
+            new(ToolKind.PublicIpInfo, L("Str.Tools.Catalog.PublicIpInfo.Name", "Public IP + GeoIP"), "\uE946", L("Str.Tools.Catalog.PublicIpInfo.Desc", "Your public IP, country, city, ISP and network owner."),
+                L("Str.Tools.Label.AutoDetect", "(auto-detect)"), "", false, L("Str.Tools.Label.SpecificIp", "Specific IP (optional)"), "e.g. 8.8.8.8", false),
+            new(ToolKind.MacLookup, L("Str.Tools.Catalog.MacLookup.Name", "MAC Address Lookup"), "\uE968", L("Str.Tools.Catalog.MacLookup.Desc", "Identifies the device manufacturer from the MAC OUI prefix."),
+                L("Str.Tools.Label.MacAddress", "MAC address"), "00:1A:11:22:33:44", true, "", "", false),
+            new(ToolKind.HttpHeaders, L("Str.Tools.Catalog.HttpHeaders.Name", "HTTP Header Checker"), "\uE8F1", L("Str.Tools.Catalog.HttpHeaders.Desc", "Fetches a URL and shows status, timing and all response headers."),
+                L("Str.Tools.Label.Url", "URL"), "https://1.1.1.1", true, "", "", false),
+            new(ToolKind.SslCertificate, L("Str.Tools.Catalog.SslCertificate.Name", "SSL Certificate Checker"), "\uE72E", L("Str.Tools.Catalog.SslCertificate.Desc", "Inspects the TLS certificate chain, issuer and expiry of an HTTPS host."),
+                L("Str.Tools.Label.Host", "Host"), "cloudflare.com", true, L("Str.Tools.Label.PortOptional", "Port (optional)"), "443", false, "443"),
+            new(ToolKind.SpeedTest, L("Str.Tools.Catalog.SpeedTest.Name", "Speed Test"), "\uE9D5", L("Str.Tools.Catalog.SpeedTest.Desc", "Download/upload measurement against speed.cloudflare.com (uses real data)."),
+                L("Str.Tools.Label.CloudflareEndpoint", "(cloudflare endpoint)"), "", false, L("Str.Tools.Label.MbPerDirection", "MB per direction (1-100)"), "10", true, "10"),
+            new(ToolKind.WiFiAnalyzer, L("Str.Tools.Catalog.WiFiAnalyzer.Name", "WiFi Analyzer"), "\uE701", L("Str.Tools.Catalog.WiFiAnalyzer.Desc", "Nearby access points: channel, band and signal; highlights channel overlap and recommends the least congested channel."),
+                L("Str.Tools.Label.WirelessSurvey", "(wireless survey)"), "", false, "", "", false),
+            new(ToolKind.WakeOnLan, L("Str.Tools.Catalog.WakeOnLan.Name", "Wake-on-LAN"), "\uE7C3", L("Str.Tools.Catalog.WakeOnLan.Desc", "Sends a magic packet to wake a sleeping device on the local network."),
+                L("Str.Tools.Label.MacAddress", "MAC address"), "00:1A:11:22:33:44", true, L("Str.Tools.Label.BroadcastOptional", "Broadcast (optional)"), "255.255.255.255", false, "255.255.255.255"),
+            new(ToolKind.NtpCheck, L("Str.Tools.Catalog.NtpCheck.Name", "NTP Clock Check"), "\uE823", L("Str.Tools.Catalog.NtpCheck.Desc", "Compares this PC's clock with an NTP time server and reports the offset."),
+                L("Str.Tools.Label.NtpServer", "NTP server"), "pool.ntp.org", true, "", "", false),
+            new(ToolKind.NatCheck, L("Str.Tools.Catalog.NatCheck.Name", "NAT / CGNAT Check"), "\uE946", L("Str.Tools.Catalog.NatCheck.Desc", "Detects direct connection, single NAT, double NAT or ISP carrier-grade NAT from the first hops towards the Internet."),
+                L("Str.Tools.Label.TraceTargetOptional", "Trace target (optional)"), "1.1.1.1", false, "", "", false),
+            new(ToolKind.LanDiscovery, L("Str.Tools.Catalog.LanDiscovery.Name", "LAN Discovery"), "\uE968", L("Str.Tools.Catalog.LanDiscovery.Desc", "Scans the local subnet (or the CIDR in the detail field / Settings) and diffs the result against the known-device baseline; first scan establishes the baseline, later scans flag [NEW] devices."),
+                L("Str.Tools.Label.LocalSubnet", "(local subnet)"), "", false, L("Str.Tools.Label.SubnetOverride", "Subnet override CIDR (optional)"), "e.g. 192.168.1.0/24", false),
+            new(ToolKind.InternetSpeedTest, L("Str.Tools.Catalog.InternetSpeedTest.Name", "Internet Speed Test (v2)"), "\uE9D5", L("Str.Tools.Catalog.InternetSpeedTest.Desc", "Built-in speed test against the configured endpoints (Settings → Speed test; Cloudflare by default): latency, download, upload. Results go to the service history and the SQLite store."),
+                L("Str.Tools.Label.ConfiguredEndpoint", "(configured endpoint)"), "", false, "", "", false),
+            new(ToolKind.SnmpPoll, L("Str.Tools.Catalog.SnmpPoll.Name", "SNMP Poll"), "\uE7F4", L("Str.Tools.Catalog.SnmpPoll.Desc", "Polls every SNMP device configured in Settings (SNMP v2c): reachability, sysName, uptime and interface up/down counts."),
+                L("Str.Tools.Label.DevicesFromSettings", "(devices from Settings)"), "", false, "", "", false),
+            new(ToolKind.PacketCapture, L("Str.Tools.Catalog.PacketCapture.Name", "Packet Capture"), "\uE8EA", L("Str.Tools.Catalog.PacketCapture.Desc", "Bounded packet capture to a .pcap file in the Exports folder (SharpPcap when a driver is present, raw-socket fallback on Windows). Detail: seconds,packets."),
+                L("Str.Tools.Label.InterfaceIp", "Interface IP"), "192.168.1.10", true, L("Str.Tools.Label.SecondsPackets", "Seconds,Packets (bounded)"), "10,1000", true, "10,1000"),
+            new(ToolKind.Plugins, L("Str.Tools.Catalog.Plugins.Name", "Plugins"), "\uE943", L("Str.Tools.Catalog.Plugins.Desc", "User plugin tools from the plugins folder. Run with an empty detail field lists the discovered plugins; enter a plugin id in the detail field to run it (the target field becomes its {target} argument). Gates (master switch + manifest enabled) surface as result text."),
+                L("Str.Tools.Label.PluginTarget", "Target (optional, {target})"), "", false, L("Str.Tools.Label.PluginId", "Plugin id (blank = list)"), L("Str.Tools.Label.PluginIdPlaceholder", "plugin id"), false),
+            new(ToolKind.Bufferbloat, L("Str.Tools.Catalog.Bufferbloat.Name", "Bufferbloat Test"), "\uE9D5", L("Str.Tools.Catalog.Bufferbloat.Desc", "Latency under load (v2.1.0): measures ping idle, then while a download and an upload saturate the link, and grades the increase A+ to F. Uses the configured speed-test endpoints (Cloudflare by default) and real data, like the speed test."),
+                L("Str.Tools.Label.ConfiguredEndpoint", "(configured endpoint)"), "", false, "", "", false),
+            new(ToolKind.DnsApply, L("Str.Tools.Catalog.DnsApply.Name", "Apply System DNS"), "\uE704", L("Str.Tools.Catalog.DnsApply.Desc", "One-click system DNS (v2.1.0, Windows): set the active adapter's DNS to a known resolver — target is a catalog name (Shecan, Electro, Radar, Cloudflare, Google, Quad9) or comma-separated IPs — or 'auto' to restore DHCP-assigned DNS. Needs the app running as administrator; the result says so when Windows refuses."),
+                L("Str.Tools.Label.ResolverNameOrIps", "Resolver name or IPs, or auto"), "Shecan", true, "", "", false),
         ];
         _selectedTool = Tools[0];
         Target = "1.1.1.1";
     }
+
+    /// <summary>Catalogue text lookup (v2.3.0 round 3): tool names,
+    /// descriptions and field labels resolve through the string dictionaries
+    /// when the catalogue is built, with the English text as fallback.</summary>
+    private static string L(string key, string fallback) => LocalizationService.Get(key, fallback);
 
     public IReadOnlyList<ToolDefinition> Tools { get; }
 
@@ -143,7 +148,7 @@ public partial class ToolsViewModel : ObservableObject
     [ObservableProperty] private string _target;
     [ObservableProperty] private string _detailInput;
     [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private string _statusText = "Pick a tool, provide the input and press Run.";
+    [ObservableProperty] private string _statusText = LocalizationService.Get("Str.Vm.Tools.InitialStatus", "Pick a tool, provide the input and press Run.");
     [ObservableProperty] private string _resultHeader = "";
 
     public bool IsNotBusy => !IsBusy;
@@ -228,10 +233,10 @@ public partial class ToolsViewModel : ObservableObject
         var ct = _cancellation.Token;
         ClearOutput();
         _notifier.SetStatus(string.Format(LocalizationService.Get("Str.Vm.Tools.Running", "Tool running: {0}…"), tool.Name));
-        StatusText = $"Running {tool.Name}…";
+        StatusText = string.Format(LocalizationService.Get("Str.Vm.Tools.StatusRunning", "Running {0}…"), tool.Name);
         try
         {
-            ResultHeader = $"{tool.Name} — {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
+            ResultHeader = string.Format(LocalizationService.Get("Str.Vm.Tools.ResultHeader", "{0} — {1}"), tool.Name, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             switch (tool.Kind)
             {
                 case ToolKind.Ping: await RunPingAsync(s, ct); break;
@@ -262,20 +267,20 @@ public partial class ToolsViewModel : ObservableObject
                 case ToolKind.Plugins: await RunPluginsAsync(ct); break;
                 case ToolKind.Bufferbloat: await RunBufferbloatAsync(s, ct); break;
                 case ToolKind.DnsApply: RunDnsApply(); break;
-                default: throw new InvalidOperationException("Unknown tool.");
+                default: throw new InvalidOperationException(LocalizationService.Get("Str.Vm.Tools.UnknownTool", "Unknown tool."));
             }
-            StatusText = $"{tool.Name} finished.";
+            StatusText = string.Format(LocalizationService.Get("Str.Vm.Tools.Finished", "{0} finished."), tool.Name);
             _notifier.SetStatus(string.Format(LocalizationService.Get("Str.Vm.Tools.Finished", "{0} finished."), tool.Name));
         }
         catch (OperationCanceledException)
         {
-            StatusText = $"{tool.Name} cancelled.";
-            Append("[cancelled]");
+            StatusText = string.Format(LocalizationService.Get("Str.Vm.Tools.StatusCancelled", "{0} cancelled."), tool.Name);
+            Append(LocalizationService.Get("Str.Vm.Tools.CancelledLine", "[cancelled]"));
         }
         catch (Exception ex)
         {
-            StatusText = $"{tool.Name} failed: {ex.Message}";
-            Append($"[error] {ex.Message}");
+            StatusText = string.Format(LocalizationService.Get("Str.Vm.Tools.StatusFailed", "{0} failed: {1}"), tool.Name, ex.Message);
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.ErrorLine", "[error] {0}"), ex.Message));
         }
         finally
         {
@@ -292,7 +297,7 @@ public partial class ToolsViewModel : ObservableObject
     {
         var value = (Target ?? "").Trim();
         if (string.IsNullOrWhiteSpace(value))
-            throw new InvalidOperationException($"{(label ?? "A target")} is required for this tool.");
+            throw new InvalidOperationException(string.Format(LocalizationService.Get("Str.Vm.Tools.RequireTarget", "{0} is required for this tool."), label ?? LocalizationService.Get("Str.Vm.Tools.LabelTarget", "A target")));
         return value;
     }
 
@@ -300,29 +305,29 @@ public partial class ToolsViewModel : ObservableObject
     {
         var host = RequireTarget();
         var count = Math.Clamp(int.TryParse(DetailInput, out var c) ? c : 4, 1, 20);
-        Append($"Pinging {host} with {count} packet(s)…");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Pinging", "Pinging {0} with {1} packet(s)…"), host, count));
         var result = await _ping.PingAsync(host, count, s.PingTimeoutMs, s.PingIntervalMs, ct);
         foreach (var packet in result.Packets)
             Append(packet.Success
-                ? $"  #{packet.Sequence}: reply from {packet.Address} in {packet.RoundTripMs:F1} ms"
-                : $"  #{packet.Sequence}: {packet.Status}");
+                ? string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PingReply", "  #{0}: reply from {1} in {2:F1} ms"), packet.Sequence, packet.Address, packet.RoundTripMs)
+                : string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PingStatus", "  #{0}: {1}"), packet.Sequence, packet.Status));
         var st = result.Statistics;
-        Append($"  Sent {st.Sent}, received {st.Received}, loss {st.PacketLossPercent:F0}%");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PingStats", "  Sent {0}, received {1}, loss {2:F0}%"), st.Sent, st.Received, st.PacketLossPercent));
         if (st.MinMs is not null)
-            Append($"  min {st.MinMs:F1} / avg {st.AverageMs:F1} / max {st.MaxMs:F1} ms, jitter {st.JitterMs:F1} ms");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PingMinAvgMax", "  min {0:F1} / avg {1:F1} / max {2:F1} ms, jitter {3:F1} ms"), st.MinMs, st.AverageMs, st.MaxMs, st.JitterMs));
     }
 
     private async Task RunTracerouteAsync(AppSettings s, CancellationToken ct)
     {
         var host = RequireTarget();
         var hops = Math.Clamp(int.TryParse(DetailInput, out var h) ? h : s.TraceMaxHops, 1, 30);
-        Append($"Tracing route to {host}, max {hops} hops…");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Tracing", "Tracing route to {0}, max {1} hops…"), host, hops));
         var result = await _trace.TraceAsync(host, hops, s.PingTimeoutMs, ct);
         foreach (var hop in result.Hops)
             Append(hop.TimedOut
-                ? $"  {hop.Hop,2}: * * * (timeout)"
-                : $"  {hop.Hop,2}: {hop.Address,-16} {hop.Hostname,-28} {hop.RttMs,7:F1} ms");
-        Append($"  Family: {result.Family}, {result.Hops.Count(h => !h.TimedOut)} of {result.Hops.Count} hops responded");
+                ? string.Format(LocalizationService.Get("Str.Vm.Tools.Out.HopTimeout", "  {0,2}: * * * (timeout)"), hop.Hop)
+                : string.Format(LocalizationService.Get("Str.Vm.Tools.Out.HopLine", "  {0,2}: {1,-16} {2,-28} {3,7:F1} ms"), hop.Hop, hop.Address, hop.Hostname, hop.RttMs));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.TraceFamily", "  Family: {0}, {1} of {2} hops responded"), result.Family, result.Hops.Count(h => !h.TimedOut), result.Hops.Count));
         await BuildRouteMapAsync(result, s, ct);
     }
 
@@ -343,15 +348,15 @@ public partial class ToolsViewModel : ObservableObject
             {
                 if (hop.TimedOut) continue;
                 if (located.TryGetValue(hop.Address, out var info) && info is { Latitude: { } lat, Longitude: { } lon })
-                    points.Add(new RouteMapPoint($"Hop {hop.Hop} · {hop.Address}", hop.Address, lat, lon, hop.RttMs));
+                    points.Add(new RouteMapPoint(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.HopLabel", "Hop {0} · {1}"), hop.Hop, hop.Address), hop.Address, lat, lon, hop.RttMs));
             }
             RoutePoints = points;
             Append(points.Count > 0
-                ? $"  Route map: {points.Count} hop(s) geolocated — toggle 'Map' above the output to view."
-                : "  Route map: no hop could be geolocated (private or unlocated addresses are skipped).");
+                ? string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RouteMapLocated", "  Route map: {0} hop(s) geolocated — toggle 'Map' above the output to view."), points.Count)
+                : LocalizationService.Get("Str.Vm.Tools.Out.RouteMapNone", "  Route map: no hop could be geolocated (private or unlocated addresses are skipped)."));
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { Append($"  Route map unavailable: {ex.Message}"); }
+        catch (Exception ex) { Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RouteMapUnavailable", "  Route map unavailable: {0}"), ex.Message)); }
     }
 
     private async Task RunLanDiscoveryAsync(AppSettings s, CancellationToken ct)
@@ -365,8 +370,8 @@ public partial class ToolsViewModel : ObservableObject
                 ScanTimeoutMs = discovery.ScanTimeoutMs
             };
         Append(string.IsNullOrWhiteSpace(discovery.SubnetOverride)
-            ? "Scanning the primary local subnet…"
-            : $"Scanning {discovery.SubnetOverride}…");
+            ? LocalizationService.Get("Str.Vm.Tools.Out.ScanningPrimary", "Scanning the primary local subnet…")
+            : string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ScanningCidr", "Scanning {0}…"), discovery.SubnetOverride));
         var devices = await _discovery.ScanAsync(discovery, ct);
         var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "NetworkDiagnosticSuiteProfessional");
@@ -376,20 +381,20 @@ public partial class ToolsViewModel : ObservableObject
         var baseline = new DeviceBaseline(baselinePath);
         var newDevices = firstScan ? [] : baseline.Diff(devices).NewDevices;
         var newKeys = new HashSet<string>(newDevices.Select(d => d.Mac ?? d.Ip), StringComparer.OrdinalIgnoreCase);
-        Append($"{"IP",-16} {"MAC",-19} {"Vendor",-22} Hostname");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.DeviceHeader", "{0,-16} {1,-19} {2,-22} {3}"), LocalizationService.Get("Str.Vm.Tools.Out.ColIp", "IP"), LocalizationService.Get("Str.Vm.Tools.Out.ColMac", "MAC"), LocalizationService.Get("Str.Vm.Tools.Out.ColVendor", "Vendor"), LocalizationService.Get("Str.Vm.Tools.Out.ColHostname", "Hostname")));
         foreach (var d in devices)
         {
             var isNew = newKeys.Contains(d.Mac ?? d.Ip);
-            Append($"{(isNew ? "[NEW] " : "")}{d.Ip,-16} {d.Mac ?? "—",-19} {d.Vendor ?? "—",-22} {d.Hostname ?? "—"}");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.DeviceRow", "{0}{1,-16} {2,-19} {3,-22} {4}"), isNew ? LocalizationService.Get("Str.Vm.Tools.Out.NewTag", "[NEW] ") : "", d.Ip, d.Mac ?? "—", d.Vendor ?? "—", d.Hostname ?? "—"));
         }
         if (firstScan)
         {
             baseline.Save(devices);
-            Append($"Baseline established with {devices.Count} device(s) ({baselinePath}). Future scans flag new devices.");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.BaselineEstablished", "Baseline established with {0} device(s) ({1}). Future scans flag new devices."), devices.Count, baselinePath));
         }
         else
         {
-            Append($"{devices.Count} device(s) found; {newDevices.Count} new since the baseline.");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.DevicesFound", "{0} device(s) found; {1} new since the baseline."), devices.Count, newDevices.Count));
             if (discovery.AlertOnNewDevice)
             {
                 foreach (var d in newDevices)
@@ -410,42 +415,42 @@ public partial class ToolsViewModel : ObservableObject
 
     private async Task RunInternetSpeedTestAsync(AppSettings s, CancellationToken ct)
     {
-        Append("Measuring… (latency probes, then a real download and upload — this uses data)");
-        StatusText = "Speed test running…";
+        Append(LocalizationService.Get("Str.Vm.Tools.Out.Measuring", "Measuring… (latency probes, then a real download and upload — this uses data)"));
+        StatusText = LocalizationService.Get("Str.Vm.Tools.StatusSpeedRunning", "Speed test running…");
         var result = await _speedTest.MeasureAsync(s.SpeedTest ?? new SpeedTestSettings(), ct);
-        Append($"  Latency:  {result.LatencyMs:F0} ms");
-        Append($"  Download: {result.DownloadMbps:F1} Mbps");
-        Append($"  Upload:   {result.UploadMbps:F1} Mbps");
-        Append($"  Server:   {result.ServerUrl}");
-        if (result.Error is not null) Append($"  [warn] {result.Error}");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Latency", "  Latency:  {0:F0} ms"), result.LatencyMs));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Download", "  Download: {0:F1} Mbps"), result.DownloadMbps));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Upload", "  Upload:   {0:F1} Mbps"), result.UploadMbps));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Server", "  Server:   {0}"), result.ServerUrl));
+        if (result.Error is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Warn", "  [warn] {0}"), result.Error));
         try
         {
             await _history.RecordSpeedTestAsync(result.TimestampUtc, result.DownloadMbps, result.UploadMbps,
                 result.LatencyMs, result.ServerUrl, result.Error);
-            Append("  Recorded in the SQLite history store.");
+            Append(LocalizationService.Get("Str.Vm.Tools.Out.RecordedSqlite", "  Recorded in the SQLite history store."));
         }
-        catch (Exception ex) { Append($"  [warn] Could not record to SQLite: {ex.Message}"); }
+        catch (Exception ex) { Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RecordFailed", "  [warn] Could not record to SQLite: {0}"), ex.Message)); }
         var history = _speedTest.History;
         if (history.Count > 1)
         {
-            Append("  Recent results (service history):");
+            Append(LocalizationService.Get("Str.Vm.Tools.Out.RecentResults", "  Recent results (service history):"));
             foreach (var h in history.Take(5))
-                Append($"    {h.TimestampUtc.ToLocalTime():MM-dd HH:mm}  ↓ {h.DownloadMbps:F1}  ↑ {h.UploadMbps:F1} Mbps  {h.LatencyMs:F0} ms");
+                Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RecentRow", "    {0:MM-dd HH:mm}  ↓ {1:F1}  ↑ {2:F1} Mbps  {3:F0} ms"), h.TimestampUtc.ToLocalTime(), h.DownloadMbps, h.UploadMbps, h.LatencyMs));
         }
     }
 
     private async Task RunBufferbloatAsync(AppSettings s, CancellationToken ct)
     {
-        Append("Measuring bufferbloat… (idle latency, then latency under download and upload load — this uses data)");
-        StatusText = "Bufferbloat test running…";
+        Append(LocalizationService.Get("Str.Vm.Tools.Out.MeasuringBufferbloat", "Measuring bufferbloat… (idle latency, then latency under download and upload load — this uses data)"));
+        StatusText = LocalizationService.Get("Str.Vm.Tools.StatusBufferbloatRunning", "Bufferbloat test running…");
         using var service = new BufferbloatService();
         var result = await service.MeasureAsync(s.SpeedTest ?? new SpeedTestSettings(), ct);
-        Append($"  Idle latency:            {result.IdleLatencyMs:F0} ms");
-        Append($"  Latency under download:  {result.LoadedDownloadLatencyMs:F0} ms");
-        Append($"  Latency under upload:    {result.LoadedUploadLatencyMs:F0} ms");
-        Append($"  Bufferbloat grade:       {result.Grade}");
-        Append($"  Server:                  {result.ServerUrl} (the speed-test endpoint — results reflect the endpoint and path too)");
-        if (result.Error is not null) Append($"  [warn] {result.Error}");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.IdleLatency", "  Idle latency:            {0:F0} ms"), result.IdleLatencyMs));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.LoadedDownloadLatency", "  Latency under download:  {0:F0} ms"), result.LoadedDownloadLatencyMs));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.LoadedUploadLatency", "  Latency under upload:    {0:F0} ms"), result.LoadedUploadLatencyMs));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.BufferbloatGrade", "  Bufferbloat grade:       {0}"), result.Grade));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.BufferbloatServer", "  Server:                  {0} (the speed-test endpoint — results reflect the endpoint and path too)"), result.ServerUrl));
+        if (result.Error is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Warn", "  [warn] {0}"), result.Error));
     }
 
     private void RunDnsApply()
@@ -463,7 +468,7 @@ public partial class ToolsViewModel : ObservableObject
         {
             var servers = new List<string> { known.Primary };
             if (known.Secondary is not null) servers.Add(known.Secondary);
-            Append($"Applying {known.Name} DNS ({string.Join(", ", servers)})…");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ApplyingDns", "Applying {0} DNS ({1})…"), known.Name, string.Join(", ", servers)));
             result = service.Apply(servers);
         }
         else
@@ -472,12 +477,12 @@ public partial class ToolsViewModel : ObservableObject
                 .Where(ip => System.Net.IPAddress.TryParse(ip, out _)).ToList();
             if (servers.Count == 0)
             {
-                Append("  [error] Enter a catalog name (Shecan, Electro, Radar, Cloudflare, Google, Quad9), comma-separated DNS IPs, or 'auto'.");
+                Append(LocalizationService.Get("Str.Vm.Tools.Out.DnsCatalogError", "  [error] Enter a catalog name (Shecan, Electro, Radar, Cloudflare, Google, Quad9), comma-separated DNS IPs, or 'auto'."));
                 return;
             }
             result = service.Apply(servers);
         }
-        Append($"  {(result.Success ? "[ok]" : "[error]")} {result.Message}");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ResultLine", "  {0} {1}"), result.Success ? "[ok]" : "[error]", result.Message));
     }
 
     private async Task RunSnmpPollAsync(AppSettings s, CancellationToken ct)
@@ -485,39 +490,39 @@ public partial class ToolsViewModel : ObservableObject
         var devices = s.SnmpDevices ?? [];
         if (devices.Count == 0)
         {
-            Append("No SNMP devices configured. Add devices in Settings → SNMP devices.");
+            Append(LocalizationService.Get("Str.Vm.Tools.Out.NoSnmpDevices", "No SNMP devices configured. Add devices in Settings → SNMP devices."));
             return;
         }
-        Append($"Polling {devices.Count} SNMP device(s)…");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PollingSnmp", "Polling {0} SNMP device(s)…"), devices.Count));
         var results = await _snmp.PollAllAsync(devices, ct);
         foreach (var r in results)
         {
             if (!r.Reachable)
             {
-                Append($"  {r.Name} ({r.Host}): UNREACHABLE — {r.Error ?? "no response"}");
+                Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SnmpUnreachable", "  {0} ({1}): UNREACHABLE — {2}"), r.Name, r.Host, r.Error ?? LocalizationService.Get("Str.Vm.Tools.Out.NoResponse", "no response")));
                 continue;
             }
             var up = r.Interfaces.Count(i => string.Equals(i.OperStatus, "up", StringComparison.OrdinalIgnoreCase));
-            Append($"  {r.Name} ({r.Host}): UP — sysName {r.SysName ?? "—"}, uptime {(r.Uptime?.ToString() ?? "—")}, interfaces {r.Interfaces.Count} ({up} up / {r.Interfaces.Count - up} down)");
-            if (r.Error is not null) Append($"    [warn] {r.Error}");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SnmpUp", "  {0} ({1}): UP — sysName {2}, uptime {3}, interfaces {4} ({5} up / {6} down)"), r.Name, r.Host, r.SysName ?? "—", r.Uptime?.ToString() ?? "—", r.Interfaces.Count, up, r.Interfaces.Count - up));
+            if (r.Error is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.WarnIndent", "    [warn] {0}"), r.Error));
         }
     }
 
     private async Task RunPacketCaptureAsync(CancellationToken ct)
     {
-        var iface = RequireTarget("An interface IP");
+        var iface = RequireTarget(LocalizationService.Get("Str.Vm.Tools.LabelInterfaceIp", "An interface IP"));
         var parts = (DetailInput ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         var seconds = parts.Length > 0 && int.TryParse(parts[0], out var sec) ? PacketCaptureService.ClampSeconds(sec) : 10;
         var packets = parts.Length > 1 && int.TryParse(parts[1], out var pk) ? PacketCaptureService.ClampPackets(pk) : 1000;
         var run = OutputPaths.NewRunFolder(configuredRoot: _settings.Current.ReportDirectory);
         var dir = OutputPaths.EnsureSection(run, ExportSection.Network);
         var outPath = Path.Combine(dir, $"capture_{DateTime.Now:yyyyMMdd_HHmmss}.pcap");
-        Append($"Capturing on {iface} for up to {seconds} s / {packets} packet(s) → {outPath}");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Capturing", "Capturing on {0} for up to {1} s / {2} packet(s) → {3}"), iface, seconds, packets, outPath));
         var result = await _capture.CaptureAsync(iface, seconds, packets, outPath, ct);
-        Append($"  Backend: {result.BackendUsed}");
-        Append($"  Packets written: {result.PacketsWritten} ({result.BytesWritten} bytes)");
-        Append($"  File: {result.FilePath}");
-        if (result.Error is not null) Append($"  [warn] {result.Error}");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Backend", "  Backend: {0}"), result.BackendUsed));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PacketsWritten", "  Packets written: {0} ({1} bytes)"), result.PacketsWritten, result.BytesWritten));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.FileLine", "  File: {0}"), result.FilePath));
+        if (result.Error is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Warn", "  [warn] {0}"), result.Error));
     }
 
     private async Task RunPluginsAsync(CancellationToken ct)
@@ -530,18 +535,18 @@ public partial class ToolsViewModel : ObservableObject
         {
             if (descriptors.Count == 0)
             {
-                Append($"No plugins found. Folder: {PluginCatalog.ResolveFolder(settings.Plugins?.Folder)} (plugins master switch: {(settings.Plugins?.Enabled == true ? "on" : "off")})");
+                Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.NoPlugins", "No plugins found. Folder: {0} (plugins master switch: {1})"), PluginCatalog.ResolveFolder(settings.Plugins?.Folder), settings.Plugins?.Enabled == true ? LocalizationService.Get("Str.Vm.Tools.Out.On", "on") : LocalizationService.Get("Str.Vm.Tools.Out.Off", "off")));
                 return;
             }
-            Append($"{"Id",-24} {"Enabled",-8} {"Valid",-6} Name / description");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PluginsHeader", "{0,-24} {1,-8} {2,-6} {3}"), LocalizationService.Get("Str.Vm.Tools.Out.ColId", "Id"), LocalizationService.Get("Str.Vm.Tools.Out.ColEnabled", "Enabled"), LocalizationService.Get("Str.Vm.Tools.Out.ColValid", "Valid"), LocalizationService.Get("Str.Vm.Tools.Out.ColNameDescription", "Name / description")));
             foreach (var d in descriptors)
             {
                 if (d.Manifest is { } m)
-                    Append($"{m.Id,-24} {(m.Enabled ? "yes" : "no"),-8} {(d.IsValid ? "yes" : "no"),-6} {m.Name} — {m.Description}");
+                    Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PluginRow", "{0,-24} {1,-8} {2,-6} {3} — {4}"), m.Id, m.Enabled ? LocalizationService.Get("Str.Vm.Tools.Out.Yes", "yes") : LocalizationService.Get("Str.Vm.Tools.Out.No", "no"), d.IsValid ? LocalizationService.Get("Str.Vm.Tools.Out.Yes", "yes") : LocalizationService.Get("Str.Vm.Tools.Out.No", "no"), m.Name, m.Description));
                 else
-                    Append($"{d.DisplayName,-24} {"—",-8} {"no",-6} {string.Join(" ", d.Errors)}");
+                    Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PluginInvalidRow", "{0,-24} {1,-8} {2,-6} {3}"), d.DisplayName, "—", LocalizationService.Get("Str.Vm.Tools.Out.No", "no"), string.Join(" ", d.Errors)));
             }
-            Append("Enter a plugin id in the detail field and Run again to execute it.");
+            Append(LocalizationService.Get("Str.Vm.Tools.Out.EnterPluginId", "Enter a plugin id in the detail field and Run again to execute it."));
             return;
         }
         var descriptor = descriptors.FirstOrDefault(d =>
@@ -549,12 +554,12 @@ public partial class ToolsViewModel : ObservableObject
             || string.Equals(d.DisplayName, wanted, StringComparison.OrdinalIgnoreCase));
         if (descriptor is null)
         {
-            Append($"[error] No plugin with id '{wanted}' was discovered.");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PluginNotFound", "[error] No plugin with id '{0}' was discovered."), wanted));
             return;
         }
         var runner = new PluginRunner(settings);
         var result = await runner.RunAsync(descriptor, string.IsNullOrWhiteSpace(Target) ? null : Target.Trim(), ct);
-        Append($"Plugin '{descriptor.DisplayName}' finished in {result.DurationMs} ms (exit {(result.ExitCode?.ToString() ?? "—")}).");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PluginFinished", "Plugin '{0}' finished in {1} ms (exit {2})."), descriptor.DisplayName, result.DurationMs, result.ExitCode?.ToString() ?? "—"));
         foreach (var line in result.ToDisplayLines()) Append(line);
     }
 
@@ -562,18 +567,18 @@ public partial class ToolsViewModel : ObservableObject
     {
         var host = RequireTarget();
         var cycles = Math.Clamp(int.TryParse(DetailInput, out var c) ? c : 20, 1, 200);
-        Append($"MTR to {host}: up to {cycles} cycles, max {s.TraceMaxHops} hops — Cancel stops early…");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.MtrStart", "MTR to {0}: up to {1} cycles, max {2} hops — Cancel stops early…"), host, cycles, s.TraceMaxHops));
         var mtr = new ContinuousTracerouteService(_trace);
         mtr.CycleCompleted += (_, e) =>
         {
             if (e.Cycle % 5 == 0) PrintMtrTable(e.Hops, e.Cycle);
-            else Append($"  cycle {e.Cycle}/{cycles}…");
+            else Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.MtrCycle", "  cycle {0}/{1}…"), e.Cycle, cycles));
         };
-        mtr.Faulted += (_, ex) => Append($"  [warn] trace cycle failed ({ex.GetType().Name}) — continuing");
+        mtr.Faulted += (_, ex) => Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.MtrCycleFailed", "  [warn] trace cycle failed ({0}) — continuing"), ex.GetType().Name));
         try
         {
             var done = await mtr.RunAsync(host, s.TraceMaxHops, s.PingTimeoutMs, 0, cycles, ct);
-            Append($"MTR finished: {done} cycle(s) completed.");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.MtrFinished", "MTR finished: {0} cycle(s) completed."), done));
             PrintMtrTable(mtr.Accumulator.Snapshot(), done);
         }
         catch (OperationCanceledException)
@@ -585,164 +590,164 @@ public partial class ToolsViewModel : ObservableObject
 
     private void PrintMtrTable(IReadOnlyList<HopStatisticsSnapshot> hops, int? cycle)
     {
-        Append(cycle is { } n ? $"  --- hop statistics after cycle {n} ---" : "  --- hop statistics (partial run) ---");
-        Append($"  {"Hop",3}  {"Host",-28} {"Loss%",6} {"Sent",5} {"Last",8} {"Avg",8} {"Best",8} {"Worst",8}");
+        Append(cycle is { } n ? string.Format(LocalizationService.Get("Str.Vm.Tools.Out.MtrStatsAfterCycle", "  --- hop statistics after cycle {0} ---"), n) : LocalizationService.Get("Str.Vm.Tools.Out.MtrStatsPartial", "  --- hop statistics (partial run) ---"));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.MtrHeader", "  {0,3}  {1,-28} {2,6} {3,5} {4,8} {5,8} {6,8} {7,8}"), LocalizationService.Get("Str.Vm.Tools.Out.ColHop", "Hop"), LocalizationService.Get("Str.Vm.Tools.Out.ColHost", "Host"), LocalizationService.Get("Str.Vm.Tools.Out.ColLoss", "Loss%"), LocalizationService.Get("Str.Vm.Tools.Out.ColSent", "Sent"), LocalizationService.Get("Str.Vm.Tools.Out.ColLast", "Last"), LocalizationService.Get("Str.Vm.Tools.Out.ColAvg", "Avg"), LocalizationService.Get("Str.Vm.Tools.Out.ColBest", "Best"), LocalizationService.Get("Str.Vm.Tools.Out.ColWorst", "Worst")));
         foreach (var h in hops)
-            Append($"  {h.Hop,3}  {(h.Address ?? "*") + (h.Hostname is null ? "" : $" ({h.Hostname})"),-28} {h.LossPercent,5:F1}% {h.Sent,5} {Ms(h.LastMs)} {Ms(h.AverageMs)} {Ms(h.MinMs)} {Ms(h.MaxMs)}");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.MtrRow", "  {0,3}  {1,-28} {2,5:F1}% {3,5} {4} {5} {6} {7}"), h.Hop, (h.Address ?? "*") + (h.Hostname is null ? "" : $" ({h.Hostname})"), h.LossPercent, h.Sent, Ms(h.LastMs), Ms(h.AverageMs), Ms(h.MinMs), Ms(h.MaxMs)));
         static string Ms(double? v) => v is { } x ? $"{x,8:F1}" : $"{"--",8}";
     }
 
     private async Task RunDnsLookupAsync(AppSettings s, CancellationToken ct)
     {
-        var name = RequireTarget("A domain name");
+        var name = RequireTarget(LocalizationService.Get("Str.Vm.Tools.LabelDomainName", "A domain name"));
         var type = (DetailInput ?? "A").Trim().ToUpperInvariant();
         if (type.Contains(' ')) type = type.Split(' ')[0];
         var resolver = s.DnsResolvers.FirstOrDefault(r => !r.Equals("System", StringComparison.OrdinalIgnoreCase));
-        Append($"Resolving {name} ({type}) via {resolver ?? "system"} (cached by the DNS cache)…");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Resolving", "Resolving {0} ({1}) via {2} (cached by the DNS cache)…"), name, type, resolver ?? LocalizationService.Get("Str.Vm.Tools.Out.SystemWord", "system")));
         var answer = await _dnsCache.QueryAsync(_dns, name, type, resolver, s.DnsTimeoutMs, ct);
-        Append($"  Resolver: {answer.Resolver} · {(answer.Success ? "SUCCESS" : "FAILED")} · {answer.ElapsedMs:F0} ms (cache hits {_dnsCache.Hits}/{_dnsCache.Hits + _dnsCache.Misses})");
-        foreach (var a in answer.Answers) Append($"  {a}");
-        if (answer.Error is not null) Append($"  Error: {answer.Error}");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ResolverLine", "  Resolver: {0} · {1} · {2:F0} ms (cache hits {3}/{4})"), answer.Resolver, answer.Success ? LocalizationService.Get("Str.Vm.Tools.Out.SuccessWord", "SUCCESS") : LocalizationService.Get("Str.Vm.Tools.Out.FailedWord", "FAILED"), answer.ElapsedMs, _dnsCache.Hits, _dnsCache.Hits + _dnsCache.Misses));
+        foreach (var a in answer.Answers) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ValueLine", "  {0}"), a));
+        if (answer.Error is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ErrorPrefix", "  Error: {0}"), answer.Error));
     }
 
     private async Task RunReverseDnsAsync(CancellationToken ct)
     {
-        var host = RequireTarget("An IP address");
-        if (!IPAddress.TryParse(host, out var ip)) throw new InvalidOperationException($"'{host}' is not a valid IP address.");
-        Append($"Reverse lookup for {ip}…");
+        var host = RequireTarget(LocalizationService.Get("Str.Vm.Tools.LabelIpAddress", "An IP address"));
+        if (!IPAddress.TryParse(host, out var ip)) throw new InvalidOperationException(string.Format(LocalizationService.Get("Str.Vm.Tools.InvalidIp", "'{0}' is not a valid IP address."), host));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ReverseLookup", "Reverse lookup for {0}…"), ip));
         var name = await _dns.ReverseLookupAsync(ip, ct);
-        Append(name is null ? "  No PTR record found for this address." : $"  {name}");
+        Append(name is null ? LocalizationService.Get("Str.Vm.Tools.Out.NoPtr", "  No PTR record found for this address.") : string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ValueLine", "  {0}"), name));
     }
 
     private async Task RunPortsAsync(AppSettings s, CancellationToken ct)
     {
         var host = RequireTarget();
         var ports = ParsePortList(DetailInput, out var error);
-        if (ports.Count == 0) throw new InvalidOperationException(error ?? "Enter at least one port, e.g. 443, 8080-8082.");
-        Append($"Checking {ports.Count} port(s) on {host}…");
+        if (ports.Count == 0) throw new InvalidOperationException(error ?? LocalizationService.Get("Str.Vm.Tools.EnterPortsExample", "Enter at least one port, e.g. 443, 8080-8082."));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.CheckingPorts", "Checking {0} port(s) on {1}…"), ports.Count, host));
         var results = await _ports.ScanAsync(host, ports, Math.Max(s.PingTimeoutMs, 1000), 16, ct);
         foreach (var r in results)
-            Append($"  {r.Port,-6} {r.State,-8} {r.Service,-18} {r.ElapsedMs,7:F0} ms");
-        Append($"  {results.Count(p => p.State == PortState.Open)} open / {results.Count} checked");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PortRow", "  {0,-6} {1,-8} {2,-18} {3,7:F0} ms"), r.Port, r.State, r.Service, r.ElapsedMs));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PortSummary", "  {0} open / {1} checked"), results.Count(p => p.State == PortState.Open), results.Count));
     }
 
     private static List<int> ParsePortList(string? input, out string? error)
     {
         error = null;
         var ports = new SortedSet<int>();
-        if (string.IsNullOrWhiteSpace(input)) { error = "Enter at least one port."; return []; }
+        if (string.IsNullOrWhiteSpace(input)) { error = LocalizationService.Get("Str.Vm.Tools.EnterAtLeastOnePort", "Enter at least one port."); return []; }
         foreach (var part in input.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var range = part.Split('-');
             if (range.Length == 2 && int.TryParse(range[0], out var lo) && int.TryParse(range[1], out var hi))
             {
-                if (lo is < 1 or > 65535 || hi is < 1 or > 65535 || lo > hi) { error = $"'{part}' is not a valid port range."; return []; }
+                if (lo is < 1 or > 65535 || hi is < 1 or > 65535 || lo > hi) { error = string.Format(LocalizationService.Get("Str.Vm.Tools.InvalidPortRange", "'{0}' is not a valid port range."), part); return []; }
                 for (var p = lo; p <= hi && ports.Count < 256; p++) ports.Add(p);
             }
             else if (int.TryParse(part, out var single))
             {
-                if (single is < 1 or > 65535) { error = $"'{single}' is not a valid port."; return []; }
+                if (single is < 1 or > 65535) { error = string.Format(LocalizationService.Get("Str.Vm.Tools.InvalidPortValue", "'{0}' is not a valid port."), single); return []; }
                 ports.Add(single);
             }
-            else { error = $"'{part}' is not a valid port or range."; return []; }
+            else { error = string.Format(LocalizationService.Get("Str.Vm.Tools.InvalidPortOrRange", "'{0}' is not a valid port or range."), part); return []; }
         }
         return [.. ports];
     }
 
     private async Task RunIpScannerAsync(AppSettings s, CancellationToken ct)
     {
-        Append("Scanning the local /24 subnet (bounded, safe concurrency)…");
+        Append(LocalizationService.Get("Str.Vm.Tools.Out.ScanningSubnet", "Scanning the local /24 subnet (bounded, safe concurrency)…"));
         var hosts = await _lan.DiscoverAsync(Math.Min(s.PingTimeoutMs, 800), 32, ct);
         var responded = hosts.Where(h => h.Responded).ToList();
         foreach (var host in responded)
-            Append($"  {host.Address,-16} {host.Hostname ?? "-",-24} {host.MacAddress ?? "-",-18} {host.LatencyMs?.ToString("F0") ?? "-"} ms");
-        Append($"  {responded.Count} device(s) responded of {hosts.Count} candidate(s)");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ScanHostRow", "  {0,-16} {1,-24} {2,-18} {3} ms"), host.Address, host.Hostname ?? "-", host.MacAddress ?? "-", host.LatencyMs?.ToString("F0") ?? "-"));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RespondedSummary", "  {0} device(s) responded of {1} candidate(s)"), responded.Count, hosts.Count));
         var gateway = _inventory.GetDefaultGateway();
-        if (gateway is not null) Append($"  Default gateway: {gateway}");
+        if (gateway is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.DefaultGateway", "  Default gateway: {0}"), gateway));
     }
 
     private void RunSubnetCalculator()
     {
-        var input = RequireTarget("An address in CIDR form");
+        var input = RequireTarget(LocalizationService.Get("Str.Vm.Tools.LabelCidr", "An address in CIDR form"));
         if (!SubnetCalculator.TryParse(input, out var info, out var error))
             throw new InvalidOperationException(error);
-        Append($"  Address        : {info!.IpAddress}/{info.PrefixLength}");
-        Append($"  Network        : {info.NetworkAddress}");
-        Append($"  Broadcast      : {info.BroadcastAddress}");
-        Append($"  Usable hosts   : {info.FirstUsableHost} – {info.LastUsableHost}  ({info.UsableHosts:N0} hosts)");
-        Append($"  Subnet mask    : {info.SubnetMask}  (wildcard {info.WildcardMask})");
-        Append($"  Total addresses: {info.TotalAddresses:N0}");
-        Append($"  Class / scope  : {info.AddressClass} · {info.Scope}");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SubnetAddress", "  Address        : {0}/{1}"), info!.IpAddress, info.PrefixLength));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SubnetNetwork", "  Network        : {0}"), info.NetworkAddress));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SubnetBroadcast", "  Broadcast      : {0}"), info.BroadcastAddress));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SubnetUsableHosts", "  Usable hosts   : {0} – {1}  ({2:N0} hosts)"), info.FirstUsableHost, info.LastUsableHost, info.UsableHosts));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SubnetMask", "  Subnet mask    : {0}  (wildcard {1})"), info.SubnetMask, info.WildcardMask));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SubnetTotal", "  Total addresses: {0:N0}"), info.TotalAddresses));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SubnetClassScope", "  Class / scope  : {0} · {1}"), info.AddressClass, info.Scope));
 
         if (!string.IsNullOrWhiteSpace(DetailInput) && int.TryParse(DetailInput.Trim(), out var split))
         {
             if (!SubnetCalculator.TrySplit(input, split, out var subnets, out var splitError))
                 throw new InvalidOperationException(splitError);
-            Append($"  Split into /{split} — {subnets.Count} subnet(s):");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SubnetSplitInto", "  Split into /{0} — {1} subnet(s):"), split, subnets.Count));
             foreach (var sub in subnets.Take(64))
-                Append($"    {sub.NetworkAddress}/{sub.PrefixLength}  hosts {sub.FirstUsableHost} – {sub.LastUsableHost}");
-            if (subnets.Count > 64) Append($"    … and {subnets.Count - 64} more");
+                Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SubnetSplitRow", "    {0}/{1}  hosts {2} – {3}"), sub.NetworkAddress, sub.PrefixLength, sub.FirstUsableHost, sub.LastUsableHost));
+            if (subnets.Count > 64) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SubnetSplitMore", "    … and {0} more"), subnets.Count - 64));
         }
     }
 
     private async Task RunWhoisAsync(CancellationToken ct)
     {
-        var domain = RequireTarget("A domain name");
-        Append($"WHOIS lookup for {domain} (IANA → registrar referral)…");
+        var domain = RequireTarget(LocalizationService.Get("Str.Vm.Tools.LabelDomainName", "A domain name"));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.WhoisLookup", "WHOIS lookup for {0} (IANA → registrar referral)…"), domain));
         var result = await _whois.QueryAsync(domain, 8000, ct);
-        if (!string.IsNullOrEmpty(result.Server)) Append($"  Server: {result.Server}");
-        if (result.Registrar is not null) Append($"  Registrar: {result.Registrar}");
-        if (result.CreationDate is not null) Append($"  Created: {result.CreationDate}");
-        if (result.ExpirationDate is not null) Append($"  Expires: {result.ExpirationDate}");
+        if (!string.IsNullOrEmpty(result.Server)) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ServerLine", "  Server: {0}"), result.Server));
+        if (result.Registrar is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RegistrarLine", "  Registrar: {0}"), result.Registrar));
+        if (result.CreationDate is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.CreatedLine", "  Created: {0}"), result.CreationDate));
+        if (result.ExpirationDate is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ExpiresLine", "  Expires: {0}"), result.ExpirationDate));
         if (result.NameServers.Count > 0)
         {
-            Append("  Name servers:");
-            foreach (var ns in result.NameServers) Append($"    {ns}");
+            Append(LocalizationService.Get("Str.Vm.Tools.Out.NameServersHeader", "  Name servers:"));
+            foreach (var ns in result.NameServers) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ValueIndent4", "    {0}"), ns));
         }
-        if (result.Error is not null) Append($"  {result.Error}");
-        var trimmed = result.RawText.Length > 4000 ? result.RawText[..4000] + "\n  … (truncated)" : result.RawText;
-        Append("--- raw WHOIS response ---");
+        if (result.Error is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ValueLine", "  {0}"), result.Error));
+        var trimmed = result.RawText.Length > 4000 ? result.RawText[..4000] + LocalizationService.Get("Str.Vm.Tools.Out.TruncatedSuffix", "\n  … (truncated)") : result.RawText;
+        Append(LocalizationService.Get("Str.Vm.Tools.Out.WhoisRawHeader", "--- raw WHOIS response ---"));
         foreach (var line in trimmed.Split('\n')) Append("  " + line.TrimEnd());
     }
 
     private void RunArpTable()
     {
         var inventory = _inventory.CollectLocal(includeWifi: false);
-        Append("ARP cache (IP ↔ MAC):");
-        if (inventory.Neighbors.Count == 0) { Append("  (empty — ping some hosts first)"); return; }
+        Append(LocalizationService.Get("Str.Vm.Tools.Out.ArpHeader", "ARP cache (IP ↔ MAC):"));
+        if (inventory.Neighbors.Count == 0) { Append(LocalizationService.Get("Str.Vm.Tools.Out.ArpEmpty", "  (empty — ping some hosts first)")); return; }
         foreach (var n in inventory.Neighbors)
         {
-            var vendor = n.MacAddress is null ? "" : " · " + (MacVendorService.Lookup(n.MacAddress).Vendor ?? "unknown vendor");
-            Append($"  {n.Address,-16} {n.MacAddress ?? "-",-18} {n.State ?? "-",-10}{vendor}");
+            var vendor = n.MacAddress is null ? "" : " · " + (MacVendorService.Lookup(n.MacAddress).Vendor ?? LocalizationService.Get("Str.Vm.Tools.Out.UnknownVendor", "unknown vendor"));
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ArpRow", "  {0,-16} {1,-18} {2,-10}{3}"), n.Address, n.MacAddress ?? "-", n.State ?? "-", vendor));
         }
-        Append($"  {inventory.Neighbors.Count} entr(ies)");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ArpEntries", "  {0} entr(ies)"), inventory.Neighbors.Count));
     }
 
     private void RunRouteTable()
     {
         var inventory = _inventory.CollectLocal(includeWifi: false);
-        Append("IPv4 routing table (destination / mask → gateway, metric):");
+        Append(LocalizationService.Get("Str.Vm.Tools.Out.RouteHeader", "IPv4 routing table (destination / mask → gateway, metric):"));
         foreach (var r in inventory.Routes)
-            Append($"  {r.Destination,-16} {r.Mask,-16} via {r.Gateway,-16} if {r.Interface,-12} metric {r.Metric?.ToString() ?? "-"}");
-        Append($"  {inventory.Routes.Count} route(s)");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RouteRow", "  {0,-16} {1,-16} via {2,-16} if {3,-12} metric {4}"), r.Destination, r.Mask, r.Gateway, r.Interface, r.Metric?.ToString() ?? "-"));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RoutesCount", "  {0} route(s)"), inventory.Routes.Count));
     }
 
     private void RunInterfaces()
     {
         var inventory = _inventory.CollectLocal(includeWifi: true);
-        Append("Network adapters:");
+        Append(LocalizationService.Get("Str.Vm.Tools.Out.AdaptersHeader", "Network adapters:"));
         foreach (var a in inventory.Adapters)
         {
-            Append($"  [{a.Status}] {a.Name} — {a.Type} ({a.Description})");
-            Append($"     MAC: {a.MacAddress ?? "-"} · MTU: {a.Mtu?.ToString() ?? "-"}");
-            Append($"     IPv4: {string.Join(", ", a.IPv4.Count > 0 ? a.IPv4 : ["-"])}");
-            Append($"     IPv6: {string.Join(", ", a.IPv6.Count > 0 ? a.IPv6 : ["-"])}");
-            Append($"     Gateway: {string.Join(", ", a.Gateways.Count > 0 ? a.Gateways : ["-"])} · DNS: {string.Join(", ", a.DnsServers.Take(3))}");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.AdapterLine", "  [{0}] {1} — {2} ({3})"), a.Status, a.Name, a.Type, a.Description));
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.MacMtuLine", "     MAC: {0} · MTU: {1}"), a.MacAddress ?? "-", a.Mtu?.ToString() ?? "-"));
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Ipv4Line", "     IPv4: {0}"), string.Join(", ", a.IPv4.Count > 0 ? a.IPv4 : ["-"])));
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Ipv6Line", "     IPv6: {0}"), string.Join(", ", a.IPv6.Count > 0 ? a.IPv6 : ["-"])));
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.GatewayDnsLine", "     Gateway: {0} · DNS: {1}"), string.Join(", ", a.Gateways.Count > 0 ? a.Gateways : ["-"]), string.Join(", ", a.DnsServers.Take(3))));
             if (a.BytesReceived is not null)
-                Append($"     Traffic: ↓ {a.BytesReceived / 1024.0 / 1024.0:F1} MB · ↑ {a.BytesSent / 1024.0 / 1024.0:F1} MB");
+                Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.TrafficLine", "     Traffic: ↓ {0:F1} MB · ↑ {1:F1} MB"), a.BytesReceived / 1024.0 / 1024.0, a.BytesSent / 1024.0 / 1024.0));
         }
         if (inventory.WiFi is { State: not null } wifi && wifi.State != "Not Available")
-            Append($"  Wi-Fi: SSID {wifi.Ssid ?? "-"} · signal {wifi.Signal ?? "-"} · channel {wifi.Channel ?? "-"} · {wifi.LinkSpeed ?? "-"}");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.WifiLine", "  Wi-Fi: SSID {0} · signal {1} · channel {2} · {3}"), wifi.Ssid ?? "-", wifi.Signal ?? "-", wifi.Channel ?? "-", wifi.LinkSpeed ?? "-"));
     }
 
     private async Task RunPublicIpAsync(CancellationToken ct)
@@ -753,81 +758,81 @@ public partial class ToolsViewModel : ObservableObject
         if (specific is not null)
         {
             publicIp = specific;
-            Append($"Looking up the provided address {specific}…");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.LookingUpProvided", "Looking up the provided address {0}…"), specific));
         }
         else
         {
-            Append("Detecting the public IP address…");
+            Append(LocalizationService.Get("Str.Vm.Tools.Out.DetectingPublicIp", "Detecting the public IP address…"));
             var publicIpResult = await _inventory.GetPublicIpAsync(ct);
             var (ip, error) = (publicIpResult.PublicIp, publicIpResult.Error);
-            if (ip is null) throw new InvalidOperationException("Could not detect the public IP: " + error);
+            if (ip is null) throw new InvalidOperationException(string.Format(LocalizationService.Get("Str.Vm.Tools.CouldNotDetectPublicIp", "Could not detect the public IP: {0}"), error));
             publicIp = ip;
-            Append($"  Public IP: {ip}");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.PublicIpLine", "  Public IP: {0}"), ip));
         }
         var geo = await _geoIp.QueryAsync(publicIp, ct);
-        if (geo.Error is not null) { Append($"  Geolocation: {geo.Error}"); return; }
-        Append($"  Country    : {geo.Country} ({geo.CountryCode})");
-        Append($"  Region/City: {geo.Region} / {geo.City}");
-        Append($"  Timezone   : {geo.Timezone}");
-        Append($"  ISP        : {geo.Isp}");
-        Append($"  Org/AS     : {geo.Organization} · {geo.AsNumber}");
-        if (geo.Latitude is not null) Append($"  Coordinates: {geo.Latitude:F3}, {geo.Longitude:F3}");
+        if (geo.Error is not null) { Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.GeolocationError", "  Geolocation: {0}"), geo.Error)); return; }
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.CountryLine", "  Country    : {0} ({1})"), geo.Country, geo.CountryCode));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RegionCityLine", "  Region/City: {0} / {1}"), geo.Region, geo.City));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.TimezoneLine", "  Timezone   : {0}"), geo.Timezone));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.IspLine", "  ISP        : {0}"), geo.Isp));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.OrgLine", "  Org/AS     : {0} · {1}"), geo.Organization, geo.AsNumber));
+        if (geo.Latitude is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.CoordinatesLine", "  Coordinates: {0:F3}, {1:F3}"), geo.Latitude, geo.Longitude));
     }
 
     private void RunMacLookup()
     {
-        var mac = RequireTarget("A MAC address");
+        var mac = RequireTarget(LocalizationService.Get("Str.Vm.Tools.LabelMac", "A MAC address"));
         var info = MacVendorService.Lookup(mac);
-        Append($"  MAC    : {info.MacAddress}");
-        Append($"  OUI    : {info.Oui}");
-        Append($"  Vendor : {info.Vendor ?? "unknown (offline table)"}");
-        Append($"  Source : {info.Source}");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.MacLine", "  MAC    : {0}"), info.MacAddress));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.OuiLine", "  OUI    : {0}"), info.Oui));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.VendorLine", "  Vendor : {0}"), info.Vendor ?? LocalizationService.Get("Str.Vm.Tools.Out.UnknownOffline", "unknown (offline table)")));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SourceLine", "  Source : {0}"), info.Source));
     }
 
     private async Task RunHttpHeadersAsync(AppSettings s, CancellationToken ct)
     {
-        var url = RequireTarget("A URL");
-        Append($"Probing {url}…");
+        var url = RequireTarget(LocalizationService.Get("Str.Vm.Tools.LabelUrl", "A URL"));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.Probing", "Probing {0}…"), url));
         var probe = await _http.ProbeAsync(url, s.HttpTimeoutMs, ct);
-        Append($"  Status: {(probe.Success ? "OK " : "FAIL ")}{probe.StatusCode?.ToString() ?? "-"} {probe.ReasonPhrase ?? ""}");
-        Append($"  Timing: DNS {probe.DnsMs:F0} ms · TCP {probe.TcpMs:F0} ms · TLS {probe.TlsMs:F0} ms · total {probe.TotalMs:F0} ms");
-        Append($"  Body received: {probe.ResponseBytes / 1024.0:F1} KB");
-        Append("  Response headers:");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.HttpStatusLine", "  Status: {0}{1} {2}"), probe.Success ? LocalizationService.Get("Str.Vm.Tools.Out.OkWord", "OK ") : LocalizationService.Get("Str.Vm.Tools.Out.FailWord", "FAIL "), probe.StatusCode?.ToString() ?? "-", probe.ReasonPhrase ?? ""));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.HttpTimingLine", "  Timing: DNS {0:F0} ms · TCP {1:F0} ms · TLS {2:F0} ms · total {3:F0} ms"), probe.DnsMs, probe.TcpMs, probe.TlsMs, probe.TotalMs));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.HttpBodyLine", "  Body received: {0:F1} KB"), probe.ResponseBytes / 1024.0));
+        Append(LocalizationService.Get("Str.Vm.Tools.Out.HeadersHeader", "  Response headers:"));
         foreach (var (key, value) in probe.Headers.OrderBy(h => h.Key, StringComparer.OrdinalIgnoreCase))
-            Append($"    {key}: {(value.Length > 160 ? value[..160] + "…" : value)}");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.HeaderRow", "    {0}: {1}"), key, value.Length > 160 ? value[..160] + "…" : value));
     }
 
     private async Task RunSslAsync(AppSettings s, CancellationToken ct)
     {
-        var host = RequireTarget("A host name");
+        var host = RequireTarget(LocalizationService.Get("Str.Vm.Tools.LabelHostName", "A host name"));
         var port = string.IsNullOrWhiteSpace(DetailInput) ? 443 : Math.Clamp(int.TryParse(DetailInput, out var p) ? p : 443, 1, 65535);
-        Append($"Inspecting the TLS certificate of {host}:{port}…");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.InspectingCert", "Inspecting the TLS certificate of {0}:{1}…"), host, port));
         var cert = await _http.CheckCertificateAsync(host, port, Math.Max(s.HttpTimeoutMs, 4000), ct);
-        if (cert.Error is not null && !cert.Success) { Append($"  Error: {cert.Error}"); return; }
-        Append($"  TLS version : {cert.TlsVersion ?? "-"}");
-        Append($"  Subject     : {cert.Subject ?? "-"}");
-        Append($"  Issuer      : {cert.Issuer ?? "-"}");
-        if (cert.NotBefore is not null) Append($"  Valid from  : {cert.NotBefore:yyyy-MM-dd}");
-        if (cert.NotAfter is not null) Append($"  Valid until : {cert.NotAfter:yyyy-MM-dd} ({cert.DaysRemaining} day(s) remaining)");
-        Append($"  Status      : {(cert.DaysRemaining is > 0 ? "VALID" : "EXPIRED / INVALID")}");
+        if (cert.Error is not null && !cert.Success) { Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ErrorPrefix", "  Error: {0}"), cert.Error)); return; }
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.TlsVersionLine", "  TLS version : {0}"), cert.TlsVersion ?? "-"));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SubjectLine", "  Subject     : {0}"), cert.Subject ?? "-"));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.IssuerLine", "  Issuer      : {0}"), cert.Issuer ?? "-"));
+        if (cert.NotBefore is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ValidFromLine", "  Valid from  : {0:yyyy-MM-dd}"), cert.NotBefore));
+        if (cert.NotAfter is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ValidUntilLine", "  Valid until : {0:yyyy-MM-dd} ({1} day(s) remaining)"), cert.NotAfter, cert.DaysRemaining));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.CertStatusLine", "  Status      : {0}"), cert.DaysRemaining is > 0 ? LocalizationService.Get("Str.Vm.Tools.Out.ValidWord", "VALID") : LocalizationService.Get("Str.Vm.Tools.Out.ExpiredWord", "EXPIRED / INVALID")));
         if (cert.ChainSubjects.Count > 0)
         {
-            Append("  Chain:");
-            foreach (var subject in cert.ChainSubjects) Append($"    {subject}");
+            Append(LocalizationService.Get("Str.Vm.Tools.Out.ChainHeader", "  Chain:"));
+            foreach (var subject in cert.ChainSubjects) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ValueIndent4", "    {0}"), subject));
         }
     }
 
     private async Task RunSpeedTestAsync(AppSettings s, CancellationToken ct)
     {
         var mb = Math.Clamp(int.TryParse(DetailInput, out var m) ? m : s.BandwidthMb, 1, 100);
-        Append($"Running a {mb} MB per-direction speed test against speed.cloudflare.com…");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RunningSpeedTest", "Running a {0} MB per-direction speed test against speed.cloudflare.com…"), mb));
         var result = await _bandwidth.RunAsync(mb, ct);
         if (result.Error is not null && result.DownloadMbps is null && result.UploadMbps is null)
             throw new InvalidOperationException(result.Error);
-        Append($"  Download: {result.DownloadMbps?.ToString("F1") ?? "-"} Mbps ({result.DownloadBytes / 1024.0 / 1024.0:F1} MB in {result.DownloadSeconds:F1} s)");
-        Append($"  Upload  : {result.UploadMbps?.ToString("F1") ?? "-"} Mbps ({result.UploadBytes / 1024.0 / 1024.0:F1} MB in {result.UploadSeconds:F1} s)");
-        if (result.StabilityPercent is not null) Append($"  Stability: {result.StabilityPercent:F0}%");
-        Append($"  Endpoint: {result.Endpoint}");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SpeedDownloadLine", "  Download: {0} Mbps ({1:F1} MB in {2:F1} s)"), result.DownloadMbps?.ToString("F1") ?? "-", result.DownloadBytes / 1024.0 / 1024.0, result.DownloadSeconds));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SpeedUploadLine", "  Upload  : {0} Mbps ({1:F1} MB in {2:F1} s)"), result.UploadMbps?.ToString("F1") ?? "-", result.UploadBytes / 1024.0 / 1024.0, result.UploadSeconds));
+        if (result.StabilityPercent is not null) Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.StabilityLine", "  Stability: {0:F0}%"), result.StabilityPercent));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.EndpointLine", "  Endpoint: {0}"), result.Endpoint));
     }
 
     private void RunWiFiAnalyzer()
@@ -835,68 +840,68 @@ public partial class ToolsViewModel : ObservableObject
         var inventory = _inventory.CollectLocal(includeWifi: true);
         if (inventory.WiFi is { } current && current.State == "connected" && current.Ssid is not null)
         {
-            Append("Current connection:");
-            Append($"  SSID {current.Ssid} · BSSID {current.Bssid ?? "-"} · channel {current.Channel ?? "-"} · signal {current.Signal ?? "-"} · {current.LinkSpeed ?? "-"}");
+            Append(LocalizationService.Get("Str.Vm.Tools.Out.CurrentConnectionHeader", "Current connection:"));
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.CurrentConnectionLine", "  SSID {0} · BSSID {1} · channel {2} · signal {3} · {4}"), current.Ssid, current.Bssid ?? "-", current.Channel ?? "-", current.Signal ?? "-", current.LinkSpeed ?? "-"));
         }
-        Append("Nearby access points (strongest first):");
+        Append(LocalizationService.Get("Str.Vm.Tools.Out.NearbyHeader", "Nearby access points (strongest first):"));
         var networks = _wifiSurvey.Survey().OrderByDescending(n => n.SignalPercent ?? 0).ToList();
-        if (networks.Count == 0) { Append("  No wireless networks found (no adapter or not on Windows)."); return; }
+        if (networks.Count == 0) { Append(LocalizationService.Get("Str.Vm.Tools.Out.NoNetworks", "  No wireless networks found (no adapter or not on Windows).")); return; }
         foreach (var n in networks)
-            Append($"  {n.Ssid,-26} {n.Bssid,-18} ch {n.Channel?.ToString() ?? "-",3} {n.Band,-7} {n.SignalPercent?.ToString(),3}%  {n.Authentication ?? ""}");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.NetworkRow", "  {0,-26} {1,-18} ch {2,3} {3,-7} {4,3}%  {5}"), n.Ssid, n.Bssid, n.Channel?.ToString() ?? "-", n.Band, n.SignalPercent?.ToString(), n.Authentication ?? ""));
         var channelGroups = networks.Where(n => n.Channel is not null).GroupBy(n => n.Channel)
             .Where(g => g.Count() > 1).OrderByDescending(g => g.Count()).ToList();
         if (channelGroups.Count > 0)
         {
-            Append("Channel overlap (potential interference):");
+            Append(LocalizationService.Get("Str.Vm.Tools.Out.OverlapHeader", "Channel overlap (potential interference):"));
             foreach (var group in channelGroups.Take(6))
-                Append($"  Channel {group.Key}: {group.Count()} network(s) share this channel");
+                Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.OverlapRow", "  Channel {0}: {1} network(s) share this channel"), group.Key, group.Count()));
         }
-        else Append("No channel overlap detected among the visible networks.");
-        Append($"  {networks.Count} network(s) visible");
+        else Append(LocalizationService.Get("Str.Vm.Tools.Out.NoOverlap", "No channel overlap detected among the visible networks."));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.NetworksVisible", "  {0} network(s) visible"), networks.Count));
         var advice = WiFiChannelAdvisor.Advise(networks);
         if (advice.Count > 0)
         {
-            Append("Recommended channels (least congested):");
+            Append(LocalizationService.Get("Str.Vm.Tools.Out.RecommendedHeader", "Recommended channels (least congested):"));
             foreach (var a in advice)
-                Append($"  {a.Band}: channel {a.Channel} — {a.Reason}");
+                Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RecommendedRow", "  {0}: channel {1} — {2}"), a.Band, a.Channel, a.Reason));
         }
     }
 
     private async Task RunWakeOnLanAsync(CancellationToken ct)
     {
         var broadcast = string.IsNullOrWhiteSpace(DetailInput) ? "255.255.255.255" : DetailInput.Trim();
-        Append($"Sending magic packet to {Target.Trim()} via {broadcast}:9 …");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.SendingMagic", "Sending magic packet to {0} via {1}:9 …"), Target.Trim(), broadcast));
         var sentTo = await _wakeOnLan.SendAsync(Target.Trim(), broadcast, 9, ct);
-        Append($"Magic packet sent to {sentTo}. If the device supports Wake-on-LAN and it is enabled in its firmware/OS, it should power on within a few seconds.");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.MagicSent", "Magic packet sent to {0}. If the device supports Wake-on-LAN and it is enabled in its firmware/OS, it should power on within a few seconds."), sentTo));
     }
 
     private async Task RunNtpCheckAsync(CancellationToken ct)
     {
         var server = string.IsNullOrWhiteSpace(Target) ? "pool.ntp.org" : Target.Trim();
-        Append($"Querying {server} (UDP/123) …");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.QueryingNtp", "Querying {0} (UDP/123) …"), server));
         var result = await _ntp.CheckAsync(server, 3000, ct);
-        var direction = result.OffsetMs >= 0 ? "ahead of" : "behind";
-        Append($"Server time: {result.ServerTime.ToLocalTime():yyyy-MM-dd HH:mm:ss.fff}");
-        Append($"Clock offset: {result.OffsetMs:F1} ms (this PC is {direction} the server by {Math.Abs(result.OffsetMs):F1} ms)");
-        Append($"Round trip: {result.RoundTripMs:F1} ms");
+        var direction = result.OffsetMs >= 0 ? LocalizationService.Get("Str.Vm.Tools.Out.AheadOf", "ahead of") : LocalizationService.Get("Str.Vm.Tools.Out.Behind", "behind");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ServerTimeLine", "Server time: {0:yyyy-MM-dd HH:mm:ss.fff}"), result.ServerTime.ToLocalTime()));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.ClockOffsetLine", "Clock offset: {0:F1} ms (this PC is {1} the server by {2:F1} ms)"), result.OffsetMs, direction, Math.Abs(result.OffsetMs)));
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.RoundTripLine", "Round trip: {0:F1} ms"), result.RoundTripMs));
         Append(Math.Abs(result.OffsetMs) <= 1000
-            ? "Verdict: the clock is in good agreement with the time server."
-            : "Verdict: the clock differs noticeably — check the Windows time service and timezone.");
+            ? LocalizationService.Get("Str.Vm.Tools.Out.NtpVerdictGood", "Verdict: the clock is in good agreement with the time server.")
+            : LocalizationService.Get("Str.Vm.Tools.Out.NtpVerdictBad", "Verdict: the clock differs noticeably — check the Windows time service and timezone."));
     }
 
     private async Task RunNatCheckAsync(CancellationToken ct)
     {
         var target = string.IsNullOrWhiteSpace(Target) ? "1.1.1.1" : Target.Trim();
-        Append($"Tracing the first hops towards {target} …");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.TracingFirstHops", "Tracing the first hops towards {0} …"), target));
         var trace = await _trace.TraceAsync(target, 5, 2000, ct);
         foreach (var hop in trace.Hops)
-            Append($"  Hop {hop.Hop}: {hop.Address ?? "(no reply)"}{(hop.TimedOut ? " — timed out" : "")}");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.NatHopLine", "  Hop {0}: {1}{2}"), hop.Hop, hop.Address ?? LocalizationService.Get("Str.Vm.Tools.Out.NoReply", "(no reply)"), hop.TimedOut ? LocalizationService.Get("Str.Vm.Tools.Out.TimedOutSuffix", " — timed out") : ""));
         var (publicIp, _) = await _inventory.GetPublicIpAsync(ct);
         var analysis = NatAnalyzer.Classify(trace.Hops.Select(h => h.Address).ToList(), publicIp);
-        Append($"Verdict: {analysis.Kind}");
+        Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.VerdictLine", "Verdict: {0}"), analysis.Kind));
         Append(analysis.Summary);
         foreach (var line in analysis.Evidence)
-            Append($"  · {line}");
+            Append(string.Format(LocalizationService.Get("Str.Vm.Tools.Out.EvidenceLine", "  · {0}"), line));
     }
 
     /// <summary>Saves the tool output as TXT/JSON into Exports/Test_…/Network/.</summary>
