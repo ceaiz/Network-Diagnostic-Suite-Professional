@@ -32,6 +32,7 @@ public partial class ChartView : UserControl
 
     private List<TimeSeries> _series = [];
     private List<(string Label, double Value)> _bars = [];
+    private List<(string Label, double Value)> _pie = [];
     private ChartKind _kind = ChartKind.Line;
     private string _yLabel = "";
 
@@ -59,6 +60,7 @@ public partial class ChartView : UserControl
         _yLabel = yLabel;
         _series = [.. series];
         _bars = [];
+        _pie = [];
         Render(yMin, yMax);
     }
 
@@ -70,8 +72,22 @@ public partial class ChartView : UserControl
         _yLabel = yLabel;
         _bars = [.. bars];
         _series = [];
+        _pie = [];
         KindCombo.IsEnabled = false; // categorical bars have a single representation
         Render(yMin, yMax);
+    }
+
+    /// <summary>Renders a donut chart (label → value) — v2.4.0, for share-of-total
+    /// data such as the Traffic Inspector's protocol share. Slices with a
+    /// non-positive value are dropped; the legend carries the labels.</summary>
+    public void SetPie(string title, IReadOnlyList<(string Label, double Value)> slices)
+    {
+        TitleText.Text = title;
+        _pie = [.. slices.Where(s => s.Value > 0)];
+        _series = [];
+        _bars = [];
+        KindCombo.IsEnabled = false; // a donut has a single representation
+        Render(null, null);
     }
 
     public void Clear(string? title = null)
@@ -79,6 +95,7 @@ public partial class ChartView : UserControl
         TitleText.Text = title ?? string.Empty;
         _series = [];
         _bars = [];
+        _pie = [];
         PlotControl.Plot.Clear();
         PlotControl.Refresh();
         UpdateEmptyState();
@@ -112,14 +129,25 @@ public partial class ChartView : UserControl
         plot.Clear();
         if (_series.Count > 0) RenderTimeSeries(plot, yMin, yMax);
         else if (_bars.Count > 0) RenderBars(plot, yMin, yMax);
+        else if (_pie.Count > 0) RenderPie(plot);
         plot.Axes.AutoScale();
         PlotControl.Refresh();
         UpdateEmptyState();
     }
 
+    private void RenderPie(Plot plot)
+    {
+        var slices = _pie.Select((s, i) => new PieSlice(s.Value, Palette[i % Palette.Length], s.Label)).ToList();
+        var pie = plot.Add.Pie(slices);
+        pie.DonutFraction = 0.55;
+        plot.Axes.Frameless();
+        plot.HideGrid();
+        plot.ShowLegend(Alignment.UpperLeft);
+    }
+
     private void UpdateEmptyState()
     {
-        var hasData = _bars.Count > 0 || _series.Any(s => s.Points.Count > 0);
+        var hasData = _bars.Count > 0 || _pie.Count > 0 || _series.Any(s => s.Points.Count > 0);
         EmptyText.Visibility = hasData ? Visibility.Collapsed : Visibility.Visible;
     }
 

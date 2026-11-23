@@ -159,7 +159,7 @@ public sealed class PdfReportTests : IDisposable
         var service = new ReportService(new NullSessionStore());
         var outDir = Path.Combine(_root, "rendered");
 
-        var generated = service.Render(SampleDocument(), outDir);
+        var generated = ReportService.Render(SampleDocument(), outDir);
 
         // The pdf format is exposed through the same Render lookup as every other format.
         foreach (var format in new[] { "json", "txt", "html", "xlsx", "pdf" })

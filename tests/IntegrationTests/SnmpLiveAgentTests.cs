@@ -25,6 +25,14 @@ public sealed class SnmpLiveAgentTests
         Assert.False(string.IsNullOrWhiteSpace(status.SysName) && status.Uptime is null,
             "Expected a sysName or sysUpTime response from the live agent.");
         Assert.True(status.SysName is not null || status.Uptime is not null);
+        // v2.4.0: when the external agent serves ifXTable, the 64-bit counters
+        // must be the authoritative ones (presence itself is agent-dependent,
+        // so this only asserts the invariant for rows that carry them).
+        foreach (var iface in status.Interfaces)
+        {
+            if (iface.InOctets64 is { } hcIn) Assert.Equal(hcIn, iface.EffectiveInOctets);
+            if (iface.OutOctets64 is { } hcOut) Assert.Equal(hcOut, iface.EffectiveOutOctets);
+        }
 
         var wrong = new SnmpDevice
         {

@@ -23,7 +23,7 @@ namespace NetworkDiagnostic.GUI.Services;
 /// effect without an app restart. All faults are logged and swallowed: the
 /// scheduler must never take the app down.
 /// </summary>
-public sealed class ScheduledRunService
+public sealed class ScheduledRunService : IDisposable
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(30);
 
@@ -35,6 +35,16 @@ public sealed class ScheduledRunService
     private readonly IUiNotifier _notifier;
     private readonly ILogger<ScheduledRunService> _logger;
     private CancellationTokenSource? _cts;
+
+    // v2.4.0 (Phase 0, CA1001): owns the loop CTS. DI singleton — the
+    // container disposes it at shutdown, after ExitCleanup has stopped the
+    // loop; cancelling here is the belt-and-braces path.
+    public void Dispose()
+    {
+        try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
+        try { _cts?.Dispose(); } catch (ObjectDisposedException) { }
+        _cts = null;
+    }
     private Task? _loop;
     private int _running;
 

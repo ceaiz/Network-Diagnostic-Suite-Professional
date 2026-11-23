@@ -70,7 +70,7 @@ public interface ISmtpSender
 {
     Task SendAsync(
         string host, int port, bool useSsl, string? username, string? password,
-        string from, string to, string subject, string body, CancellationToken ct);
+        string from, string recipient, string subject, string body, CancellationToken ct);
 }
 
 /// <summary>Pure message formatting for alert notifications, shared by the service

@@ -10,7 +10,7 @@ namespace NetworkDiagnostic.Core.Options;
 /// </summary>
 public sealed class SchedulingSettings
 {
-    public bool Enabled { get; set; } = false;
+    public bool Enabled { get; set; }
     /// <summary>"Quick" or "Full" (anything else is treated as "Quick").</summary>
     public string RunKind { get; set; } = "Quick";
     /// <summary>Target host/IP for the run; blank uses the default target.</summary>
@@ -22,7 +22,7 @@ public sealed class SchedulingSettings
     /// runs happen even while the app is closed: the task launches the app
     /// with --scheduled-run, which performs one run headlessly and exits.
     /// The in-app timer stays off for this schedule while this is set.</summary>
-    public bool UseTaskScheduler { get; set; } = false;
+    public bool UseTaskScheduler { get; set; }
     public DateTimeOffset? LastRunUtc { get; set; }
 }
 

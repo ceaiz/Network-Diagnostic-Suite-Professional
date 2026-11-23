@@ -14,16 +14,15 @@ public partial class SettingsViewModel : ObservableObject
 {
     private readonly ISettingsService _settings;
     private readonly ISessionStore _sessions;
-    private readonly DialogService _dialogs;
     private readonly IUiNotifier _notifier;
     private readonly INotificationService _notifications;
     private readonly TelegramStatusService _telegramStatus;
 
     public SettingsViewModel(ISettingsService settings, ISessionStore sessions,
-        DialogService dialogs, IUiNotifier notifier,
+        IUiNotifier notifier,
         INotificationService notifications, TelegramStatusService telegramStatus)
     {
-        _settings = settings; _sessions = sessions; _dialogs = dialogs; _notifier = notifier;
+        _settings = settings; _sessions = sessions; _notifier = notifier;
         _notifications = notifications; _telegramStatus = telegramStatus;
         // v2.2.0: the last real/test notification attempt is shown in the
         // notifications section and kept live as attempts complete.
@@ -231,10 +230,10 @@ public partial class SettingsViewModel : ObservableObject
                 InternetHost = profile.InternetHost,
                 DnsName = profile.DnsName,
                 HttpUrl = profile.HttpUrl,
-                IntervalSeconds = profile.IntervalSeconds?.ToString() ?? "",
-                LatencyWarningMs = profile.LatencyWarningMs?.ToString() ?? "",
-                LossWarningPercent = profile.LossWarningPercent?.ToString() ?? "",
-                JitterWarningMs = profile.JitterWarningMs?.ToString() ?? ""
+                IntervalSeconds = profile.IntervalSeconds?.ToString(CultureInfo.CurrentCulture) ?? "",
+                LatencyWarningMs = profile.LatencyWarningMs?.ToString(CultureInfo.CurrentCulture) ?? "",
+                LossWarningPercent = profile.LossWarningPercent?.ToString(CultureInfo.CurrentCulture) ?? "",
+                JitterWarningMs = profile.JitterWarningMs?.ToString(CultureInfo.CurrentCulture) ?? ""
             });
         }
         SelectedProfile = Profiles.Count > 0 ? Profiles[0] : null;
@@ -340,9 +339,9 @@ public partial class SettingsViewModel : ObservableObject
         else
             detail = LocalizationService.Get("Str.Vm.Settings.NoChannel",
                 "No notification channel is enabled and configured.");
-        LastNotificationAttemptText = string.Format(
+        LastNotificationAttemptText = string.Format(CultureInfo.CurrentCulture, 
             LocalizationService.Get("Str.Vm.Settings.LastAttempt", "Last notification attempt: {0} ({1}) — {2}"),
-            attempt.TimeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),
+            attempt.TimeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture),
             attempt.IsTest
                 ? LocalizationService.Get("Str.Vm.Settings.AttemptTest", "test")
                 : LocalizationService.Get("Str.Vm.Settings.AttemptReal", "real alert"),
@@ -354,12 +353,12 @@ public partial class SettingsViewModel : ObservableObject
     {
         var none = LocalizationService.Get("Str.Vm.Settings.None", "none");
         TelegramStatusText = _telegramStatus.IsRunning
-            ? string.Format(LocalizationService.Get("Str.Vm.Settings.TelegramRunning",
+            ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.TelegramRunning",
                     "Telegram /status: running — last poll {0}, last error: {1}"),
-                _telegramStatus.LastPollUtc?.ToLocalTime().ToString("HH:mm:ss")
+                _telegramStatus.LastPollUtc?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture)
                     ?? LocalizationService.Get("Str.Vm.Settings.Never", "never"),
                 _telegramStatus.LastError ?? none)
-            : string.Format(LocalizationService.Get("Str.Vm.Settings.TelegramStopped",
+            : string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.TelegramStopped",
                     "Telegram /status: not running — last error: {0}"),
                 _telegramStatus.LastError ?? none);
     }
@@ -554,7 +553,7 @@ public partial class SettingsViewModel : ObservableObject
                 && kind == MonitorTargetKind.TcpPort
                 && edit.Port is < 1 or > 65535)
             {
-                SaveStatusText = string.Format(LocalizationService.Get("Str.Vm.Settings.InvalidTcpPort",
+                SaveStatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.InvalidTcpPort",
                     "Cannot save: TCP target '{0}' has port {1}, outside 1–65535. Fix the port and save again."),
                     string.IsNullOrWhiteSpace(edit.Name) ? edit.Host : edit.Name.Trim(), edit.Port);
                 _notifier.SetStatus(SaveStatusText);
@@ -565,7 +564,7 @@ public partial class SettingsViewModel : ObservableObject
         // so the save result can say so instead of dropping them silently.
         var droppedBlankHosts = MonitorTargetEdits.Count(e => string.IsNullOrWhiteSpace(e.Host));
         var result = _settings.Save(BuildSettings());
-        if (!result.Valid) { _dialogs.Warning(result.Error, "Invalid settings"); return; }
+        if (!result.Valid) { DialogService.Warning(result.Error, "Invalid settings"); return; }
         RefreshProfileNames();
         try
         {
@@ -601,7 +600,7 @@ public partial class SettingsViewModel : ObservableObject
                 SaveStatusText += $" Profile '{profile.Name.Trim()}': {warning}";
         }
         if (droppedBlankHosts > 0)
-            SaveStatusText += string.Format(LocalizationService.Get("Str.Vm.Settings.DroppedBlankHosts",
+            SaveStatusText += string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.DroppedBlankHosts",
                 " {0} target row(s) with an empty Host were dropped."), droppedBlankHosts);
         _notifier.ShowToast(SaveStatusText, "Good");
         _notifier.SetStatus(SaveStatusText);
@@ -613,8 +612,7 @@ public partial class SettingsViewModel : ObservableObject
     {
         try
         {
-            var scheduler = App.GetService<TaskSchedulerService>();
-            var (ok, error) = await scheduler.SyncAsync(_settings.Current.Scheduling);
+            var (ok, error) = await TaskSchedulerService.SyncAsync(_settings.Current.Scheduling);
             if (!ok)
                 _notifier.ShowToast("Windows Task Scheduler update failed: " + error, "Warning");
             else if (SchedulingUseTaskScheduler && SchedulingEnabled)
@@ -629,7 +627,7 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void Reset()
     {
-        if (!_dialogs.Confirm("Restore all settings to their defaults?", "Reset settings")) return;
+        if (!DialogService.Confirm("Restore all settings to their defaults?", "Reset settings")) return;
         var defaults = _settings.Reset();
         LoadFromSettings();
         _notifier.ShowToast("Settings restored to defaults.", "Informational");
@@ -638,26 +636,26 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task BackupDatabaseAsync()
     {
-        var path = _dialogs.PickSaveFile("SQLite database|*.db", $"backup_{DateTime.Now:yyyyMMdd_HHmmss}.db", "Backup database");
+        var path = DialogService.PickSaveFile("SQLite database|*.db", $"backup_{DateTime.Now:yyyyMMdd_HHmmss}.db", "Backup database");
         if (path is null) return;
         try
         {
             await _sessions.BackupDatabaseAsync(path);
             _notifier.ShowToast($"Database backed up to {path}", "Good");
         }
-        catch (Exception ex) { _dialogs.Error("Backup failed: " + ex.Message); }
+        catch (Exception ex) { DialogService.Error("Backup failed: " + ex.Message); }
     }
 
     [RelayCommand]
     private async Task PurgeOldAsync()
     {
-        if (!_dialogs.Confirm($"Delete ALL sessions older than {PurgeDays} days?\nThis cannot be undone.", "Purge old history")) return;
+        if (!DialogService.Confirm($"Delete ALL sessions older than {PurgeDays} days?\nThis cannot be undone.", "Purge old history")) return;
         try
         {
             var removed = await _sessions.PurgeOlderThanAsync(DateTimeOffset.UtcNow.AddDays(-PurgeDays));
             _notifier.ShowToast($"{removed} session(s) removed.", removed > 0 ? "Good" : "Informational");
         }
-        catch (Exception ex) { _dialogs.Error("Purge failed: " + ex.Message); }
+        catch (Exception ex) { DialogService.Error("Purge failed: " + ex.Message); }
     }
 
     /// <summary>Sends a test notification through the enabled channels using the
@@ -679,7 +677,7 @@ public partial class SettingsViewModel : ObservableObject
             var reasons = NotificationService.EvaluateRealAlertGates(saved);
             var verdict = reasons.Count == 0
                 ? LocalizationService.Get("Str.Vm.Settings.RealAlertsReady", "Real alerts: ready.")
-                : string.Format(LocalizationService.Get("Str.Vm.Settings.RealAlertsBlocked",
+                : string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.RealAlertsBlocked",
                     "Real alerts blocked: {0}"), string.Join("; ", reasons));
             var unsaved = onScreen.Enabled != saved.Enabled
                 || onScreen.TelegramEnabled != saved.TelegramEnabled
@@ -693,7 +691,7 @@ public partial class SettingsViewModel : ObservableObject
             RefreshNotificationStatus();
             if (result.Success)
             {
-                _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Settings.TestSent",
+                _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.TestSent",
                     "Test notification sent via {0}."), string.Join(", ", result.ChannelsAttempted)) + " " + verdict, "Good");
                 _notifier.SetStatus(LocalizationService.Get("Str.Vm.Settings.TestSentStatus", "Test notification sent.") + " " + verdict);
             }
@@ -703,21 +701,21 @@ public partial class SettingsViewModel : ObservableObject
                     ? string.Join(" ", result.Errors)
                     : LocalizationService.Get("Str.Vm.Settings.NoChannel",
                         "No notification channel is enabled and configured.");
-                _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Settings.TestFailed",
+                _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.TestFailed",
                     "Test notification failed: {0}"), detail) + " " + verdict, "Warning");
                 _notifier.SetStatus(LocalizationService.Get("Str.Vm.Settings.TestFailedStatus", "Test notification failed.") + " " + verdict);
             }
         }
         catch (Exception ex)
         {
-            _dialogs.Error("Test notification failed: " + ex.Message);
+            DialogService.Error("Test notification failed: " + ex.Message);
         }
     }
 
     [RelayCommand]
     private void PickReportFolder()
     {
-        var folder = _dialogs.PickFolder("Select report output folder");
+        var folder = DialogService.PickFolder("Select report output folder");
         if (folder is not null) ReportDirectory = folder;
     }
 
@@ -730,6 +728,7 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Opens the read-only share link in the browser (v2.1.0).</summary>
+#pragma warning disable CA1822 // [RelayCommand] methods must be instance members for the generated command property.
     [RelayCommand]
     private void OpenDashboardShare()
     {
@@ -753,15 +752,16 @@ public partial class SettingsViewModel : ObservableObject
         if (!dashboard.IsRunning) _ = dashboard.StartAsync();
         WebDashboardService.OpenInBrowser(dashboard.BrowserUrl);
     }
+#pragma warning restore CA1822
 
     /// <summary>Exports all settings to a password-protected file (v1.9.0).</summary>
     [RelayCommand]
     private void ExportSettings()
     {
-        var path = _dialogs.PickSaveFile("Settings export|*.ndsp-settings.json",
+        var path = DialogService.PickSaveFile("Settings export|*.ndsp-settings.json",
             $"settings_{DateTime.Now:yyyyMMdd}.ndsp-settings.json", "Export settings");
         if (path is null) return;
-        var password = _dialogs.PromptPassword("Export settings",
+        var password = DialogService.PromptPassword("Export settings",
             "Choose a password for the export file. The file contains your notification credentials, encrypted with this password.");
         if (password is null) return;
         try
@@ -769,7 +769,7 @@ public partial class SettingsViewModel : ObservableObject
             System.IO.File.WriteAllText(path, SettingsTransfer.Export(_settings.Current, password));
             _notifier.ShowToast("Settings exported (password-protected).", "Good");
         }
-        catch (Exception ex) { _dialogs.Error("Export failed: " + ex.Message); }
+        catch (Exception ex) { DialogService.Error("Export failed: " + ex.Message); }
     }
 
     /// <summary>Imports settings from a password-protected export (v1.9.0),
@@ -777,20 +777,20 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void ImportSettings()
     {
-        var path = _dialogs.PickOpenFile("Settings export|*.ndsp-settings.json;*.json", "Import settings");
+        var path = DialogService.PickOpenFile("Settings export|*.ndsp-settings.json;*.json", "Import settings");
         if (path is null) return;
-        var password = _dialogs.PromptPassword("Import settings", "Enter the password of the export file.");
+        var password = DialogService.PromptPassword("Import settings", "Enter the password of the export file.");
         if (password is null) return;
         try
         {
             var imported = SettingsTransfer.Import(System.IO.File.ReadAllText(path), password);
-            if (!_dialogs.Confirm("Replace ALL current settings with the imported ones?", "Import settings")) return;
+            if (!DialogService.Confirm("Replace ALL current settings with the imported ones?", "Import settings")) return;
             var result = _settings.Save(imported);
-            if (!result.Valid) { _dialogs.Warning(result.Error, "Invalid settings"); return; }
+            if (!result.Valid) { DialogService.Warning(result.Error, "Invalid settings"); return; }
             LoadFromSettings();
             _notifier.ShowToast("Settings imported.", "Good");
         }
-        catch (Exception ex) { _dialogs.Error("Import failed: " + ex.Message); }
+        catch (Exception ex) { DialogService.Error("Import failed: " + ex.Message); }
     }
 
     /// <summary>Collects a one-click support bundle (v1.9.0): redacted settings,
@@ -804,7 +804,7 @@ public partial class SettingsViewModel : ObservableObject
         {
             var root = OutputPaths.ExportsRoot(ReportDirectory);
             System.IO.Directory.CreateDirectory(root);
-            var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.CurrentCulture);
             var staging = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ndsp-bundle-" + stamp);
             System.IO.Directory.CreateDirectory(staging);
             try
@@ -845,7 +845,7 @@ public partial class SettingsViewModel : ObservableObject
                 try { System.IO.Directory.Delete(staging, recursive: true); } catch (Exception) { }
             }
         }
-        catch (Exception ex) { _dialogs.Error("Support bundle failed: " + ex.Message); }
+        catch (Exception ex) { DialogService.Error("Support bundle failed: " + ex.Message); }
     }
 
     [RelayCommand]
@@ -857,7 +857,7 @@ public partial class SettingsViewModel : ObservableObject
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(root) { UseShellExecute = true });
         }
-        catch (Exception ex) { _dialogs.Warning("Could not open the folder: " + ex.Message); }
+        catch (Exception ex) { DialogService.Warning("Could not open the folder: " + ex.Message); }
     }
 }
 

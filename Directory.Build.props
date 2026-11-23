@@ -4,11 +4,14 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- Single source of truth for the application version.
          Tagged releases must use a matching v<Version> tag (CI verifies this). -->
-    <Version>2.3.0</Version>
+    <Version>2.4.0</Version>
     <Authors>NetworkDiagnosticSuite Professional</Authors>
     <Product>Network Diagnostic Suite Professional</Product>
   </PropertyGroup>

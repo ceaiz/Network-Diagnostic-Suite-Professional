@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -25,7 +26,7 @@ public sealed class SessionRepository : ISessionStore
         cmd.Parameters.AddWithValue("$t", type);
         cmd.Parameters.AddWithValue("$s", DateTimeOffset.UtcNow.ToString("O"));
         cmd.Parameters.AddWithValue("$notes", (object?)notes ?? DBNull.Value);
-        return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
     public async Task CompleteSessionAsync(long sessionId, int? qualityScore, string? notes)
@@ -127,8 +128,8 @@ public sealed class SessionRepository : ISessionStore
         {
             var summary = new SessionSummary(
                 reader.GetInt64(0), reader.GetString(1), reader.GetString(2),
-                DateTimeOffset.Parse(reader.GetString(3)),
-                reader.IsDBNull(4) ? null : DateTimeOffset.Parse(reader.GetString(4)),
+                DateTimeOffset.Parse(reader.GetString(3), CultureInfo.InvariantCulture),
+                reader.IsDBNull(4) ? null : DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
                 reader.IsDBNull(5) ? null : reader.GetInt32(5),
                 reader.GetInt32(6), reader.GetInt32(7), reader.GetInt32(8), reader.GetInt32(9),
                 reader.GetInt32(10), reader.GetInt32(11),
@@ -320,8 +321,8 @@ public sealed class SessionRepository : ISessionStore
         cmd.Parameters.AddWithValue("$id", id);
         await using var r = await cmd.ExecuteReaderAsync();
         if (!await r.ReadAsync()) return null;
-        return new DiagnosticSession(r.GetInt64(0), r.GetString(1), r.GetString(2), DateTimeOffset.Parse(r.GetString(3)),
-            r.IsDBNull(4) ? null : DateTimeOffset.Parse(r.GetString(4)), r.IsDBNull(5) ? null : r.GetString(5),
+        return new DiagnosticSession(r.GetInt64(0), r.GetString(1), r.GetString(2), DateTimeOffset.Parse(r.GetString(3), CultureInfo.InvariantCulture),
+            r.IsDBNull(4) ? null : DateTimeOffset.Parse(r.GetString(4), CultureInfo.InvariantCulture), r.IsDBNull(5) ? null : r.GetString(5),
             r.IsDBNull(6) ? null : r.GetInt32(6));
     }
 
@@ -343,13 +344,13 @@ public sealed class SessionRepository : ISessionStore
             while (await pr.ReadAsync())
                 packets.Add(new PingPacket(pr.GetInt32(0), pr.GetInt64(1) != 0, pr.IsDBNull(2) ? null : pr.GetDouble(2),
                     pr.IsDBNull(3) ? null : pr.GetString(3), pr.IsDBNull(4) ? "Unknown" : pr.GetString(4),
-                    pr.IsDBNull(5) ? default : DateTimeOffset.Parse(pr.GetString(5))));
+                    pr.IsDBNull(5) ? default : DateTimeOffset.Parse(pr.GetString(5), CultureInfo.InvariantCulture)));
             var stats = new PingStatistics(r.GetString(1), r.GetInt32(2), r.GetInt32(3), r.GetDouble(4),
                 r.IsDBNull(5) ? null : r.GetDouble(5), r.IsDBNull(6) ? null : r.GetDouble(6),
                 r.IsDBNull(7) ? null : r.GetDouble(7), r.IsDBNull(8) ? null : r.GetDouble(8),
                 r.IsDBNull(9) ? null : r.GetDouble(9), r.IsDBNull(10) ? null : r.GetDouble(10),
                 Enum.TryParse<EndpointFamily>(r.IsDBNull(11) ? null : r.GetString(11), out var fam) ? fam : EndpointFamily.Unknown);
-            list.Add(new PingResult(r.GetString(1), packets, stats, DateTimeOffset.Parse(r.GetString(12))));
+            list.Add(new PingResult(r.GetString(1), packets, stats, DateTimeOffset.Parse(r.GetString(12), CultureInfo.InvariantCulture)));
         }
         return list;
     }
@@ -364,7 +365,7 @@ public sealed class SessionRepository : ISessionStore
         while (await r.ReadAsync())
             list.Add(new DnsAnswer(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt64(3) != 0, r.GetDouble(4),
                 JsonSerializer.Deserialize<List<string>>(r.GetString(5)) ?? [], r.IsDBNull(6) ? null : r.GetString(6),
-                DateTimeOffset.Parse(r.GetString(7))));
+                DateTimeOffset.Parse(r.GetString(7), CultureInfo.InvariantCulture)));
         return list;
     }
 
@@ -401,9 +402,9 @@ public sealed class SessionRepository : ISessionStore
                 r.GetDouble(3), r.GetDouble(4), r.GetDouble(5), r.GetDouble(6), r.GetDouble(7),
                 r.IsDBNull(2) ? null : (int)r.GetInt64(2), null, r.GetInt64(8), r.IsDBNull(9) ? null : r.GetString(9),
                 r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetString(11),
-                r.IsDBNull(12) ? null : DateTimeOffset.Parse(r.GetString(12)),
+                r.IsDBNull(12) ? null : DateTimeOffset.Parse(r.GetString(12), CultureInfo.InvariantCulture),
                 new Dictionary<string, string>(), r.IsDBNull(13) ? null : r.GetString(13),
-                DateTimeOffset.Parse(r.GetString(14))));
+                DateTimeOffset.Parse(r.GetString(14), CultureInfo.InvariantCulture)));
         return list;
     }
 
@@ -417,7 +418,7 @@ public sealed class SessionRepository : ISessionStore
         while (await r.ReadAsync())
             list.Add(new PortCheckResult(r.GetString(0), r.GetInt32(1),
                 Enum.TryParse<PortState>(r.GetString(2), out var s) ? s : PortState.Unknown,
-                r.GetString(3), r.GetDouble(4), r.IsDBNull(5) ? null : r.GetString(5), DateTimeOffset.Parse(r.GetString(6))));
+                r.GetString(3), r.GetDouble(4), r.IsDBNull(5) ? null : r.GetString(5), DateTimeOffset.Parse(r.GetString(6), CultureInfo.InvariantCulture)));
         return list;
     }
 
@@ -443,7 +444,7 @@ public sealed class SessionRepository : ISessionStore
         if (!await r.ReadAsync()) return null;
         return new BandwidthResultModel(r.IsDBNull(0) ? null : r.GetDouble(0), r.IsDBNull(1) ? null : r.GetDouble(1),
             r.GetDouble(2), r.GetDouble(3), r.GetInt64(4), r.GetInt64(5), r.IsDBNull(6) ? null : r.GetDouble(6),
-            r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), DateTimeOffset.Parse(r.GetString(9)));
+            r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), DateTimeOffset.Parse(r.GetString(9), CultureInfo.InvariantCulture));
     }
 
     private static async Task<PathMtuResultModel?> ReadMtu(SqliteConnection c, long sessionId)
@@ -454,7 +455,7 @@ public sealed class SessionRepository : ISessionStore
         await using var r = await cmd.ExecuteReaderAsync();
         if (!await r.ReadAsync()) return null;
         return new PathMtuResultModel(r.GetString(0), r.IsDBNull(1) ? null : r.GetInt32(1), r.GetInt32(2), r.GetInt64(3) != 0,
-            r.GetString(4), DateTimeOffset.Parse(r.GetString(5)));
+            r.GetString(4), DateTimeOffset.Parse(r.GetString(5), CultureInfo.InvariantCulture));
     }
 
     private static async Task<List<MonitorSampleModel>> ReadSamples(SqliteConnection c, long sessionId)
@@ -465,7 +466,7 @@ public sealed class SessionRepository : ISessionStore
         cmd.Parameters.AddWithValue("$id", sessionId);
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
-            list.Add(new MonitorSampleModel(DateTimeOffset.Parse(r.GetString(0)),
+            list.Add(new MonitorSampleModel(DateTimeOffset.Parse(r.GetString(0), CultureInfo.InvariantCulture),
                 r.IsDBNull(1) ? null : r.GetDouble(1), r.IsDBNull(2) ? null : r.GetDouble(2),
                 r.IsDBNull(3) ? null : r.GetDouble(3), r.IsDBNull(4) ? null : r.GetDouble(4),
                 r.IsDBNull(5) ? null : r.GetDouble(5), r.IsDBNull(6) ? null : r.GetDouble(6),
@@ -481,7 +482,7 @@ public sealed class SessionRepository : ISessionStore
         cmd.Parameters.AddWithValue("$id", sessionId);
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
-            list.Add(new NetworkEvent(DateTimeOffset.Parse(r.GetString(0)),
+            list.Add(new NetworkEvent(DateTimeOffset.Parse(r.GetString(0), CultureInfo.InvariantCulture),
                 Enum.TryParse<EventCategory>(r.GetString(1), out var cat) ? cat : EventCategory.System,
                 Enum.TryParse<EventSeverity>(r.GetString(2), out var sev) ? sev : EventSeverity.Informational,
                 r.GetString(3), r.GetString(4), r.GetString(5), sessionId));
@@ -518,7 +519,7 @@ public sealed class SessionRepository : ISessionStore
         AddNullable(cmd, "$sd", ping.Statistics.StandardDeviationMs);
         cmd.Parameters.AddWithValue("$fam", ping.Statistics.Family.ToString());
         cmd.Parameters.AddWithValue("$created", ping.CreatedAt.ToString("O"));
-        var pingId = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        var pingId = Convert.ToInt64(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
         foreach (var p in ping.Packets)
         {
             await using var pc = c.CreateCommand();

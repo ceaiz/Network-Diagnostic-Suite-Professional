@@ -62,16 +62,16 @@ public partial class AnalyticsViewModel : ObservableObject
                 Findings.Add(new FindingRow(f.Severity.ToString(), f.Title, f.Evidence, f.PossibleCause,
                     $"{f.ConfidencePercent:F0}%", f.Recommendation));
             StabilitySummary = detail.MonitorSamples.Count > 0
-                ? string.Format(LocalizationService.Get("Str.Vm.Analytics.StabilityWithData", "Stability (monitoring window): {0:F0}/100 across {1} samples."), StabilityCalculator.Compute(detail.MonitorSamples), detail.MonitorSamples.Count)
+                ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Analytics.StabilityWithData", "Stability (monitoring window): {0:F0}/100 across {1} samples."), StabilityCalculator.Compute(detail.MonitorSamples), detail.MonitorSamples.Count)
                 : LocalizationService.Get("Str.Vm.Analytics.StabilityNoData", "Stability is computed when monitoring data is available.");
-            StatusText = string.Format(LocalizationService.Get("Str.Vm.Analytics.AnalyzedSession", "Analyzed session '{0}'."), detail.Session.Name);
+            StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Analytics.AnalyzedSession", "Analyzed session '{0}'."), detail.Session.Name);
             BarsReady?.Invoke(this, EventArgs.Empty);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            StatusText = string.Format(LocalizationService.Get("Str.Vm.Analytics.Failed", "Analytics failed: {0}"), ex.Message);
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Analytics.Failed", "Analytics failed: {0}"), ex.Message), "Warning");
+            StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Analytics.Failed", "Analytics failed: {0}"), ex.Message);
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Analytics.Failed", "Analytics failed: {0}"), ex.Message), "Warning");
         }
         finally { IsBusy = false; }
     }

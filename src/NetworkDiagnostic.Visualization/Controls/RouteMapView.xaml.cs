@@ -136,7 +136,7 @@ public partial class RouteMapView : UserControl
 
             var number = new TextBlock
             {
-                Text = (index + 1).ToString(),
+                Text = (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 FontSize = 9,
                 FontWeight = FontWeights.Bold,
                 Foreground = Brushes.White,

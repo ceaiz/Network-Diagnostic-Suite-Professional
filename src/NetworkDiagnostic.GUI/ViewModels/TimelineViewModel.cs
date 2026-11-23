@@ -11,6 +11,7 @@ namespace NetworkDiagnostic.GUI.ViewModels;
 
 public partial class TimelineViewModel : ObservableObject
 {
+    private static readonly System.Text.Json.JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
     private readonly EventRepository _events;
     private readonly IUiNotifier _notifier;
     private readonly Core.Abstractions.ISettingsService _settings;
@@ -49,11 +50,11 @@ public partial class TimelineViewModel : ObservableObject
             Events.Clear();
             foreach (var e in results)
                 Events.Add(new TimelineEvent(e.Timestamp.ToLocalTime(), e.CategoryName, e.SeverityName, e.Target, e.Message, e.Evidence, e.SessionId));
-            StatusText = string.Format(LocalizationService.Get("Str.Vm.Timeline.EventsCount", "{0} event(s)."), Events.Count);
+            StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Timeline.EventsCount", "{0} event(s)."), Events.Count);
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(LocalizationService.Get("Str.Vm.Timeline.LoadFailed", "Loading events failed: {0}"), ex.Message);
+            StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Timeline.LoadFailed", "Loading events failed: {0}"), ex.Message);
         }
         finally { IsBusy = false; }
     }
@@ -70,26 +71,26 @@ public partial class TimelineViewModel : ObservableObject
                 $"events_{DateTime.Now:yyyyMMdd_HHmmss}.json");
             var payload = Events.Select(e => new
             {
-                time = e.Timestamp.ToString("yyyy-MM-dd HH:mm:ss"),
+                time = e.Timestamp.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture),
                 e.Category, e.Severity, e.Target, e.Message, e.Evidence, e.SessionId
             });
             await System.IO.File.WriteAllTextAsync(file,
                 System.Text.Json.JsonSerializer.Serialize(payload,
-                    new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                    IndentedJsonOptions));
             OutputPaths.WriteRunManifest(run, $"Event log export ({Events.Count} events, Logs section)", AppVersion.Value);
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Timeline.ExportedToast", "Exported {0} events to Exports/{1}"), Events.Count, OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Timeline.ExportedToast", "Exported {0} events to Exports/{1}"), Events.Count, OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
             OutputPaths.Reveal(run);
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.ExportFailed", "Export failed: {0}"), ex.Message), "Critical");
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.ExportFailed", "Export failed: {0}"), ex.Message), "Critical");
         }
     }
 }
 
 public sealed record TimelineEvent(DateTimeOffset Timestamp, string Category, string Severity, string Target, string Message, string Evidence, long? SessionId)
 {
-    public string TimeText => Timestamp.ToString("yyyy-MM-dd HH:mm:ss");
+    public string TimeText => Timestamp.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture);
     public string SeverityColor => Severity switch
     {
         "Critical" => "#E26666",

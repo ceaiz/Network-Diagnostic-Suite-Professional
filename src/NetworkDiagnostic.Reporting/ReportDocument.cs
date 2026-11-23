@@ -1,3 +1,4 @@
+using System.Globalization;
 using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Domain.Models;
@@ -35,7 +36,7 @@ public static class ReportContent
         ["Target", "Sent", "Received", "Loss %", "Min", "Avg", "Median", "Max", "Jitter", "StdDev"],
         pings.Select(p => new List<string>
         {
-            p.Target, p.Statistics.Sent.ToString(), p.Statistics.Received.ToString(),
+            p.Target, p.Statistics.Sent.ToString(CultureInfo.InvariantCulture), p.Statistics.Received.ToString(CultureInfo.InvariantCulture),
             $"{p.Statistics.PacketLossPercent:F1}", F(p.Statistics.MinMs), F(p.Statistics.AverageMs),
             F(p.Statistics.MedianMs), F(p.Statistics.MaxMs), F(p.Statistics.JitterMs), F(p.Statistics.StandardDeviationMs)
         }).ToList());
@@ -54,7 +55,7 @@ public static class ReportContent
         ["Target", "Hop", "Address", "Hostname", "RTT", "Status"],
         traces.SelectMany(t => t.Hops.Select(h => new List<string>
         {
-            t.Target, h.Hop.ToString(), h.Address ?? "*", h.Hostname ?? "-",
+            t.Target, h.Hop.ToString(CultureInfo.InvariantCulture), h.Address ?? "*", h.Hostname ?? "-",
             h.RttMs.HasValue ? $"{h.RttMs:F1}" : "-", h.TimedOut ? "Timeout" : "Reply"
         })).ToList());
 
@@ -63,8 +64,8 @@ public static class ReportContent
         ["URL", "Status", "DNS", "TCP", "TLS", "TTFB", "Total", "Bytes", "TLS ver", "Error"],
         http.Select(h => new List<string>
         {
-            h.Url, h.StatusCode?.ToString() ?? "-", $"{h.DnsMs:F0}", $"{h.TcpMs:F0}", $"{h.TlsMs:F0}",
-            $"{h.TtfbMs:F0}", $"{h.TotalMs:F0}", h.ResponseBytes.ToString(), h.TlsVersion ?? "-", h.Error ?? "-"
+            h.Url, h.StatusCode?.ToString(CultureInfo.InvariantCulture) ?? "-", $"{h.DnsMs:F0}", $"{h.TcpMs:F0}", $"{h.TlsMs:F0}",
+            $"{h.TtfbMs:F0}", $"{h.TotalMs:F0}", h.ResponseBytes.ToString(CultureInfo.InvariantCulture), h.TlsVersion ?? "-", h.Error ?? "-"
         }).ToList());
 
     public static ReportTable PortsTable(IReadOnlyList<PortCheckResult> ports) => new(
@@ -72,7 +73,7 @@ public static class ReportContent
         ["Host", "Port", "State", "Service", "Elapsed", "Error"],
         ports.Select(p => new List<string>
         {
-            p.Host, p.Port.ToString(), p.State.ToString(), p.Service,
+            p.Host, p.Port.ToString(CultureInfo.InvariantCulture), p.State.ToString(), p.Service,
             $"{p.ElapsedMs:F1}", p.Error ?? "-"
         }).ToList());
 
@@ -90,7 +91,7 @@ public static class ReportContent
         ["Time", "Gateway", "Internet", "Loss %", "Jitter", "DNS", "HTTP response (HEAD)", "Gateway up", "Internet up"],
         samples.Select(s => new List<string>
         {
-            s.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"), F(s.GatewayMs), F(s.InternetMs),
+            s.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), F(s.GatewayMs), F(s.InternetMs),
             F(s.LossPercent, "%"), F(s.JitterMs), F(s.DnsMs), F(s.HttpMs),
             s.GatewayUp ? "Yes" : "No", s.InternetUp ? "Yes" : "No"
         }).ToList());
@@ -100,7 +101,7 @@ public static class ReportContent
         ["Time", "Category", "Severity", "Target", "Message"],
         events.Select(e => new List<string>
         {
-            e.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"), e.CategoryName, e.SeverityName,
+            e.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), e.CategoryName, e.SeverityName,
             e.Target, e.Message
         }).ToList());
 
@@ -126,10 +127,10 @@ public static class ReportContent
         ["Session", "Type", "Started", "Quality", "Avg latency", "Avg loss %", "Pings", "Events"],
         sessions.Select(s => new List<string>
         {
-            s.Name, s.Type, s.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-            s.QualityScore?.ToString() ?? "N/A",
+            s.Name, s.Type, s.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+            s.QualityScore?.ToString(CultureInfo.InvariantCulture) ?? "N/A",
             s.AvgLatencyMs.HasValue ? $"{s.AvgLatencyMs:F1}" : "N/A",
             s.AvgLossPercent.HasValue ? $"{s.AvgLossPercent:F1}" : "N/A",
-            s.PingCount.ToString(), s.EventCount.ToString()
+            s.PingCount.ToString(CultureInfo.InvariantCulture), s.EventCount.ToString(CultureInfo.InvariantCulture)
         }).ToList());
 }

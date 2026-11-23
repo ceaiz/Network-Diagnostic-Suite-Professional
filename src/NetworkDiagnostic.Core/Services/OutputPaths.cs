@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 using System.IO;
 
@@ -47,7 +48,7 @@ public static class OutputPaths
     {
         var time = (stamp ?? DateTimeOffset.Now).LocalDateTime;
         var root = ExportsRoot(configuredRoot);
-        var name = RunPrefix + time.ToString("yyyy-MM-dd_HH-mm-ss");
+        var name = RunPrefix + time.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
         var path = Path.Combine(root, name);
         var suffix = 1;
         while (true)

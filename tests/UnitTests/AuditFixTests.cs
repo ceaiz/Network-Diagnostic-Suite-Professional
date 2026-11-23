@@ -206,7 +206,7 @@ public sealed class AuditFixTests
              "connection":{"asn":13335,"org":"APNIC and Cloudflare DNS Ads project","isp":"Cloudflare, Inc","domain":"cloudflare.com"},
              "latitude":-27.47,"longitude":153.02}
             """;
-        var info = GeoIpService.Parse("1.1.1.1", System.Text.Json.JsonDocument.Parse(json).RootElement);
+        var info = GeoIpService.Parse("1.1.1.1", System.Text.Json.JsonElement.Parse(json));
         Assert.Null(info.Error);
         Assert.Equal("Australia", info.Country);
         Assert.Equal("AU", info.CountryCode);
@@ -224,7 +224,7 @@ public sealed class AuditFixTests
         const string json = """
             {"ip":"999.999.999.999","success":false,"message":"Invalid IP address"}
             """;
-        var info = GeoIpService.Parse("999.999.999.999", System.Text.Json.JsonDocument.Parse(json).RootElement);
+        var info = GeoIpService.Parse("999.999.999.999", System.Text.Json.JsonElement.Parse(json));
         Assert.NotNull(info.Error);
         Assert.Contains("Invalid IP address", info.Error);
     }

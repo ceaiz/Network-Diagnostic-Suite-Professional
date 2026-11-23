@@ -69,7 +69,7 @@ public sealed class HttpProbeService : IHttpProbeService
             var watch = Stopwatch.StartNew();
             IPAddress[] addresses;
             if (IPAddress.TryParse(uri.Host, out var literal)) addresses = [literal];
-            else addresses = await Dns.GetHostAddressesAsync(uri.Host).WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), ct);
+            else addresses = await Dns.GetHostAddressesAsync(uri.Host, ct).WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), ct);
             dnsMs = watch.Elapsed.TotalMilliseconds;
             var address = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
                 ?? addresses.FirstOrDefault()
@@ -137,7 +137,7 @@ public sealed class HttpProbeService : IHttpProbeService
     {
         try
         {
-            var addresses = await Dns.GetHostAddressesAsync(host).WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), ct);
+            var addresses = await Dns.GetHostAddressesAsync(host, ct).WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), ct);
             using var tcp = new TcpClient(addresses[0].AddressFamily);
             await tcp.ConnectAsync(addresses[0], port, ct).AsTask().WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), ct);
             using var ssl = new SslStream(tcp.GetStream());

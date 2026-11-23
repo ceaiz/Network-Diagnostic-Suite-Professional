@@ -197,9 +197,7 @@ public sealed class DashboardHttpServerTests
 
             // The server must still broadcast to client B without any exception escaping.
             var broadcast = server.BroadcastAsync();
-            var completed = await Task.WhenAny(broadcast, Task.Delay(TimeSpan.FromSeconds(5)));
-            Assert.Equal(broadcast, completed);
-            await broadcast;
+            await broadcast.WaitAsync(TimeSpan.FromSeconds(5));
 
             // Real sockets deliver asynchronously — allow up to three broadcasts for the frame
             // to become readable; the assertion is that client B is NOT broken by client A's death.

@@ -59,9 +59,9 @@ public sealed class WebhookNotificationTests
         public List<SmtpCall> Calls { get; } = [];
 
         public Task SendAsync(string host, int port, bool useSsl, string? username, string? password,
-            string from, string to, string subject, string body, CancellationToken ct)
+            string from, string recipient, string subject, string body, CancellationToken ct)
         {
-            Calls.Add(new SmtpCall(host, port, useSsl, username, password, from, to, subject, body));
+            Calls.Add(new SmtpCall(host, port, useSsl, username, password, from, recipient, subject, body));
             return Task.CompletedTask;
         }
     }
@@ -113,7 +113,7 @@ public sealed class WebhookNotificationTests
         Assert.Equal("My title", root.GetProperty("title").GetString());
         Assert.Equal("Critical", root.GetProperty("severity").GetString());
         var timestamp = root.GetProperty("timestamp").GetString();
-        Assert.Equal(AlertTime, DateTimeOffset.Parse(timestamp!));
+        Assert.Equal(AlertTime, DateTimeOffset.Parse(timestamp!, System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]

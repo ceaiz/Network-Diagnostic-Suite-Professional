@@ -34,7 +34,7 @@ public sealed class MonitorTarget
     public string HttpUrl { get; set; } = string.Empty;
     /// <summary>Only used when <see cref="Kind"/> is TcpPort (v2.1.0); values outside
     /// 1–65535 make the probe report the target Down with a configuration error.</summary>
-    public int Port { get; set; } = 0;
+    public int Port { get; set; }
     public bool AlertsEnabled { get; set; } = true;
 }
 
@@ -63,13 +63,13 @@ public sealed class SpeedTestSettings
     public string UploadUrl { get; set; } = "https://speed.cloudflare.com/__up";
     /// <summary>Bytes requested per download measurement (clamped 1–200 MB by the service).</summary>
     public int DownloadBytes { get; set; } = 25_000_000;
-    public bool ScheduledEnabled { get; set; } = false;
-    public int ScheduledIntervalHours { get; set; } = 0;
+    public bool ScheduledEnabled { get; set; }
+    public int ScheduledIntervalHours { get; set; }
     /// <summary>ISP quality-drop alerts (v2.2.0): after each scheduled speed test,
     /// compare the result with the median of the previous successful runs and
     /// raise an alert when download or upload drops by more than
     /// <see cref="BaselineDropThresholdPercent"/> percent.</summary>
-    public bool BaselineAlertEnabled { get; set; } = false;
+    public bool BaselineAlertEnabled { get; set; }
     /// <summary>How many previous successful runs form the baseline median (clamped 2–50).</summary>
     public int BaselineSampleCount { get; set; } = 5;
     /// <summary>Drop percentage that counts as a material quality drop (clamped 5–90).</summary>
@@ -128,7 +128,7 @@ public sealed class SnmpDevice
 /// "enabled" flag must both be on before anything executes.</summary>
 public sealed class PluginSettings
 {
-    public bool Enabled { get; set; } = false;
+    public bool Enabled { get; set; }
     /// <summary>Folder holding plugin manifests; relative paths resolve under the app data directory.</summary>
     public string Folder { get; set; } = "plugins";
 }

@@ -42,7 +42,7 @@ public sealed class WakeOnLanService
     }
 
     /// <summary>Sends the magic packet; returns the broadcast address used.</summary>
-    public async Task<string> SendAsync(string macText, string broadcast = "255.255.255.255", int port = 9,
+    public static async Task<string> SendAsync(string macText, string broadcast = "255.255.255.255", int port = 9,
         CancellationToken ct = default)
     {
         if (!TryParseMac(macText, out var mac))

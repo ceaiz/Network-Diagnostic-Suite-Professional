@@ -1,3 +1,4 @@
+using System.Globalization;
 using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Scoring;
@@ -31,7 +32,7 @@ public sealed class ReportService
         return Render(document, request.OutputDirectory);
     }
 
-    public ReportDocument BuildEmpty(string type, string title)
+    public static ReportDocument BuildEmpty(string type, string title)
     {
         var doc = new ReportDocument { ReportType = type, Title = title };
         doc.Sections.Add(new ReportSectionData("No data",
@@ -73,12 +74,12 @@ public sealed class ReportService
         if (sections.HasFlag(ReportSection.Bandwidth) && detail.Bandwidth is not null)
             doc.Sections.Add(new ReportSectionData("Bandwidth", $"Endpoint {detail.Bandwidth.Endpoint}. Transfer caps are enforced by the application.",
                 [new ReportTable("Throughput", ["Direction", "Speed", "Bytes", "Seconds"],
-                    [new List<string> { "Download", ReportContent.Mbps(detail.Bandwidth.DownloadMbps), detail.Bandwidth.DownloadBytes.ToString(), $"{detail.Bandwidth.DownloadSeconds:F2}" },
-                     new List<string> { "Upload", ReportContent.Mbps(detail.Bandwidth.UploadMbps), detail.Bandwidth.UploadBytes.ToString(), $"{detail.Bandwidth.UploadSeconds:F2}" }])]));
+                    [new List<string> { "Download", ReportContent.Mbps(detail.Bandwidth.DownloadMbps), detail.Bandwidth.DownloadBytes.ToString(CultureInfo.InvariantCulture), $"{detail.Bandwidth.DownloadSeconds:F2}" },
+                     new List<string> { "Upload", ReportContent.Mbps(detail.Bandwidth.UploadMbps), detail.Bandwidth.UploadBytes.ToString(CultureInfo.InvariantCulture), $"{detail.Bandwidth.UploadSeconds:F2}" }])]));
         if (sections.HasFlag(ReportSection.Mtu) && detail.PathMtu is not null)
             doc.Sections.Add(new ReportSectionData("Path MTU", detail.PathMtu.Detail,
                 [new ReportTable("Path MTU estimate", ["Target", "Estimated MTU", "Probes", "Result"],
-                    [new List<string> { detail.PathMtu.Target, detail.PathMtu.EstimatedMtu?.ToString() ?? "Inconclusive", detail.PathMtu.TestedProbes.ToString(), detail.PathMtu.Success ? "Estimated" : "Inconclusive" }])]));
+                    [new List<string> { detail.PathMtu.Target, detail.PathMtu.EstimatedMtu?.ToString(CultureInfo.InvariantCulture) ?? "Inconclusive", detail.PathMtu.TestedProbes.ToString(CultureInfo.InvariantCulture), detail.PathMtu.Success ? "Estimated" : "Inconclusive" }])]));
         if (sections.HasFlag(ReportSection.Inventory) && detail.Inventory is not null)
             doc.Sections.Add(new ReportSectionData("Network inventory", null, [InventoryTable(detail.Inventory)]));
         if (sections.HasFlag(ReportSection.Monitoring) && detail.MonitorSamples.Count > 0)
@@ -128,9 +129,9 @@ public sealed class ReportService
         var availability = upSamples * 100.0 / samples.Count;
         var outages = CountOutages(samples);
         var latencies = samples.Where(s => s.InternetMs.HasValue).Select(s => s.InternetMs!.Value).ToList();
-        doc.HeaderFields.Add(("Samples", samples.Count.ToString()));
+        doc.HeaderFields.Add(("Samples", samples.Count.ToString(CultureInfo.InvariantCulture)));
         doc.HeaderFields.Add(("Availability", $"{availability:F2}%"));
-        doc.HeaderFields.Add(("Outages", outages.ToString()));
+        doc.HeaderFields.Add(("Outages", outages.ToString(CultureInfo.InvariantCulture)));
         doc.HeaderFields.Add(("Average latency", ReportContent.F(Core.Statistics.Statistics.Average(latencies))));
         doc.Sections.Add(new ReportSectionData("Availability",
             $"{outageDetails(samples)}", []));
@@ -158,8 +159,8 @@ public sealed class ReportService
             samples.AddRange(detail.MonitorSamples);
         }
         var uptime = UptimeCalculator.Compute(samples);
-        doc.HeaderFields.Add(("Monitoring sessions", sessionsUsed.ToString()));
-        doc.HeaderFields.Add(("Samples", uptime.SampleCount.ToString()));
+        doc.HeaderFields.Add(("Monitoring sessions", sessionsUsed.ToString(CultureInfo.InvariantCulture)));
+        doc.HeaderFields.Add(("Samples", uptime.SampleCount.ToString(CultureInfo.InvariantCulture)));
         if (uptime.FirstSample is { } first && uptime.LastSample is { } last)
             doc.HeaderFields.Add(("Covered period",
                 $"{first.ToLocalTime():yyyy-MM-dd HH:mm} to {last.ToLocalTime():yyyy-MM-dd HH:mm}"));
@@ -170,8 +171,8 @@ public sealed class ReportService
             return doc;
         }
         doc.HeaderFields.Add(("Internet availability", $"{uptime.InternetAvailabilityPercent:F2}%"));
-        doc.HeaderFields.Add(("Outages", uptime.OutageCount.ToString()));
-        doc.HeaderFields.Add(("Longest outage", uptime.LongestOutage.ToString(@"hh\:mm\:ss")));
+        doc.HeaderFields.Add(("Outages", uptime.OutageCount.ToString(CultureInfo.InvariantCulture)));
+        doc.HeaderFields.Add(("Longest outage", uptime.LongestOutage.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)));
         var table = new ReportTable("Availability by probe",
             ["Probe", "Availability"],
             [
@@ -201,7 +202,7 @@ public sealed class ReportService
                 detail.PingResults.Select(p => p.Statistics.AverageMs).Where(v => v.HasValue).Select(v => v!.Value).Cast<double?>().FirstOrDefault(),
                 detail.PingResults.Select(p => (double?)p.Statistics.PacketLossPercent).FirstOrDefault()));
         }
-        doc.HeaderFields.Add(("Sessions compared", sessions.Count.ToString()));
+        doc.HeaderFields.Add(("Sessions compared", sessions.Count.ToString(CultureInfo.InvariantCulture)));
         if (sessions.Count < 2)
             doc.Sections.Add(new ReportSectionData("Not enough sessions", "Select at least two sessions in History to compare.", []));
         else
@@ -212,8 +213,8 @@ public sealed class ReportService
     private static void FillSessionHeader(ReportDocument doc, SessionDetail detail)
     {
         doc.HeaderFields.Add(("Session", detail.Session.Name));
-        doc.HeaderFields.Add(("Started", detail.Session.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")));
-        doc.HeaderFields.Add(("Ended", detail.Session.EndedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "In progress"));
+        doc.HeaderFields.Add(("Started", detail.Session.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)));
+        doc.HeaderFields.Add(("Ended", detail.Session.EndedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "In progress"));
         doc.HeaderFields.Add(("Machine", detail.Inventory is null ? "N/A" : Environment.MachineName));
     }
 
@@ -227,7 +228,7 @@ public sealed class ReportService
         inventory.Adapters.Select(a => new List<string>
         {
             a.Name, a.Type, a.Status, string.Join(" ", a.IPv4), string.Join(" ", a.Gateways),
-            string.Join(" ", a.DnsServers), a.MacAddress ?? "-", a.Mtu?.ToString() ?? "-"
+            string.Join(" ", a.DnsServers), a.MacAddress ?? "-", a.Mtu?.ToString(CultureInfo.InvariantCulture) ?? "-"
         }).ToList());
 
     private static int CountOutages(IReadOnlyList<MonitorSampleModel> samples)
@@ -250,7 +251,7 @@ public sealed class ReportService
             : $"{outages} outage window(s) detected. Exact times are listed in the events section.";
     }
 
-    public IReadOnlyList<GeneratedReport> Render(ReportDocument document, string outputDirectory)
+    public static IReadOnlyList<GeneratedReport> Render(ReportDocument document, string outputDirectory)
     {
         Directory.CreateDirectory(outputDirectory);
         var stamp = document.ReportType.ToLowerInvariant();

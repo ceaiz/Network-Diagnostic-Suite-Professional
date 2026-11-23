@@ -12,6 +12,10 @@
 ;    - Since v2.3.0 the GUI publish output also carries the Windows Service
 ;      host in ..\publish\Service\ (the GUI csproj's PublishServiceHost target
 ;      publishes the Service project there), installed to $INSTDIR\Service.
+;    - Since v2.4.0 the Service host is an OPTIONAL component (components
+;      page, selected by default): users who only run the GUI can deselect
+;      it and skip its installed footprint. The download itself is unchanged
+;      (NSIS always ships every component in the one setup exe).
 ; ============================================================
 
 Unicode true
@@ -46,13 +50,14 @@ SetCompressor /SOLID lzma
 ; (RequestExecutionLevel user), so it CANNOT register the service — it only
 ; copies the service files. The finish page says so, and offers the shipped
 ; README-SERVICE.txt (English + Farsi) with the elevated registration steps.
-!define MUI_FINISHPAGE_TEXT "Setup has finished installing ${APPNAME} on your computer.$\r$\n$\r$\nNote: the Windows Service host was copied to the Service subfolder, but the service is NOT registered — registering a Windows service needs elevation and this installer runs per-user. To register it, open an elevated PowerShell in the Service folder and run install-service.ps1 (see README-SERVICE.txt there)."
+!define MUI_FINISHPAGE_TEXT "Setup has finished installing ${APPNAME} on your computer.$\r$\n$\r$\nNote (only if you installed the optional Windows Service host component): the service files were copied to the Service subfolder, but the service is NOT registered — registering a Windows service needs elevation and this installer runs per-user. To register it, open an elevated PowerShell in the Service folder and run install-service.ps1 (see README-SERVICE.txt there)."
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\Service\README-SERVICE.txt"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Show the Windows Service setup instructions (registration needs elevation)"
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
@@ -65,28 +70,21 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_LANGUAGE "Farsi"
 
 ; ------------------------------------------------------------
-Section "Install"
+; v2.4.0: two components on the components page. The app itself is required
+; (SectionIn RO); the Windows Service host is optional (selected by default,
+; preserving the v2.3.0 behaviour) so GUI-only users can skip its footprint.
+Section "Network Diagnostic Suite" SecApp
+  SectionIn RO
   SetShellVarContext current
 
   SetOutPath "$INSTDIR"
   File "${SRCDIR}\${EXENAME}"
-
-  ; Windows Service host (v2.3.0): files only — the service exe, its runtime
-  ; files, install-service.ps1 / uninstall-service.ps1 and README-SERVICE.txt,
-  ; all from the publish output's Service\ subfolder. Registration is NOT done
-  ; here (needs elevation; this installer is per-user): the bundled
-  ; install-service.ps1, run from an elevated PowerShell, is the registration
-  ; path — the finish page tells the user exactly that.
-  SetOutPath "$INSTDIR\Service"
-  File /r "${SRCDIR}\Service\*.*"
-  SetOutPath "$INSTDIR"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   ; Start Menu shortcuts
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${EXENAME}"
-  CreateShortcut "$SMPROGRAMS\${APPNAME}\Windows Service folder.lnk" "$INSTDIR\Service"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
 
   ; Desktop shortcut
@@ -102,6 +100,36 @@ Section "Install"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPSUBKEY}" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPSUBKEY}" "NoRepair" 1
 SectionEnd
+
+; Windows Service host (v2.3.0; optional component since v2.4.0): files
+; only — the service exe, its runtime files, install-service.ps1 /
+; uninstall-service.ps1 and README-SERVICE.txt, all from the publish
+; output's Service\ subfolder. Registration is NOT done here (needs
+; elevation; this installer is per-user): the bundled install-service.ps1,
+; run from an elevated PowerShell, is the registration path — the finish
+; page tells the user exactly that.
+Section "Windows Service host" SecService
+  SetShellVarContext current
+
+  SetOutPath "$INSTDIR\Service"
+  File /r "${SRCDIR}\Service\*.*"
+  SetOutPath "$INSTDIR"
+
+  CreateDirectory "$SMPROGRAMS\${APPNAME}"
+  CreateShortcut "$SMPROGRAMS\${APPNAME}\Windows Service folder.lnk" "$INSTDIR\Service"
+SectionEnd
+
+; Component descriptions (components page). Both installer languages are
+; defined so neither shows an empty description.
+LangString DESC_SecApp ${LANG_ENGLISH} "The Network Diagnostic Suite Professional application (required)."
+LangString DESC_SecApp ${LANG_FARSI} "برنامهٔ Network Diagnostic Suite Professional (اجباری)."
+LangString DESC_SecService ${LANG_ENGLISH} "Headless monitoring as a Windows Service: engine, dashboard and notifications without the GUI. Files are copied only — registering the service needs the elevated install-service.ps1 in the Service folder."
+LangString DESC_SecService ${LANG_FARSI} "پایش بدون رابط گرافیکی به‌صورت سرویس ویندوز. فقط فایل‌ها کپی می‌شوند؛ ثبت سرویس نیازمند اجرای install-service.ps1 با دسترسی مدیر از پوشهٔ Service است."
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecApp} $(DESC_SecApp)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecService} $(DESC_SecService)
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; ------------------------------------------------------------
 Section "Uninstall"

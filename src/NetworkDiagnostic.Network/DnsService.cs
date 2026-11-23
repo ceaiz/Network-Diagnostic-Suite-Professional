@@ -35,7 +35,7 @@ public sealed class DnsService : IDnsService
             {
                 if (typeCode is not (1 or 28))
                     throw new InvalidOperationException("System DNS supports A and AAAA lookups; specify a resolver for other record types.");
-                var addresses = await Dns.GetHostAddressesAsync(name.Trim()).WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), ct);
+                var addresses = await Dns.GetHostAddressesAsync(name.Trim(), ct).WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), ct);
                 var answers = addresses
                     .Where(a => typeCode == 1 ? a.AddressFamily == AddressFamily.InterNetwork : a.AddressFamily == AddressFamily.InterNetworkV6)
                     .Select(a => a.ToString()).ToList();
@@ -76,12 +76,12 @@ public sealed class DnsService : IDnsService
         catch (Exception ex) when (ex is SocketException or TimeoutException or OperationCanceledException) { return null; }
     }
 
-    private async Task<IPAddress?> ResolveServerAsync(string? resolver, int timeoutMs, CancellationToken ct)
+    private static async Task<IPAddress?> ResolveServerAsync(string? resolver, int timeoutMs, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(resolver) || resolver.Equals("System", StringComparison.OrdinalIgnoreCase))
             return null; // Use the OS stub resolver.
         if (IPAddress.TryParse(resolver, out var ip)) return ip;
-        var addresses = await Dns.GetHostAddressesAsync(resolver).WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), ct);
+        var addresses = await Dns.GetHostAddressesAsync(resolver, ct).WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), ct);
         return addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork) ?? addresses.FirstOrDefault();
     }
 

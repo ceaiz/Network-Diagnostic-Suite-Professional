@@ -164,7 +164,7 @@ public sealed class LanDiscoveryService : ILanDiscoveryService
             try
             {
                 var result = await _ping.PingAsync(ip.ToString(), 1, timeoutMs, 10, ct);
-                var packet = result.Packets.FirstOrDefault();
+                var packet = result.Packets.Count > 0 ? result.Packets[0] : null;
                 if (packet?.Success == true)
                 {
                     neighbors.TryGetValue(ip.ToString(), out var mac);
@@ -351,7 +351,7 @@ public sealed class LanDiscoveryService : ILanDiscoveryService
     /// </summary>
     /// <exception cref="ArgumentException">The override is set but is not a valid CIDR block.</exception>
     /// <exception cref="InvalidOperationException">No override is set and no usable local subnet was found.</exception>
-    public string ResolveScanCidr(DiscoverySettings settings)
+    public static string ResolveScanCidr(DiscoverySettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         if (!string.IsNullOrWhiteSpace(settings.SubnetOverride))
@@ -362,7 +362,7 @@ public sealed class LanDiscoveryService : ILanDiscoveryService
     }
 
     /// <summary>Convenience overload taking the whole <see cref="AppSettings"/>.</summary>
-    public string ResolveScanCidr(AppSettings settings)
+    public static string ResolveScanCidr(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         return ResolveScanCidr(settings.Discovery ?? new DiscoverySettings());
@@ -486,7 +486,7 @@ public sealed class LanDiscoveryService : ILanDiscoveryService
         try
         {
             var timeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs * 4, 500, 5000));
-            var entry = await Dns.GetHostEntryAsync(ip).WaitAsync(timeout, ct).ConfigureAwait(false);
+            var entry = await Dns.GetHostEntryAsync(ip, ct).WaitAsync(timeout, ct).ConfigureAwait(false);
             var name = entry.HostName?.Trim();
             return string.IsNullOrWhiteSpace(name) || string.Equals(name, ip, StringComparison.OrdinalIgnoreCase)
                 ? null

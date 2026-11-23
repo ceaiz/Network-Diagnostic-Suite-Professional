@@ -32,9 +32,9 @@ public sealed class DashboardServerOptions
     /// devices on the local network can reach the dashboard. Off by default;
     /// on Windows this can require a URL ACL reservation or firewall
     /// allowance — Start() surfaces the listener failure when it is refused.</summary>
-    public bool AllowLanAccess { get; init; } = false;
+    public bool AllowLanAccess { get; init; }
     /// <summary>Use HTTPS prefixes (v2.2.0). Requires an http.sys certificate binding on Windows.</summary>
-    public bool UseHttps { get; init; } = false;
+    public bool UseHttps { get; init; }
     /// <summary>PWA manifest JSON served at /manifest.webmanifest (v2.1.0); null disables the route.</summary>
     public string? WebAppManifest { get; init; }
     /// <summary>Service-worker script served at /sw.js (v2.1.0); null disables the route.</summary>
@@ -80,8 +80,9 @@ public sealed class DashboardServerOptions
 ///  - error responses never leak exception details.
 /// This class is UI-free so it can be integration-tested on any OS.
 /// </summary>
-public sealed class DashboardHttpServer
+public sealed class DashboardHttpServer : IDisposable
 {
+    private bool _disposed;
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
@@ -103,6 +104,21 @@ public sealed class DashboardHttpServer
     public string Url => $"{Scheme}://localhost:{_options.Port}/";
 
     public event EventHandler<bool>? StateChanged;
+
+    /// <summary>Synchronous teardown for owners that cannot await
+    /// <see cref="StopAsync"/> (v2.4.0 Phase 0, CA1001: this class owns a
+    /// CancellationTokenSource, so it must be disposable). Safe to call after
+    /// StopAsync and more than once.</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        try { _cancellation?.Cancel(); } catch (ObjectDisposedException) { }
+        try { _listener?.Stop(); _listener?.Close(); } catch (Exception) { }
+        _listener = null;
+        _cancellation?.Dispose();
+        _cancellation = null;
+    }
 
     public void Start()
     {
@@ -147,6 +163,7 @@ public sealed class DashboardHttpServer
             foreach (var client in clients)
             {
                 try { client.Channel.Writer.TryComplete(); } catch (Exception) { }
+                try { client.Link.Cancel(); } catch (ObjectDisposedException) { }
             }
             _cancellation?.Cancel();
             listener.Stop();
@@ -183,15 +200,23 @@ public sealed class DashboardHttpServer
             _options.Log?.Invoke("Dashboard broadcast skipped: " + ex.GetType().Name);
             return;
         }
-        List<int> dead = [];
+        List<SseClient> dead = [];
         lock (_clientsSync)
         {
             foreach (var (id, client) in _clients)
             {
                 if (!client.Channel.Writer.TryWrite(frame))
-                    dead.Add(id);
+                    dead.Add(client);
             }
-            foreach (var id in dead) _clients.Remove(id);
+            foreach (var client in dead) _clients.Remove(client.Id);
+        }
+        // v2.4.0 (Phase 0): a removed client whose channel was completed
+        // elsewhere must also have its writer released, or the writer task
+        // stays parked on ReadAllAsync and the response is never closed.
+        foreach (var client in dead)
+        {
+            try { client.Channel.Writer.TryComplete(); } catch (Exception) { }
+            try { client.Link.Cancel(); } catch (ObjectDisposedException) { }
         }
     }
 
@@ -324,10 +349,13 @@ public sealed class DashboardHttpServer
         string? presented = request.QueryString["t"];
         if (string.IsNullOrEmpty(presented)) presented = request.Headers["X-Dashboard-Token"];
         if (string.IsNullOrEmpty(presented)) return DashboardAuthLevel.None;
-        if (string.Equals(presented, _options.AccessToken, StringComparison.Ordinal))
+        // v2.4.0 (Phase 0): constant-time comparison — the dashboard can be
+        // LAN-exposed, and an ordinal string compare leaks the token prefix
+        // through response timing.
+        if (TokenEquals(presented, _options.AccessToken))
             return DashboardAuthLevel.Full;
         if (!string.IsNullOrEmpty(_options.ReadOnlyToken)
-            && string.Equals(presented, _options.ReadOnlyToken, StringComparison.Ordinal))
+            && TokenEquals(presented, _options.ReadOnlyToken))
             return DashboardAuthLevel.ReadOnly;
         return DashboardAuthLevel.None;
     }
@@ -498,15 +526,19 @@ public sealed class DashboardHttpServer
             {
                 lock (_clientsSync) _clients.Remove(id);
                 try { response.Close(); } catch (Exception) { }
+                client.Link.Dispose();
             }
         }, CancellationToken.None);
 
         // Initial frame, then the broadcast loop pushes updates.
+        // v2.4.0 (Phase 0): also wake when the writer task ends (client
+        // disconnected) — parking only on the server token left one parked
+        // handler per disconnected SSE client until the server stopped.
         try
         {
             var snapshot = await Safe(_options.SnapshotProvider, ct);
             client.Channel.Writer.TryWrite($"data: {JsonSerializer.Serialize(snapshot, JsonOpts)}\n\n");
-            await Task.Delay(Timeout.Infinite, ct);
+            await Task.WhenAny(client.WriterTask, Task.Delay(Timeout.Infinite, ct));
         }
         catch (Exception) when (ct.IsCancellationRequested)
         {
@@ -520,6 +552,10 @@ public sealed class DashboardHttpServer
             // record it (the /api/snapshot path already surfaces these as 500).
             _options.Log?.Invoke($"Dashboard events stream failed: {ex.GetType().Name}");
             try { client.Channel.Writer.TryComplete(); } catch (Exception) { }
+        }
+        finally
+        {
+            try { client.Link.Cancel(); } catch (ObjectDisposedException) { }
         }
     }
 
@@ -536,6 +572,10 @@ public sealed class DashboardHttpServer
         var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOpts);
         await context.Response.OutputStream.WriteAsync(bytes, ct);
     }
+
+    private static bool TokenEquals(string presented, string expected) =>
+        System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(presented), Encoding.UTF8.GetBytes(expected));
 
     /// <summary>Generates a cryptographically random URL-safe access token.</summary>
     public static string GenerateAccessToken()

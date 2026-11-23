@@ -17,7 +17,13 @@ Honest, verifiable limitations — the application never claims more than it mea
   line, which overrides the project file's `false`), so Windows decompresses the bundle on
   every cold launch. Removing that workflow flag (at the price of a larger exe) is the
   recommended follow-up; it has not been applied because workflow files are outside the
-  app's change surface.
+  app's change surface. **Measured for 2.4.0** with the workflow's exact publish command:
+  the compressed single-file exe is **109,084,902 bytes** vs **271,496,612 bytes**
+  uncompressed (2.5×). Because NSIS applies its own solid LZMA compression to the
+  payload, the setup *download* is nearly the same either way — the flag's real cost is
+  the per-launch decompression pass, its real benefit ~162 MB less disk footprint.
+  Actual Windows cold-start timings were not measurable in the packaging sandbox (no
+  Windows host), so no startup-time number is claimed for either variant.
 
 ## Diagnostics
 
@@ -168,17 +174,24 @@ Honest, verifiable limitations — the application never claims more than it mea
   event "likely ISP/uplink", it does not prove where the fault is.
 - **SNMP** is read-only: **v2c**, plus **v3 (USM)** since 2.1.0 with MD5/SHA-1/SHA-256
   authentication and DES/AES-128 privacy. MD5, SHA-1 and DES are cryptographically
-  weak and exist only for agents that require them. Interface counters are
-  the device's 32-bit `ifTable` values unless the device also serves the 64-bit `ifXTable`,
-  which the app does not poll; on fast links the 32-bit counters wrap and deltas can look odd.
-  **v3 live verification (2.2.0 status): still not live-verified.** An env-gated
-  integration test (`NDSP_SNMP_TEST_AGENT`) now exists and polls a real agent
-  through the production v3 path (with a wrong-password negative case) wherever
-  an agent is provisioned; in the Linux packaging sandbox a local pysnmp v3
-  agent was started but the sandbox blocks UDP egress entirely (even raw Python
-  UDP fails), so the exchange could not complete there. Until that test passes
-  against a real agent (Windows CI / a dev machine), v3 rests on configuration
-  validation tests + compilation, exactly as in 2.1.0.
+  weak and exist only for agents that require them. Since 2.4.0 interface counters
+  come from the **64-bit `ifXTable`** (`ifHCInOctets`/`ifHCOutOctets`) whenever the
+  agent serves it, with a silent per-interface fallback to the 32-bit `ifTable`
+  values when it does not (a warning appears only when *both* walks fail); rate
+  calculations use wrap-safe counter math that reports a gap instead of a spike
+  when a counter reset masquerades as a wrap. **v3 live verification (2.4.0
+  status): verified against a software agent simulator** — `SnmpV3LiveAgentTests`
+  hosts a hand-rolled agent on SharpSnmpLib's messaging/security types (the
+  library's agent framework is a separate package the repo does not reference),
+  configured with a SHA-256 + AES-128 user and serving ifXTable counters above
+  2^32, and polls it through the production v3 path (plus a wrong-password
+  negative case). The test runs ungated wherever loopback UDP works (Windows and
+  Linux CI, dev machines); in the Linux packaging sandbox UDP is blocked entirely
+  (even loopback `sendto` returns EPERM), so the exchange cannot complete there —
+  its message handling was validated at byte level instead. It has **not** been
+  verified against physical SNMP hardware (the maintainer has none). The older
+  env-gated test (`NDSP_SNMP_TEST_AGENT`) still exists for polling an externally
+  provisioned agent through the same production path.
 - **Telegram /status** (2.1.0) polls `getUpdates` while the app runs; the update offset
   is kept in memory only, so after an app restart Telegram may re-deliver an already
   answered command once (the reply is an idempotent status snapshot). Only the
@@ -228,7 +241,11 @@ Honest, verifiable limitations — the application never claims more than it mea
   carries a `Service\` folder (a loose multi-file publish of the service project,
   produced by a publish target in the GUI project) and NSIS installs it next to
   the app with `install-service.ps1` / `uninstall-service.ps1` and
-  `README-SERVICE.txt`. The installer runs per-user and therefore **cannot
+  `README-SERVICE.txt`. Since 2.4.0 the Service host is an **optional installer
+  component** (components page, selected by default): deselecting it skips its
+  installed footprint (measured 99,444,845 bytes / 271 files in the publish
+  output) — the setup download itself is unchanged, because NSIS always ships
+  every component inside the one setup exe. The installer runs per-user and therefore **cannot
   register the service** — registration still requires running the bundled
   `install-service.ps1` from an elevated PowerShell, which the installer's finish
   page states; the uninstaller only best-effort stops/deletes a registered
@@ -240,6 +257,25 @@ Honest, verifiable limitations — the application never claims more than it mea
   it, the fallback is a raw-socket capture that records **IP packets only** (no Ethernet
   headers, `LINKTYPE_RAW`) and requires running the app elevated. Captures are bounded
   (≤ 300 s, ≤ 100000 packets) and never start automatically.
+- **Live Traffic Inspector** (2.4.0) rides on the same capture backends, so the same
+  Npcap/elevation constraints apply. **Process attribution is best-effort**: packets are
+  correlated with the Windows TCP/UDP connection tables polled every ~2 s, so a
+  connection that opens and closes between polls is shown unattributed, and a quickly
+  reused local port can briefly misattribute. **GeoIP enrichment is local**: country
+  and organization come from the free **DB-IP lite** databases (CC BY 4.0, © DB-IP,
+  credited on the page), read on-device — no lookup of the user's traffic ever leaves
+  the machine. The databases are downloaded **once** from db-ip.com into the app-data
+  folder (a static file fetch of ~18 MB that carries no user data) and refreshed when
+  older than 35 days; until the first download succeeds (e.g. an offline first run),
+  country/organization are simply absent. Reverse DNS uses the system resolver, is
+  cached, and times out silently per destination. The packet list is a **capped
+  window** (10,000-packet ring buffer, oldest dropped and the drop counted) refreshed
+  at 2 Hz, with chart data sampled at 1 Hz — under extreme load the display is the
+  recent window, not a complete record; use a .pcap capture for completeness.
+  Pipeline throughput was measured in the packaging sandbox (≈47,800 packets/s
+  through decode + attribution + aggregation; chart-data snapshots under 0.3 ms),
+  but **WPF rendering smoothness on Windows was not measured** — no Windows host is
+  available in the packaging environment.
 - **Plugins run arbitrary code as the current user.** The manifest system is a convenience,
   not a sandbox: the double opt-in (app switch + per-manifest `enabled`) and the no-shell,
   timeout-and-output-capped runner limit accidents, not malice. Only enable manifests you
@@ -259,7 +295,7 @@ Honest, verifiable limitations — the application never claims more than it mea
   too, so Persian mode covers the pages' labels, headers and buttons. Since 2.2.0
   the floating mini widget and the main view models' status/toast text use the
   dictionaries, and since 2.3.0 (**834 keys per dictionary**, parity- and
-  placeholder-verified) so do the Tools view model's tool-output surface (the
+  placeholder-verified; **877 since 2.4.0**, +43 for the Traffic Inspector) so do the Tools view model's tool-output surface (the
   template-built lines of its ~168 `Append(...)` sites) and tool catalogue, the
   Dashboard/History/Reports/Timeline/About/Analytics runtime strings, Topology
   node details, Diagnostics stage/result text, and the gateway-target warnings.

@@ -8,6 +8,10 @@
     <ApplicationIcon>..\..\assets\app.ico</ApplicationIcon>
     <AssemblyName>NetworkDiagnosticSuiteProfessional</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- v2.4.0 (Phase 0): WFO0003 is a WinForms-oriented warning. This is a WPF
+         app; PerMonitorV2 DPI awareness declared in app.manifest is the correct
+         WPF mechanism, and ApplicationHighDpiMode targets WinForms hosts. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <!-- v2.3.0 (Task 1): cold-start publish defaults for LOCAL publishes.
          The installer workflow (.github/workflows/installer.yml) passes
          -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true

@@ -27,7 +27,8 @@ public partial class MainViewModel : ObservableObject
     public MainViewModel(UiNotifier notifier, DashboardViewModel dashboard, DiagnosticsViewModel diagnostics,
         MonitoringViewModel monitoring, TopologyViewModel topology, ToolsViewModel tools, AnalyticsViewModel analytics,
         TimelineViewModel timeline, HistoryViewModel history, ReportsViewModel reports,
-        SettingsViewModel settings, AboutViewModel about, AppDiagnosticsViewModel appDiagnostics)
+        SettingsViewModel settings, AboutViewModel about, AppDiagnosticsViewModel appDiagnostics,
+        TrafficInspectorViewModel trafficInspector)
     {
         _notifier = notifier;
         _notifier.StatusRequested += message => App.Current.Dispatcher.InvokeAsync(() => StatusText = message);
@@ -45,7 +46,8 @@ public partial class MainViewModel : ObservableObject
             new NavItem("Reports", "\uE8A5", 8, "System"),
             new NavItem("Settings", "\uE713", 9, "System"),
             new NavItem("About", "\uE946", 10, "System"),
-            new NavItem("Diagnostics Log", "\uE9D9", 11, "System")
+            new NavItem("Diagnostics Log", "\uE9D9", 11, "System"),
+            new NavItem("Traffic Inspector", "\uE774", 12, "Analysis")
         ];
         RefreshLocalizedTitles();
         NavigationView = CollectionViewSource.GetDefaultView(NavigationItems);
@@ -53,7 +55,7 @@ public partial class MainViewModel : ObservableObject
         _dashboard = dashboard; _diagnostics = diagnostics; _monitoring = monitoring;
         _topology = topology; _tools = tools; _analytics = analytics; _timeline = timeline;
         _history = history; _reports = reports; _settings = settings; _about = about;
-        _appDiagnostics = appDiagnostics;
+        _appDiagnostics = appDiagnostics; _trafficInspector = trafficInspector;
         _currentViewModel = dashboard;
     }
 
@@ -70,7 +72,9 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Status-bar text for the web dashboard, e.g. "Web dashboard: http://localhost:8787/".</summary>
     [ObservableProperty] private string _dashboardStatusText = "";
     /// <summary>Version chip text, from the assembly version (never a literal).</summary>
+#pragma warning disable CA1822 // XAML-bound instance property ({Binding VersionText}); must stay an instance member.
     public string VersionText => "v" + UpdateService.CurrentVersion;
+#pragma warning restore CA1822
 
     /// <summary>Called by the shell on a timer to keep the status-bar dashboard dot current.</summary>
     public void RefreshDashboardState(bool running, string url)
@@ -121,6 +125,7 @@ public partial class MainViewModel : ObservableObject
     private readonly SettingsViewModel _settings;
     private readonly AboutViewModel _about;
     private readonly AppDiagnosticsViewModel _appDiagnostics;
+    private readonly TrafficInspectorViewModel _trafficInspector;
 
     public ObservableCollection<ToastMessage> Toasts { get; } = [];
 
@@ -139,6 +144,7 @@ public partial class MainViewModel : ObservableObject
             9 => _settings,
             10 => _about,
             11 => _appDiagnostics,
+            12 => _trafficInspector,
             _ => _dashboard
         };
         if (CurrentViewModel is AppDiagnosticsViewModel ad) ad.Refresh();
@@ -166,7 +172,7 @@ public partial class MainViewModel : ObservableObject
         _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
             var main = App.GetService<MainViewModel>();
-            if (main.Toasts.Contains(toast)) main.Toasts.Remove(toast);
+            main.Toasts.Remove(toast);
         });
     }
 }

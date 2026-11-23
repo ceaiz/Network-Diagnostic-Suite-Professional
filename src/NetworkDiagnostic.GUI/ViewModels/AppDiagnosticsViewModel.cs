@@ -48,31 +48,31 @@ public partial class AppDiagnosticsViewModel : ObservableObject
     [RelayCommand]
     public void Refresh()
     {
-        DashboardSummary = string.Format(
+        DashboardSummary = string.Format(CultureInfo.CurrentCulture, 
             LocalizationService.Get("Str.Vm.DiagLog.SummaryDashboard", "Web dashboard: {0}"),
             _dashboard.IsRunning
-                ? string.Format(LocalizationService.Get("Str.Vm.DiagLog.RunningAt", "running at {0}"), _dashboard.Url)
+                ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.DiagLog.RunningAt", "running at {0}"), _dashboard.Url)
                 : LocalizationService.Get("Str.Vm.DiagLog.NotRunning", "not running"));
 
         var none = LocalizationService.Get("Str.Vm.Settings.None", "none");
-        TelegramSummary = string.Format(
+        TelegramSummary = string.Format(CultureInfo.CurrentCulture, 
             LocalizationService.Get("Str.Vm.DiagLog.SummaryTelegram", "Telegram /status: {0}"),
             _telegram.IsRunning
-                ? string.Format(LocalizationService.Get("Str.Vm.DiagLog.TelegramDetail",
+                ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.DiagLog.TelegramDetail",
                         "running — last poll {0}, last error: {1}"),
-                    _telegram.LastPollUtc?.ToLocalTime().ToString("HH:mm:ss")
+                    _telegram.LastPollUtc?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture)
                         ?? LocalizationService.Get("Str.Vm.Settings.Never", "never"),
                     _telegram.LastError ?? none)
                 : LocalizationService.Get("Str.Vm.DiagLog.NotRunning", "not running")
                     + (_telegram.LastError is null ? "" : " — " + _telegram.LastError));
 
         var gate = MultiTargetGate.Evaluate(_settings.Current);
-        MultiTargetSummary = string.Format(
+        MultiTargetSummary = string.Format(CultureInfo.CurrentCulture, 
             LocalizationService.Get("Str.Vm.DiagLog.SummaryMultiTarget", "Multi-target monitor: {0}"),
             _multiTarget.State + (string.IsNullOrWhiteSpace(gate.Reason) ? "" : " — " + gate.Reason));
 
         var attempt = _notifications.LastAttempt;
-        LastAttemptSummary = string.Format(
+        LastAttemptSummary = string.Format(CultureInfo.CurrentCulture, 
             LocalizationService.Get("Str.Vm.DiagLog.SummaryLastAttempt", "Last notification attempt: {0}"),
             attempt is null
                 ? LocalizationService.Get("Str.Vm.Settings.NoAttemptYet", "No notification attempt recorded yet.")
@@ -87,7 +87,7 @@ public partial class AppDiagnosticsViewModel : ObservableObject
         Entries.Clear();
         foreach (var entry in _log.Snapshot().Reverse())
             Entries.Add(new DiagnosticsLogRow(
-                entry.TimeUtc.ToLocalTime().ToString("HH:mm:ss"), entry.Category, entry.Message));
+                entry.TimeUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), entry.Category, entry.Message));
     }
 }
 

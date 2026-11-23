@@ -501,7 +501,7 @@ internal sealed class PdfFontResolver : IFontResolver
     private readonly Dictionary<string, byte[]> _bytesCache = [];
     private readonly Dictionary<string, string?> _pathCache = [];
 
-    public string DefaultFontName => "Helvetica";
+    public static string DefaultFontName => "Helvetica";
 
     public static void EnsureRegistered()
     {
@@ -592,7 +592,7 @@ internal sealed class PdfFontResolver : IFontResolver
         return null;
     }
 
-    private static IEnumerable<string> Candidates(string faceName) => faceName switch
+    private static string[] Candidates(string faceName) => faceName switch
     {
         BoldFace => new[]
         {

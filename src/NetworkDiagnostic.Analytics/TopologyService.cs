@@ -20,7 +20,7 @@ public sealed class TopologyService : ITopologyService
         var edges = new List<TopologyEdge>();
 
         var local = inventory.Adapters.FirstOrDefault(a => a.Status == "Up" && a.IPv4.Count > 0);
-        var localIp = local?.IPv4.FirstOrDefault() ?? "unknown";
+        var localIp = local is not null && local.IPv4.Count > 0 ? local.IPv4[0] : "unknown";
         // Radial layout (v2.1.0): gateway in the centre, local machine just
         // above it, devices evenly spaced on a ring around the gateway.
         nodes.Add(new TopologyNode("local", Environment.MachineName, localIp, local?.MacAddress, "Local", true, null, 0.5, 0.22,

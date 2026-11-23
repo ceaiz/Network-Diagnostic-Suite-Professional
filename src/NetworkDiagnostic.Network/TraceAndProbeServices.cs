@@ -27,7 +27,7 @@ public sealed class TracerouteService : ITracerouteService
             }
             else
             {
-                var addresses = await Dns.GetHostAddressesAsync(target).WaitAsync(TimeSpan.FromSeconds(4), ct);
+                var addresses = await Dns.GetHostAddressesAsync(target, ct).WaitAsync(TimeSpan.FromSeconds(4), ct);
                 address = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
                     ?? addresses.FirstOrDefault()
                     ?? throw new SocketException((int)SocketError.HostNotFound);
@@ -142,7 +142,7 @@ public sealed class PathMtuService : IPathMtuService
         try
         {
             if (IPAddress.TryParse(target, out var literal)) address = literal;
-            else address = (await Dns.GetHostAddressesAsync(target).WaitAsync(TimeSpan.FromSeconds(4), ct))
+            else address = (await Dns.GetHostAddressesAsync(target, ct).WaitAsync(TimeSpan.FromSeconds(4), ct))
                 .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
         }
         catch (Exception ex) when (ex is SocketException or TimeoutException or OperationCanceledException)

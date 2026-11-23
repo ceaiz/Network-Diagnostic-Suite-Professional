@@ -34,6 +34,11 @@
         "resolved": "12.5.7",
         "contentHash": "k631wRQNnFOpKxsYyziPp1UR4v+IBFS81nnmQyQa+RxSlmYjoLViNXINV43Aa49kQO1ulSUmGTI9DD94z0HAHg=="
       },
+      "MaxMind.Db": {
+        "type": "Transitive",
+        "resolved": "5.3.0",
+        "contentHash": "+T6h+SliYmKaRSg/PZnbQkQpLgIkEakok1qpWZZcA7Muy/I7apjPVuw9wvEhydEzLzASR/ieigSi4Q6UlMQeYQ=="
+      },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
         "resolved": "17.13.0",
@@ -177,22 +182,22 @@
       "networkdiagnostic.analytics": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Core": "[2.1.0, )"
+          "NetworkDiagnostic.Core": "[2.3.0, )"
         }
       },
       "networkdiagnostic.core": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Domain": "[2.1.0, )"
+          "NetworkDiagnostic.Domain": "[2.3.0, )"
         }
       },
       "networkdiagnostic.diagnostics": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.0, )",
-          "NetworkDiagnostic.Core": "[2.1.0, )",
-          "NetworkDiagnostic.Infrastructure": "[2.1.0, )",
-          "NetworkDiagnostic.Network": "[2.1.0, )"
+          "NetworkDiagnostic.Core": "[2.3.0, )",
+          "NetworkDiagnostic.Infrastructure": "[2.3.0, )",
+          "NetworkDiagnostic.Network": "[2.3.0, )"
         }
       },
       "networkdiagnostic.domain": {
@@ -203,7 +208,7 @@
         "dependencies": {
           "Microsoft.Data.Sqlite": "[10.0.14, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.0, )",
-          "NetworkDiagnostic.Core": "[2.1.0, )",
+          "NetworkDiagnostic.Core": "[2.3.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[2.1.13, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.0, )"
         }
@@ -211,14 +216,15 @@
       "networkdiagnostic.monitoring": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Core": "[2.1.0, )"
+          "NetworkDiagnostic.Core": "[2.3.0, )"
         }
       },
       "networkdiagnostic.network": {
         "type": "Project",
         "dependencies": {
           "Lextm.SharpSnmpLib": "[12.5.7, )",
-          "NetworkDiagnostic.Core": "[2.1.0, )",
+          "MaxMind.Db": "[5.3.0, )",
+          "NetworkDiagnostic.Core": "[2.3.0, )",
           "SharpPcap": "[6.3.0, )"
         }
       }

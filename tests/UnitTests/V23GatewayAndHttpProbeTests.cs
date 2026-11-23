@@ -27,7 +27,7 @@ internal sealed class V23StubHandler : HttpMessageHandler
             // Wrap whatever content the script supplied so reads are observable.
             var inner = response.Content;
             var task = inner.ReadAsStreamAsync(cancellationToken);
-            var stream = task.IsCompletedSuccessfully ? task.Result : inner.ReadAsStreamAsync().Result;
+            var stream = task.IsCompletedSuccessfully ? task.Result : inner.ReadAsStreamAsync(cancellationToken).Result;
             LastBody = new TrackingStream(stream);
             var wrapped = new StreamContent(LastBody);
             foreach (var h in inner.Headers) wrapped.Headers.TryAddWithoutValidation(h.Key, h.Value);
@@ -51,7 +51,7 @@ internal sealed class V23StubHandler : HttpMessageHandler
         }
         public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
         {
-            var n = await inner.ReadAsync(buffer, offset, count, ct); BytesRead += n; return n;
+            var n = await inner.ReadAsync(buffer.AsMemory(offset, count), ct); BytesRead += n; return n;
         }
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
         {

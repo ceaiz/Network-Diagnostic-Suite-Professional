@@ -89,7 +89,7 @@ public partial class MonitoringPage : UserControl
             [new TimeSeries(MonitoringViewModel.HttpSeriesLabel, ToPoints(http))]);
     }
 
-    private static IReadOnlyList<TimePoint> ToPoints((DateTimeOffset[] Times, double[] Values) snapshot)
+    private static List<TimePoint> ToPoints((DateTimeOffset[] Times, double[] Values) snapshot)
     {
         var points = new List<TimePoint>(snapshot.Times.Length);
         for (var i = 0; i < snapshot.Times.Length; i++)

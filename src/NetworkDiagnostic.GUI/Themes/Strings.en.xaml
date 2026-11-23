@@ -852,4 +852,47 @@ This cannot be undone.</sys:String>
 • Dark and light themes with runtime switching
 
 Scanning features are deliberately bounded to the local /24 subnet and safe concurrency limits. Certificate validation is never bypassed. A failed ICMP probe is not proof that a host is offline.</sys:String>
+    <sys:String x:Key="Str.Nav.TrafficInspector">Traffic Inspector</sys:String>
+    <sys:String x:Key="Str.Traffic.Title">Live Traffic Inspector</sys:String>
+    <sys:String x:Key="Str.Traffic.Interface">Interface:</sys:String>
+    <sys:String x:Key="Str.Traffic.InterfaceToolTip">Interface IP or capture-device name; leave empty to use the first device.</sys:String>
+    <sys:String x:Key="Str.Traffic.PauseToolTip">Freezes the packet list only; capture keeps running.</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Time">Time</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Source">Source</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Destination">Destination</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Protocol">Protocol</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Length">Length</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Process">Process</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Value">Value</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Bytes">Bytes</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Packets">Packets</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.InBytes">In (bytes)</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.OutBytes">Out (bytes)</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.TotalBytes">Total (bytes)</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.HostName">Host name</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Country">Country</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Organization">Organization</sys:String>
+    <sys:String x:Key="Str.Traffic.Details">PACKET DETAILS</sys:String>
+    <sys:String x:Key="Str.Traffic.ProcessTraffic">TRAFFIC BY PROCESS</sys:String>
+    <sys:String x:Key="Str.Traffic.TopDestinations">TOP DESTINATIONS</sys:String>
+    <sys:String x:Key="Str.Traffic.GeoIpCredit">IP geolocation by DB-IP (db-ip.com)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.InitialStatus">Enter an interface IP or name (empty = first device) and press Start.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.Starting">Starting live capture…</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.Running">Capturing via {0} — {1} packet(s), {2} dropped.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.Stopped">Capture stopped — {0} packet(s), {1} dropped.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.Failed">Live capture failed: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.UnknownError">unknown error</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoIpLoading">GeoIP: downloading the DB-IP databases (first use)…</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoIpReady">GeoIP: DB-IP databases ready — destinations are enriched locally.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoIpPending">GeoIP: databases not downloaded yet — destinations show without country/organization.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoIpFailed">GeoIP unavailable: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.SelectedSummary">{0} · {1} → {2} · {3} · {4} bytes</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ThroughputTitle">Throughput (bytes/s)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ProcessTitle">Per-process traffic (bytes/s)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ProtocolTitle">Protocol share (bytes)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.DestinationsTitle">Top destinations (bytes)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.InSeries">Inbound</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.OutSeries">Outbound</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.UnitBytesPerSec">bytes/s</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.UnitBytes">bytes</sys:String>
 </ResourceDictionary>

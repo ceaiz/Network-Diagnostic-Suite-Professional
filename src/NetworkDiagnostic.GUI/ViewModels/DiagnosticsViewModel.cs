@@ -12,12 +12,24 @@ using NetworkDiagnostic.GUI.Services;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
 
-public partial class DiagnosticsViewModel : ObservableObject
+public sealed partial class DiagnosticsViewModel : ObservableObject, IDisposable
 {
     private readonly DiagnosticOrchestrator _orchestrator;
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
     private CancellationTokenSource? _cancellation;
+
+    private static readonly System.Text.Json.JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
+
+    // v2.4.0 (Phase 0, CA1001): the view model owns its run CTS. It is a DI
+    // singleton, so the container disposes it at shutdown; an in-flight run
+    // is cancelled first.
+    public void Dispose()
+    {
+        _cancellation?.Cancel();
+        _cancellation?.Dispose();
+        _cancellation = null;
+    }
 
     public DiagnosticsViewModel(DiagnosticOrchestrator orchestrator, ISettingsService settings, IUiNotifier notifier)
     {
@@ -64,7 +76,7 @@ public partial class DiagnosticsViewModel : ObservableObject
             StageStatus.Add(row);
         }
         row.Apply(update);
-        Output.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.StageLine", "[{0}] {1}: {2} — {3}"), DateTime.Now.ToString("HH:mm:ss"), update.Stage, update.State, update.Detail));
+        Output.Add(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.StageLine", "[{0}] {1}: {2} — {3}"), DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture), update.Stage, update.State, update.Detail));
         ProgressText = $"{update.Stage}: {update.Detail}";
     }
 
@@ -111,7 +123,7 @@ public partial class DiagnosticsViewModel : ObservableObject
         try
         {
             ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.Running", "Running diagnostics…");
-            Output.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.SessionStarted", "[{0}] Session started — target {1}, mode {2}"), DateTime.Now.ToString("HH:mm:ss"), options.Target, quick ? LocalizationService.Get("Str.Vm.Diagnostics.ModeQuick", "quick") : string.Format(LocalizationService.Get("Str.Vm.Diagnostics.ModeSelected", "selected ({0} test(s))"), SelectedTestCount)));
+            Output.Add(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.SessionStarted", "[{0}] Session started — target {1}, mode {2}"), DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture), options.Target, quick ? LocalizationService.Get("Str.Vm.Diagnostics.ModeQuick", "quick") : string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.ModeSelected", "selected ({0} test(s))"), SelectedTestCount)));
             var outcome = await _orchestrator.RunAsync(options, _cancellation.Token);
             foreach (var warning in outcome.Warnings) Warnings.Add(warning);
             foreach (var finding in outcome.Findings)
@@ -119,26 +131,26 @@ public partial class DiagnosticsViewModel : ObservableObject
                     finding.PossibleCause, $"{finding.ConfidencePercent:F0}%", finding.Recommendation));
             QualityScore = outcome.QualityScore;
             QualityColor = outcome.QualityScore >= 75 ? "Good" : outcome.QualityScore >= 50 ? "Warning" : "Critical";
-            Output.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.SessionComplete", "[{0}] Session {1} complete · score {2}/100 · {3} finding(s)"), DateTime.Now.ToString("HH:mm:ss"), outcome.SessionId, outcome.QualityScore, outcome.Findings.Count));
+            Output.Add(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.SessionComplete", "[{0}] Session {1} complete · score {2}/100 · {3} finding(s)"), DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture), outcome.SessionId, outcome.QualityScore, outcome.Findings.Count));
             if (outcome.Bandwidth is { } bw)
-                Output.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.BandwidthLine", "    Bandwidth: ↓ {0} · ↑ {1}"), Format.Mbps(bw.DownloadMbps), Format.Mbps(bw.UploadMbps)));
-            ResultSummary = string.Format(LocalizationService.Get("Str.Vm.Diagnostics.ResultSummary", "Score {0}/100 · {1} finding(s) · {2} warning(s)"), outcome.QualityScore, outcome.Findings.Count, Warnings.Count);
+                Output.Add(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.BandwidthLine", "    Bandwidth: ↓ {0} · ↑ {1}"), Format.Mbps(bw.DownloadMbps), Format.Mbps(bw.UploadMbps)));
+            ResultSummary = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.ResultSummary", "Score {0}/100 · {1} finding(s) · {2} warning(s)"), outcome.QualityScore, outcome.Findings.Count, Warnings.Count);
             ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.Done", "Done.");
             _lastOutcome = outcome;
-            _notifier.SetStatus(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.Finished", "Diagnostics finished (session {0})."), outcome.SessionId));
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.Complete", "Diagnostics complete — quality {0}/100"), outcome.QualityScore), outcome.QualityScore >= 75 ? "Good" : "Warning");
+            _notifier.SetStatus(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.Finished", "Diagnostics finished (session {0})."), outcome.SessionId));
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.Complete", "Diagnostics complete — quality {0}/100"), outcome.QualityScore), outcome.QualityScore >= 75 ? "Good" : "Warning");
         }
         catch (OperationCanceledException)
         {
             ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.CancelledState", "Cancelled.");
-            Output.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.RunCancelledLine", "[{0}] Run cancelled by the user."), DateTime.Now.ToString("HH:mm:ss")));
+            Output.Add(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.RunCancelledLine", "[{0}] Run cancelled by the user."), DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture)));
             _notifier.ShowToast(LocalizationService.Get("Str.Vm.Diagnostics.Cancelled", "Diagnostic run cancelled."), "Informational");
         }
         catch (Exception ex)
         {
             ProgressText = LocalizationService.Get("Str.Vm.Diagnostics.FailedState", "Failed.");
-            Warnings.Add(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.RunFailedWarning", "Run failed: {0}"), ex.Message));
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.Failed", "Diagnostic run failed: {0}"), ex.Message), "Critical");
+            Warnings.Add(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.RunFailedWarning", "Run failed: {0}"), ex.Message));
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.Failed", "Diagnostic run failed: {0}"), ex.Message), "Critical");
         }
         finally
         {
@@ -168,21 +180,22 @@ public partial class DiagnosticsViewModel : ObservableObject
 
     private HashSet<string> BuildSelectedStages()
     {
+        // v2.4.0 (Phase 0): conditional adds instead of inserting nulls for
+        // disabled stages and removing them afterwards (CS8604).
         var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "Network inventory",
-            RunPing ? "Ping" : null,
-            RunDnsBenchmark ? "DNS benchmark" : null,
-            RunTraceroute ? "Traceroute" : null,
-            RunHttp ? "HTTP probe" : null,
-            RunTls ? "TLS certificate" : null,
-            RunPorts ? "TCP port scan" : null,
-            RunLanScan ? "LAN discovery" : null,
-            RunBandwidth ? "Bandwidth test" : null,
-            RunMtu ? "Path MTU" : null,
             "Analysis"
         };
-        selected.Remove(null!);
+        if (RunPing) selected.Add("Ping");
+        if (RunDnsBenchmark) selected.Add("DNS benchmark");
+        if (RunTraceroute) selected.Add("Traceroute");
+        if (RunHttp) selected.Add("HTTP probe");
+        if (RunTls) selected.Add("TLS certificate");
+        if (RunPorts) selected.Add("TCP port scan");
+        if (RunLanScan) selected.Add("LAN discovery");
+        if (RunBandwidth) selected.Add("Bandwidth test");
+        if (RunMtu) selected.Add("Path MTU");
         return selected;
     }
 
@@ -220,14 +233,14 @@ public partial class DiagnosticsViewModel : ObservableObject
                 mtu = o.Mtu is null ? null : new { o.Mtu.EstimatedMtu, o.Mtu.Detail }
             };
             await System.IO.File.WriteAllTextAsync(file, System.Text.Json.JsonSerializer.Serialize(payload,
-                new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                IndentedJsonOptions));
             OutputPaths.WriteRunManifest(run, "Diagnostic run (Debug section)", AppVersion.Value);
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Diagnostics.Exported", "Diagnostics exported: {0}"), OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Diagnostics.Exported", "Diagnostics exported: {0}"), OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
             OutputPaths.Reveal(run);
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.ExportFailed", "Export failed: {0}"), ex.Message), "Critical");
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.ExportFailed", "Export failed: {0}"), ex.Message), "Critical");
         }
     }
 }

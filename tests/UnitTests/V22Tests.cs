@@ -196,9 +196,9 @@ public sealed class V22TelegramTests
         {
             var path = request.RequestUri!.AbsolutePath;
             Paths.Add(path + request.RequestUri.Query);
-            if (path.EndsWith("/deleteWebhook")) { DeleteWebhookCalls++; return Ok(); }
-            if (path.EndsWith("/getUpdates")) return OnGetUpdates?.Invoke(request) ?? Ok("{\"ok\":true,\"result\":[]}");
-            if (path.EndsWith("/sendMessage")) return OnSendMessage?.Invoke(request) ?? Ok();
+            if (path.EndsWith("/deleteWebhook", StringComparison.Ordinal)) { DeleteWebhookCalls++; return Ok(); }
+            if (path.EndsWith("/getUpdates", StringComparison.Ordinal)) return OnGetUpdates?.Invoke(request) ?? Ok("{\"ok\":true,\"result\":[]}");
+            if (path.EndsWith("/sendMessage", StringComparison.Ordinal)) return OnSendMessage?.Invoke(request) ?? Ok();
             return Ok();
         }
         public static HttpResponseMessage Ok(string body = "{\"ok\":true}") => new(HttpStatusCode.OK) { Content = new StringContent(body) };
@@ -552,8 +552,7 @@ public sealed class V22DnsLeakCheckTests
     [Fact]
     public async Task CheckAsync_exceptions_become_inconclusive()
     {
-        var check = new DnsLeakCheck();
-        var result = await check.CheckAsync("probe.example", ["1.1.1.1"],
+        var result = await DnsLeakCheck.CheckAsync("probe.example", ["1.1.1.1"],
             (_, _) => throw new InvalidOperationException("boom"),
             _ => throw new InvalidOperationException("boom"));
         Assert.Equal(DnsLeakVerdict.Inconclusive, result.Verdict);
@@ -562,8 +561,7 @@ public sealed class V22DnsLeakCheckTests
     [Fact]
     public async Task CheckAsync_uses_delegates()
     {
-        var check = new DnsLeakCheck();
-        var result = await check.CheckAsync("probe.example", ["1.1.1.1"],
+        var result = await DnsLeakCheck.CheckAsync("probe.example", ["1.1.1.1"],
             (server, _) => Task.FromResult(A(server, true, "1.2.3.4")),
             _ => Task.FromResult(A("System", true, "1.2.3.4")));
         Assert.Equal(DnsLeakVerdict.Consistent, result.Verdict);

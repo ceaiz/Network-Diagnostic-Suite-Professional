@@ -16,7 +16,7 @@ namespace NetworkDiagnostic.GUI.Services;
 /// server never causes a retry storm; the next week reports afresh. All
 /// faults are logged and swallowed, like the scheduled-diagnostics service.
 /// </summary>
-public sealed class WeeklyReportService
+public sealed class WeeklyReportService : IDisposable
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(60);
 
@@ -25,6 +25,16 @@ public sealed class WeeklyReportService
     private readonly ISettingsService _settings;
     private readonly ILogger<WeeklyReportService> _logger;
     private CancellationTokenSource? _cts;
+
+    // v2.4.0 (Phase 0, CA1001): owns the loop CTS. DI singleton — the
+    // container disposes it at shutdown, after ExitCleanup has stopped the
+    // loop; cancelling here is the belt-and-braces path.
+    public void Dispose()
+    {
+        try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
+        try { _cts?.Dispose(); } catch (ObjectDisposedException) { }
+        _cts = null;
+    }
     private Task? _loop;
 
     public WeeklyReportService(ISessionStore sessions, INotificationService notifications,
@@ -117,21 +127,21 @@ public sealed class WeeklyReportService
     {
         var sb = new StringBuilder();
         sb.AppendLine("Network Diagnostic Suite Professional — weekly uptime report");
-        sb.AppendLine($"Period: {since:yyyy-MM-dd HH:mm} to {now:yyyy-MM-dd HH:mm} (last 7 days)");
+        sb.AppendLine(string.Create(CultureInfo.CurrentCulture, $"Period: {since:yyyy-MM-dd HH:mm} to {now:yyyy-MM-dd HH:mm} (last 7 days)"));
         sb.AppendLine();
         if (uptime.SampleCount == 0)
         {
             sb.AppendLine("No monitoring samples were recorded in this period.");
             return sb.ToString();
         }
-        sb.AppendLine($"Samples: {uptime.SampleCount}");
-        sb.AppendLine($"Internet availability: {uptime.InternetAvailabilityPercent:F2}%");
-        sb.AppendLine($"Gateway availability:  {uptime.GatewayAvailabilityPercent:F2}%");
-        sb.AppendLine($"DNS availability:      {uptime.DnsAvailabilityPercent:F2}%");
-        sb.AppendLine($"HTTP response (HEAD) availability: {uptime.HttpAvailabilityPercent:F2}%");
-        sb.AppendLine($"Average latency:       {(uptime.AverageLatencyMs is { } l ? $"{l:F1} ms" : "n/a")}");
-        sb.AppendLine($"Average packet loss:   {(uptime.AverageLossPercent is { } p ? $"{p:F2}%" : "n/a")}");
-        sb.AppendLine($"Outages: {uptime.OutageCount} (longest {uptime.LongestOutage:hh\\:mm\\:ss})");
+        sb.AppendLine(string.Create(CultureInfo.CurrentCulture, $"Samples: {uptime.SampleCount}"));
+        sb.AppendLine(string.Create(CultureInfo.CurrentCulture, $"Internet availability: {uptime.InternetAvailabilityPercent:F2}%"));
+        sb.AppendLine(string.Create(CultureInfo.CurrentCulture, $"Gateway availability:  {uptime.GatewayAvailabilityPercent:F2}%"));
+        sb.AppendLine(string.Create(CultureInfo.CurrentCulture, $"DNS availability:      {uptime.DnsAvailabilityPercent:F2}%"));
+        sb.AppendLine(string.Create(CultureInfo.CurrentCulture, $"HTTP response (HEAD) availability: {uptime.HttpAvailabilityPercent:F2}%"));
+        sb.AppendLine(string.Create(CultureInfo.CurrentCulture, $"Average latency:       {(uptime.AverageLatencyMs is { } l ? $"{l:F1} ms" : "n/a")}"));
+        sb.AppendLine(string.Create(CultureInfo.CurrentCulture, $"Average packet loss:   {(uptime.AverageLossPercent is { } p ? $"{p:F2}%" : "n/a")}"));
+        sb.AppendLine(string.Create(CultureInfo.CurrentCulture, $"Outages: {uptime.OutageCount} (longest {uptime.LongestOutage:hh\\:mm\\:ss})"));
         return sb.ToString();
     }
 }

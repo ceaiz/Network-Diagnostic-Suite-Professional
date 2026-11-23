@@ -13,7 +13,7 @@ public sealed record WiFiSurveyNetwork(
 /// </summary>
 public sealed class WiFiSurveyService
 {
-    public IReadOnlyList<WiFiSurveyNetwork> Survey()
+    public static IReadOnlyList<WiFiSurveyNetwork> Survey()
     {
         if (!OperatingSystem.IsWindows()) return [];
         var run = CommandLineRunner.Run("netsh.exe", "wlan show networks mode=bssid", 6000);
@@ -21,7 +21,7 @@ public sealed class WiFiSurveyService
         return Parse(run.Output);
     }
 
-    public IReadOnlyList<WiFiSurveyNetwork> Parse(string netshOutput)
+    public static IReadOnlyList<WiFiSurveyNetwork> Parse(string netshOutput)
     {
         // netsh layout: "SSID n : value" then indented "Authentication", "BSSID k : mac",
         // then per-BSSID "Signal", "Channel", "Radio type". Walk sequentially and attach
@@ -67,7 +67,7 @@ public sealed class WiFiSurveyService
             if (key.Equals("Signal", StringComparison.OrdinalIgnoreCase))
             {
                 var percent = Regex.Match(value, @"\d+");
-                signal = percent.Success ? int.Parse(percent.Value) : null;
+                signal = percent.Success ? int.Parse(percent.Value, System.Globalization.CultureInfo.InvariantCulture) : null;
                 continue;
             }
             if (key.Equals("Channel", StringComparison.OrdinalIgnoreCase))

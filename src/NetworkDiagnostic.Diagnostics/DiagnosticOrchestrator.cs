@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Domain.Models;
@@ -129,7 +130,7 @@ public sealed class DiagnosticOrchestrator
                 await _writer.SavePingAsync(sessionId, targetPing);
                 var st = targetPing.Statistics;
                 Report("Ping", DiagnosticStageState.Completed,
-                    $"Target avg {st.AverageMs?.ToString("F1") ?? "-"} ms, loss {st.PacketLossPercent:F0}% · gateway avg {pings[0].Statistics.AverageMs?.ToString("F1") ?? "-"} ms", watch.Elapsed.TotalMilliseconds);
+                    $"Target avg {st.AverageMs?.ToString("F1", CultureInfo.InvariantCulture) ?? "-"} ms, loss {st.PacketLossPercent:F0}% · gateway avg {pings[0].Statistics.AverageMs?.ToString("F1", CultureInfo.InvariantCulture) ?? "-"} ms", watch.Elapsed.TotalMilliseconds);
             }
             else Report("Ping", DiagnosticStageState.Failed, "Ping stage returned no result", watch.Elapsed.TotalMilliseconds);
         }
@@ -192,7 +193,7 @@ public sealed class DiagnosticOrchestrator
             if (configuredServers.Count > 0)
             {
                 var leak = await SafeAsync("DNS leak check",
-                    () => new DnsLeakCheck().CheckAsync("cloudflare.com", configuredServers,
+                    () => DnsLeakCheck.CheckAsync("cloudflare.com", configuredServers,
                         (server, c) => _dns.QueryAsync("cloudflare.com", "A", server, options.DnsTimeoutMs, c),
                         c => _dns.QueryAsync("cloudflare.com", "A", null, options.DnsTimeoutMs, c),
                         ct), warnings);
@@ -232,7 +233,7 @@ public sealed class DiagnosticOrchestrator
                 httpResults.Add(probe);
                 await _writer.SaveHttpAsync(sessionId, probe);
                 Report("HTTP probe", DiagnosticStageState.Completed,
-                    probe.Success ? $"HTTP {(probe.StatusCode?.ToString() ?? "?")} in {probe.TotalMs:F0} ms" : $"Failed: {probe.Error}", watch.Elapsed.TotalMilliseconds);
+                    probe.Success ? $"HTTP {(probe.StatusCode?.ToString(CultureInfo.InvariantCulture) ?? "?")} in {probe.TotalMs:F0} ms" : $"Failed: {probe.Error}", watch.Elapsed.TotalMilliseconds);
             }
         }
         if (options.RunTls && httpResults.Count > 0)
@@ -292,7 +293,7 @@ public sealed class DiagnosticOrchestrator
             {
                 await _writer.SaveBandwidthAsync(sessionId, bandwidth);
                 Report("Bandwidth test", DiagnosticStageState.Completed,
-                    $"↓ {bandwidth.DownloadMbps?.ToString("F1") ?? "-"} Mbps · ↑ {bandwidth.UploadMbps?.ToString("F1") ?? "-"} Mbps", watch.Elapsed.TotalMilliseconds);
+                    $"↓ {bandwidth.DownloadMbps?.ToString("F1", CultureInfo.InvariantCulture) ?? "-"} Mbps · ↑ {bandwidth.UploadMbps?.ToString("F1", CultureInfo.InvariantCulture) ?? "-"} Mbps", watch.Elapsed.TotalMilliseconds);
             }
         }
 

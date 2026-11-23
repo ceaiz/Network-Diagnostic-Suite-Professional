@@ -56,9 +56,9 @@ public sealed class NotificationServiceTests
         public Exception? Throw { get; set; }
 
         public Task SendAsync(string host, int port, bool useSsl, string? username, string? password,
-            string from, string to, string subject, string body, CancellationToken ct)
+            string from, string recipient, string subject, string body, CancellationToken ct)
         {
-            Calls.Add(new SmtpCall(host, port, useSsl, username, password, from, to, subject, body));
+            Calls.Add(new SmtpCall(host, port, useSsl, username, password, from, recipient, subject, body));
             if (Throw is not null) throw Throw;
             return Task.CompletedTask;
         }

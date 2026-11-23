@@ -29,7 +29,7 @@ public sealed class AppSettings
     public double LossCriticalPercent { get; set; } = 10;
     public double JitterWarningMs { get; set; } = 30;
     public int CertExpiryWarningDays { get; set; } = 14;
-    public bool EnableDemoData { get; set; } = false;
+    public bool EnableDemoData { get; set; }
     public string ReportDirectory { get; set; } = "reports";
     public bool CloseToTray { get; set; } = true;
     public bool DashboardEnabled { get; set; } = true;
@@ -62,7 +62,7 @@ public sealed class AppSettings
     /// <summary>Minutes between repeated "still ongoing" alert reminders for a
     /// sustained threshold breach (v1.9.0). 0 = off (alerts fire on crossing
     /// only, as before). Values outside 1-1440 are treated as off.</summary>
-    public int AlertRepeatMinutes { get; set; } = 0;
+    public int AlertRepeatMinutes { get; set; }
 
     /// <summary>Maintenance windows (v1.9.0) during which monitoring alerts are
     /// suppressed. Empty = no suppression.</summary>
@@ -70,7 +70,7 @@ public sealed class AppSettings
 
     /// <summary>Automatic history retention (v1.9.0): at startup, sessions older
     /// than this many days are purged. 0 = keep everything (manual purge only).</summary>
-    public int HistoryRetentionDays { get; set; } = 0;
+    public int HistoryRetentionDays { get; set; }
 
     /// <summary>Scheduled diagnostic runs (v1.8.0). Off by default; see
     /// <see cref="SchedulingSettings"/>.</summary>
@@ -85,7 +85,7 @@ public sealed class AppSettings
 
     /// <summary>Multi-target live monitoring: watch many hosts at once (grid view,
     /// groups, per-group alert muting). See <see cref="MonitorTarget"/>.</summary>
-    public bool MultiTargetEnabled { get; set; } = false;
+    public bool MultiTargetEnabled { get; set; }
     public int MultiTargetIntervalSeconds { get; set; } = 15;
     public List<MonitorTarget> MonitorTargets { get; set; } = [];
     public List<string> MutedTargetGroups { get; set; } = [];
@@ -123,7 +123,7 @@ public sealed class AppSettings
     /// open it. Off by default; the token check is unchanged, and on Windows
     /// binding a non-loopback prefix can require a URL ACL / firewall allowance —
     /// see docs/LIMITATIONS.md.</summary>
-    public bool DashboardAllowLan { get; set; } = false;
+    public bool DashboardAllowLan { get; set; }
 
     /// <summary>Dashboard widget order (v2.1.0): card keys in the user's chosen
     /// order for the desktop Dashboard page. Empty = built-in order.</summary>
@@ -132,11 +132,11 @@ public sealed class AppSettings
     /// <summary>Two-way Telegram (v2.1.0): when true (and Telegram notifications
     /// are configured) the app polls the bot for a /status command sent from the
     /// configured chat and replies with the current monitoring status.</summary>
-    public bool TelegramStatusCommandsEnabled { get; set; } = false;
+    public bool TelegramStatusCommandsEnabled { get; set; }
 
     /// <summary>Floating mini widget (v2.1.0): a small always-on-top window with
     /// the current ping/status, shown at startup when true.</summary>
-    public bool FloatingWidgetEnabled { get; set; } = false;
+    public bool FloatingWidgetEnabled { get; set; }
 
     /// <summary>Live topology (v2.1.0): while the Topology page's live mode is on,
     /// a full LAN re-discovery runs on this interval (seconds, clamped 30–3600)
@@ -150,13 +150,13 @@ public sealed class AppSettings
     /// persisted under the app data directory). On Windows the prefix also
     /// needs a one-time http.sys certificate binding (netsh) — see
     /// docs/LIMITATIONS.md. Off by default; HTTP behaviour is unchanged.</summary>
-    public bool DashboardUseHttps { get; set; } = false;
+    public bool DashboardUseHttps { get; set; }
 
     /// <summary>Periodic new-device watching (v2.2.0): when true the app (and the
     /// headless service host) re-runs LAN discovery on the discovery watch
     /// interval and alerts on first-seen / departed devices against the
     /// persisted baseline. Off by default.</summary>
-    public bool DeviceWatchEnabled { get; set; } = false;
+    public bool DeviceWatchEnabled { get; set; }
 
     /// <summary>Outbound alert notifications (Telegram bot + SMTP email).
     /// Everything is off by default with empty credentials. A settings file written
@@ -191,13 +191,13 @@ public sealed class NotificationSettings
 {
     /// <summary>Master switch for alert notifications (test messages ignore this
     /// switch — they are an explicit user action — but still honour the per-channel switches).</summary>
-    public bool Enabled { get; set; } = false;
+    public bool Enabled { get; set; }
 
     /// <summary>Play the Windows exclamation sound when a monitoring alert is
     /// raised (v1.9.0). Independent of the outbound channels above.</summary>
-    public bool SoundOnAlert { get; set; } = false;
+    public bool SoundOnAlert { get; set; }
 
-    public bool TelegramEnabled { get; set; } = false;
+    public bool TelegramEnabled { get; set; }
     public string TelegramBotToken { get; set; } = string.Empty;
     public string TelegramChatId { get; set; } = string.Empty;
 
@@ -205,11 +205,11 @@ public sealed class NotificationSettings
     /// <see cref="WebhookUrl"/> for every alert. The URL is a credential for
     /// Discord/Slack-style endpoints (it embeds a token), so the settings
     /// service DPAPI-protects it at rest like the bot token.</summary>
-    public bool WebhookEnabled { get; set; } = false;
+    public bool WebhookEnabled { get; set; }
     public string WebhookUrl { get; set; } = string.Empty;
     public WebhookFormat WebhookFormat { get; set; } = WebhookFormat.Generic;
 
-    public bool SmtpEnabled { get; set; } = false;
+    public bool SmtpEnabled { get; set; }
     public string SmtpHost { get; set; } = string.Empty;
     public int SmtpPort { get; set; } = 587;
     public bool SmtpUseSsl { get; set; } = true;

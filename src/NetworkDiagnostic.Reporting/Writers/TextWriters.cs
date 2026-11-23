@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using NetworkDiagnostic.Domain.Models;
@@ -45,9 +46,9 @@ public sealed class TxtReportWriter : IReportWriter
         var sb = new StringBuilder();
         sb.AppendLine(document.Title.ToUpperInvariant());
         sb.AppendLine(new string('=', Math.Max(document.Title.Length, 40)));
-        sb.AppendLine($"Type: {document.ReportType}    Generated: {document.GeneratedAt:yyyy-MM-dd HH:mm:ss}");
+        sb.AppendLine(FormattableString.Invariant($"Type: {document.ReportType}    Generated: {document.GeneratedAt:yyyy-MM-dd HH:mm:ss}"));
         if (document.Subtitle.Length > 0) sb.AppendLine(document.Subtitle);
-        foreach (var (field, value) in document.HeaderFields) sb.AppendLine($"{field}: {value}");
+        foreach (var (field, value) in document.HeaderFields) sb.AppendLine(FormattableString.Invariant($"{field}: {value}"));
         foreach (var section in document.Sections)
         {
             sb.AppendLine();
@@ -58,7 +59,7 @@ public sealed class TxtReportWriter : IReportWriter
             foreach (var table in section.Tables)
             {
                 sb.AppendLine();
-                sb.AppendLine($"[{table.Title}]  ({table.Rows.Count} rows)");
+                sb.AppendLine(FormattableString.Invariant($"[{table.Title}]  ({table.Rows.Count} rows)"));
                 foreach (var row in table.Rows)
                     sb.AppendLine("  - " + string.Join(" | ", row));
             }

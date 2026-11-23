@@ -169,7 +169,13 @@ public sealed class MultiTargetMonitor
             if (loop is not null)
             {
                 try { await loop.WaitAsync(TimeSpan.FromSeconds(10)); }
-                catch (TimeoutException) { }
+                catch (TimeoutException ex)
+                {
+                    // v2.4.0 (Phase 0): parity with MonitoringEngine.StopAsync
+                    // (v2.3.0) — a loop that does not drain within the stop
+                    // budget is surfaced through Faulted, not swallowed.
+                    RaiseFault(ex);
+                }
                 catch (OperationCanceledException) { }
                 catch (ObjectDisposedException) { }
             }

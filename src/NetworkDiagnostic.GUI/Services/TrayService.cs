@@ -85,12 +85,14 @@ public sealed class TrayService : IDisposable
     {
         try
         {
-            // Single-file publishes have an empty Assembly.Location, so resolve
-            // the executable path from the process itself; the apphost exe
-            // carries the embedded application icon.
+            // Single-file publishes have an empty Assembly.Location (IL3000),
+            // so resolve the executable path from the process itself; the
+            // apphost exe carries the embedded application icon.
+            // v2.4.0 (Phase 0/3): the old Assembly.Location fallback was
+            // removed — Environment.ProcessPath covers every supported
+            // layout on .NET 10, and the fallback tripped IL3000 as an
+            // error in single-file publishes.
             var exe = Environment.ProcessPath;
-            if (string.IsNullOrEmpty(exe))
-                exe = System.Reflection.Assembly.GetEntryAssembly()?.Location;
             if (!string.IsNullOrEmpty(exe))
                 return Icon.ExtractAssociatedIcon(exe);
             return SystemIcons.Application;

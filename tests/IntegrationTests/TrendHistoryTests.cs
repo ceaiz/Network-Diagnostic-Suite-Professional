@@ -63,13 +63,13 @@ public sealed class TrendHistoryTests : IDisposable
         await using var cmd = c.CreateCommand();
         cmd.CommandText = "PRAGMA user_version";
         // v4 added topology_snapshots (v2.2.0); v3 added speedtest_results.
-        Assert.Equal(4, Convert.ToInt32(await cmd.ExecuteScalarAsync()));
+        Assert.Equal(4, Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
         cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='speedtest_results'";
-        Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync()));
+        Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
         cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='topology_snapshots'";
-        Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync()));
+        Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
         cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='index' AND name='idx_ping_created'";
-        Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync()));
+        Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]

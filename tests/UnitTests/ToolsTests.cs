@@ -41,7 +41,7 @@ public class TopologyServiceTests
     {
         var svc = new TopologyService();
         var graph = await svc.BuildAsync(Inventory("192.168.1.1"), [Host("192.168.1.20", true, "amir-iphone")]);
-        Assert.Contains(graph.Nodes, n => n.Label.StartsWith("Phone"));
+        Assert.Contains(graph.Nodes, n => n.Label.StartsWith("Phone", StringComparison.Ordinal));
     }
 }
 

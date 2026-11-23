@@ -1,0 +1,82 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using NetworkDiagnostic.GUI.Services;
+using NetworkDiagnostic.GUI.ViewModels;
+using NetworkDiagnostic.Visualization.Controls;
+
+namespace NetworkDiagnostic.GUI.Controls;
+
+public partial class TrafficInspectorPage : UserControl
+{
+    private readonly TrafficInspectorViewModel _viewModel;
+    private bool _subscribed;
+
+    public TrafficInspectorPage()
+    {
+        InitializeComponent();
+        _viewModel = App.GetService<TrafficInspectorViewModel>();
+        DataContext = _viewModel;
+
+        // The view model samples the aggregator on its own 1 s timer and bumps
+        // ChartTick; the page only re-renders charts in response, following the
+        // MonitoringPage loaded/unloaded subscription pattern (the view model
+        // is a singleton, so the subscription must not leak).
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+        if (IsLoaded) OnLoaded(this, new RoutedEventArgs());
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribed) return;
+        _subscribed = true;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        RenderCharts();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (!_subscribed) return;
+        _subscribed = false;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TrafficInspectorViewModel.ChartTick))
+            RenderCharts();
+    }
+
+    private void RenderCharts()
+    {
+        var vm = _viewModel;
+        var inPoints = new List<TimePoint>(vm.Throughput.Count);
+        var outPoints = new List<TimePoint>(vm.Throughput.Count);
+        foreach (var bucket in vm.Throughput)
+        {
+            inPoints.Add(new TimePoint(bucket.Timestamp, bucket.InBytes));
+            outPoints.Add(new TimePoint(bucket.Timestamp, bucket.OutBytes));
+        }
+        ThroughputChart.SetTimeSeries(
+            LocalizationService.Get("Str.Vm.Traffic.ThroughputTitle", "Throughput (bytes/s)"),
+            LocalizationService.Get("Str.Vm.Traffic.UnitBytesPerSec", "bytes/s"),
+            [
+                new TimeSeries(LocalizationService.Get("Str.Vm.Traffic.InSeries", "Inbound"), inPoints),
+                new TimeSeries(LocalizationService.Get("Str.Vm.Traffic.OutSeries", "Outbound"), outPoints)
+            ]);
+        ProcessChart.SetTimeSeries(
+            LocalizationService.Get("Str.Vm.Traffic.ProcessTitle", "Per-process traffic (bytes/s)"),
+            LocalizationService.Get("Str.Vm.Traffic.UnitBytesPerSec", "bytes/s"),
+            vm.ProcessSeries);
+        // v2.4.0: protocol share is a donut (ChartView.SetPie), per the brief;
+        // the VM's ProtocolBars rows are (label, bytes) pairs either way.
+        ProtocolChart.SetPie(
+            LocalizationService.Get("Str.Vm.Traffic.ProtocolTitle", "Protocol share (bytes)"),
+            vm.ProtocolBars);
+        DestinationChart.SetBars(
+            LocalizationService.Get("Str.Vm.Traffic.DestinationsTitle", "Top destinations (bytes)"),
+            LocalizationService.Get("Str.Vm.Traffic.UnitBytes", "bytes"),
+            vm.DestinationBars);
+    }
+}
