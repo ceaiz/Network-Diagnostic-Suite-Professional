@@ -495,10 +495,15 @@ public partial class App : Application
             if (telegramStatus is not null) await telegramStatus.StopAsync();
             _services?.GetService<FloatingWidgetService>()?.Hide();
             var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger), StopSchedulerSafeAsync(logger), StopDeviceWatchSafeAsync(logger));
-            var finished = await Task.WhenAny(cleanup, Task.Delay(TimeSpan.FromSeconds(5)));
-            if (finished != cleanup)
+            try
+            {
+                await cleanup.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            catch (TimeoutException)
+            {
                 logger?.LogWarning("Exit cleanup timed out after 5 s — continuing shutdown.");
-            await cleanup; // observe aggregate exceptions from either stop
+                await cleanup; // observe aggregate exceptions from either stop
+            }
             // ── v2.3.0 (Task 2a) exit close ────────────────────────────────
             // StopMonitorSafeAsync above stops the engine, which now closes its
             // own session. This safety net closes any OTHER session still open
