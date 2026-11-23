@@ -343,11 +343,10 @@ public class PacketCaptureServiceTests
     [Fact]
     public async Task CaptureAsync_UnknownInterface_ReturnsErrorResultNeverThrows()
     {
-        var svc = new PacketCaptureService();
         var path = Path.Combine(Path.GetTempPath(), $"ndsp-test-{Guid.NewGuid():N}.pcap");
         try
         {
-            var result = await svc.CaptureAsync("no-such-interface-xyz", 1, 1, path);
+            var result = await PacketCaptureService.CaptureAsync("no-such-interface-xyz", 1, 1, path);
             Assert.Equal(path, result.FilePath);
             Assert.NotNull(result.Error);
             Assert.Contains(result.BackendUsed,

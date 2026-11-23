@@ -8,9 +8,13 @@ using NetworkDiagnostic.Domain.Models;
 
 namespace NetworkDiagnostic.Network;
 
-public sealed class NetworkInventoryService : INetworkInventoryService
+public sealed class NetworkInventoryService : INetworkInventoryService, IDisposable
 {
     private readonly HttpClient _publicIpClient = new() { Timeout = TimeSpan.FromSeconds(4) };
+
+    // v2.4.0 (Phase 0, CA1001): the service owns its HttpClient. It is a DI
+    // singleton, so the container disposes it at host shutdown.
+    public void Dispose() => _publicIpClient.Dispose();
 
     public NetworkInventory CollectLocal(bool includeWifi) => Collect(includeWifi);
 
@@ -26,7 +30,7 @@ public sealed class NetworkInventoryService : INetworkInventoryService
         return inventory with { PublicIp = ip, PublicIpError = error, IPv4Internet = ipv4, IPv6Internet = ipv6 };
     }
 
-    private NetworkInventory Collect(bool includeWifi)
+    private static NetworkInventory Collect(bool includeWifi)
     {
         var adapters = new List<AdapterInfoModel>();
         foreach (var nic in SafeGetInterfaces())
@@ -105,7 +109,7 @@ public sealed class NetworkInventoryService : INetworkInventoryService
             .FirstOrDefault(g => IPAddress.TryParse(g, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork);
     }
 
-    private static IEnumerable<NetworkInterface> SafeGetInterfaces()
+    private static NetworkInterface[] SafeGetInterfaces()
     {
         try { return NetworkInterface.GetAllNetworkInterfaces(); }
         catch (NetworkInformationException) { return []; }
@@ -124,7 +128,7 @@ public sealed class NetworkInventoryService : INetworkInventoryService
         }
     }
 
-    private static IReadOnlyList<RouteModel> ParseRoutes()
+    private static List<RouteModel> ParseRoutes()
     {
         var output = (OperatingSystem.IsWindows() ? CommandLineRunner.Run("route.exe", "print -4", 5000) : CommandLineRunner.Run("ip", "route", 5000)).Output;
         var routes = new List<RouteModel>();

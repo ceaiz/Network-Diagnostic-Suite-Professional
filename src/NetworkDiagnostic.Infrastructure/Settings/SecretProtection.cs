@@ -42,7 +42,7 @@ public static class SecretProtection
     public static string Protect(string? value)
     {
         if (string.IsNullOrEmpty(value) || IsProtected(value)) return value ?? string.Empty;
-        if (!IsSupported) return value;
+        if (!OperatingSystem.IsWindows()) return value;
         var cipher = ProtectedData.Protect(Encoding.UTF8.GetBytes(value), Entropy, DataProtectionScope.CurrentUser);
         return Prefix + Convert.ToBase64String(cipher);
     }
@@ -50,7 +50,7 @@ public static class SecretProtection
     public static string Unprotect(string? value)
     {
         if (string.IsNullOrEmpty(value) || !IsProtected(value)) return value ?? string.Empty;
-        if (!IsSupported)
+        if (!OperatingSystem.IsWindows())
         {
             ReportError("A DPAPI-protected secret could not be read on this platform (DPAPI is Windows-only); the credential was treated as empty.");
             return string.Empty;

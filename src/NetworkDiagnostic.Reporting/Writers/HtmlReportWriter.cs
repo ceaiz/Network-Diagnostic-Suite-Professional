@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 
@@ -32,37 +33,37 @@ public sealed class HtmlReportWriter : IReportWriter
         sb.AppendLine("<html lang=\"en\">");
         sb.AppendLine("<head>");
         sb.AppendLine("<meta charset=\"utf-8\">");
-        sb.AppendLine($"<title>{E(document.Title)}</title>");
+        sb.AppendLine(FormattableString.Invariant($"<title>{E(document.Title)}</title>"));
         sb.AppendLine("<style>");
         sb.AppendLine(Css);
         sb.AppendLine("</style>");
         sb.AppendLine("</head>");
         sb.AppendLine("<body>");
-        sb.AppendLine($"<h1>{E(document.Title)}</h1>");
-        sb.AppendLine($"<p class=\"meta\">Type: {E(document.ReportType)} &nbsp; Generated: {E(document.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss"))}</p>");
-        if (document.Subtitle.Length > 0) sb.AppendLine($"<p class=\"meta\">{E(document.Subtitle)}</p>");
+        sb.AppendLine(FormattableString.Invariant($"<h1>{E(document.Title)}</h1>"));
+        sb.AppendLine(FormattableString.Invariant($"<p class=\"meta\">Type: {E(document.ReportType)} &nbsp; Generated: {E(document.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))}</p>"));
+        if (document.Subtitle.Length > 0) sb.AppendLine(FormattableString.Invariant($"<p class=\"meta\">{E(document.Subtitle)}</p>"));
         if (document.HeaderFields.Count > 0)
         {
             sb.AppendLine("<table>");
             foreach (var (field, value) in document.HeaderFields)
-                sb.AppendLine($"<tr><th>{E(field)}</th><td>{E(value)}</td></tr>");
+                sb.AppendLine(FormattableString.Invariant($"<tr><th>{E(field)}</th><td>{E(value)}</td></tr>"));
             sb.AppendLine("</table>");
         }
         foreach (var section in document.Sections)
         {
             sb.AppendLine("<section>");
-            sb.AppendLine($"<h2>{E(section.Title)}</h2>");
-            if (!string.IsNullOrEmpty(section.Summary)) sb.AppendLine($"<p>{E(section.Summary)}</p>");
+            sb.AppendLine(FormattableString.Invariant($"<h2>{E(section.Title)}</h2>"));
+            if (!string.IsNullOrEmpty(section.Summary)) sb.AppendLine(FormattableString.Invariant($"<p>{E(section.Summary)}</p>"));
             foreach (var table in section.Tables)
             {
-                sb.AppendLine($"<h3>{E(table.Title)} ({table.Rows.Count} rows)</h3>");
+                sb.AppendLine(FormattableString.Invariant($"<h3>{E(table.Title)} ({table.Rows.Count} rows)</h3>"));
                 sb.AppendLine("<table>");
                 sb.AppendLine("<thead><tr>");
-                foreach (var column in table.Columns) sb.AppendLine($"<th>{E(column)}</th>");
+                foreach (var column in table.Columns) sb.AppendLine(FormattableString.Invariant($"<th>{E(column)}</th>"));
                 sb.AppendLine("</tr></thead>");
                 sb.AppendLine("<tbody>");
                 if (table.Rows.Count == 0)
-                    sb.AppendLine($"<tr><td class=\"empty\" colspan=\"{Math.Max(table.Columns.Count, 1)}\">No rows</td></tr>");
+                    sb.AppendLine(FormattableString.Invariant($"<tr><td class=\"empty\" colspan=\"{Math.Max(table.Columns.Count, 1)}\">No rows</td></tr>"));
                 foreach (var row in table.Rows)
                 {
                     sb.AppendLine("<tr>");

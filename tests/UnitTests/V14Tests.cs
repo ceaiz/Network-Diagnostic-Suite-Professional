@@ -224,7 +224,7 @@ SSID 2 : OfficeNet
     [Fact]
     public void Parse_ExtractsBssidLevelDetails()
     {
-        var networks = new WiFiSurveyService().Parse(SampleNetsh);
+        var networks = WiFiSurveyService.Parse(SampleNetsh);
         Assert.Equal(3, networks.Count);
 
         var home1 = networks.First(n => n.Bssid == "ac:84:c6:12:34:56");

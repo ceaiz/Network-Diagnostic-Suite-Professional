@@ -218,8 +218,7 @@ public sealed class PluginRunner
             // when the process dies, so these complete promptly.
             var (outText, outTrunc) = await AwaitCaptureAsync(stdoutTask);
             var (errText, errTrunc) = await AwaitCaptureAsync(stderrTask);
-            if (ct.IsCancellationRequested)
-                throw new OperationCanceledException(ct);
+            ct.ThrowIfCancellationRequested();
             timedOut = true;
             return Finish(null, outText, errText, true,
                 $"Plugin '{manifest.Id}' timed out after {timeoutSeconds} second(s) and its process tree was killed.",

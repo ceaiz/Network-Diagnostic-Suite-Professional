@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -12,6 +13,10 @@ public sealed class MeasurementWriter : IMeasurementPersistence
 {
     private readonly IDatabase _db;
     private readonly JsonSerializerOptions _json = new();
+    // v2.4.0 (Phase 0, CA1869): one cached options instance for topology
+    // snapshots instead of allocating a new one per save/load.
+    private static readonly JsonSerializerOptions TopologyJsonOptions = new()
+    { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
     public MeasurementWriter(IDatabase db) => _db = db;
 
@@ -187,8 +192,7 @@ public sealed class MeasurementWriter : IMeasurementPersistence
 
     public async Task<long> SaveTopologySnapshotAsync(TopologyGraph graph, DateTimeOffset takenUtc)
     {
-        var options = new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
-        return await SaveTopologySnapshotAsync(takenUtc, JsonSerializer.Serialize(graph, options));
+        return await SaveTopologySnapshotAsync(takenUtc, JsonSerializer.Serialize(graph, TopologyJsonOptions));
     }
 
     public async Task<long> SaveTopologySnapshotAsync(DateTimeOffset takenUtc, string graphJson)
@@ -198,7 +202,7 @@ public sealed class MeasurementWriter : IMeasurementPersistence
         cmd.CommandText = "INSERT INTO topology_snapshots(taken_utc,graph_json) VALUES($t,$g); SELECT last_insert_rowid();";
         cmd.Parameters.AddWithValue("$t", takenUtc.ToString("O"));
         cmd.Parameters.AddWithValue("$g", graphJson);
-        return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
     public async Task<TopologySnapshotRecord?> LoadLatestTopologySnapshotAsync()
@@ -208,7 +212,7 @@ public sealed class MeasurementWriter : IMeasurementPersistence
         cmd.CommandText = "SELECT id,taken_utc,graph_json FROM topology_snapshots ORDER BY taken_utc DESC, id DESC LIMIT 1";
         await using var r = await cmd.ExecuteReaderAsync();
         if (!await r.ReadAsync()) return null;
-        return new TopologySnapshotRecord(r.GetInt64(0), DateTimeOffset.Parse(r.GetString(1)), r.GetString(2));
+        return new TopologySnapshotRecord(r.GetInt64(0), DateTimeOffset.Parse(r.GetString(1), CultureInfo.InvariantCulture), r.GetString(2));
     }
 
     public async Task<TopologySnapshotRecord?> LoadTopologySnapshotAsync(long id)
@@ -219,17 +223,19 @@ public sealed class MeasurementWriter : IMeasurementPersistence
         cmd.Parameters.AddWithValue("$id", id);
         await using var r = await cmd.ExecuteReaderAsync();
         if (!await r.ReadAsync()) return null;
-        return new TopologySnapshotRecord(r.GetInt64(0), DateTimeOffset.Parse(r.GetString(1)), r.GetString(2));
+        return new TopologySnapshotRecord(r.GetInt64(0), DateTimeOffset.Parse(r.GetString(1), CultureInfo.InvariantCulture), r.GetString(2));
     }
 }
 
 /// <summary>One row of topology_snapshots (v2.2.0).</summary>
 public sealed record TopologySnapshotRecord(long Id, DateTimeOffset TakenUtc, string GraphJson)
 {
+    private static readonly JsonSerializerOptions TopologyJsonOptions = new()
+    { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+
     public TopologyGraph? DeserializeGraph()
     {
-        var options = new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
-        return JsonSerializer.Deserialize<TopologyGraph>(GraphJson, options);
+        return JsonSerializer.Deserialize<TopologyGraph>(GraphJson, TopologyJsonOptions);
     }
 }
 
@@ -268,7 +274,7 @@ public sealed class EventRepository : IEventRecorder
         cmd.CommandText = sb.ToString();
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
-            events.Add(new NetworkEvent(DateTimeOffset.Parse(r.GetString(0)),
+            events.Add(new NetworkEvent(DateTimeOffset.Parse(r.GetString(0), CultureInfo.InvariantCulture),
                 Enum.TryParse<EventCategory>(r.GetString(1), out var cat) ? cat : EventCategory.System,
                 Enum.TryParse<EventSeverity>(r.GetString(2), out var sev) ? sev : EventSeverity.Informational,
                 r.GetString(3), r.GetString(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetInt64(6)));

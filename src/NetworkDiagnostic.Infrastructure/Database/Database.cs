@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 
@@ -117,7 +118,7 @@ public sealed class Database : IDatabase
     {
         using var cmd = connection.CreateCommand();
         cmd.CommandText = "PRAGMA user_version";
-        return Convert.ToInt32(cmd.ExecuteScalar());
+        return Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
     public async Task BackupAsync(string destinationPath)

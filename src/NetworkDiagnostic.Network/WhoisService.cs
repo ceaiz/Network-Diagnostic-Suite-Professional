@@ -18,7 +18,7 @@ public sealed record WhoisResult(
 /// </summary>
 public sealed class WhoisService
 {
-    public async Task<WhoisResult> QueryAsync(string domain, int timeoutMs = 8000, CancellationToken ct = default)
+    public static async Task<WhoisResult> QueryAsync(string domain, int timeoutMs = 8000, CancellationToken ct = default)
     {
         domain = domain.Trim().TrimEnd('.');
         var queryCheck = ValidateQuery(domain);

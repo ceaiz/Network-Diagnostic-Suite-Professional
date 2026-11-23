@@ -2,15 +2,36 @@ using System.Globalization;
 
 namespace NetworkDiagnostic.Network;
 
-/// <summary>One interface row assembled from the SNMP ifTable (v2.0.0).</summary>
+/// <summary>One interface row assembled from the SNMP ifTable (v2.0.0), extended
+/// in v2.4.0 with the 64-bit ifXTable high-capacity counters.</summary>
 /// <param name="Index">ifIndex — the trailing sub-identifier shared by the row's columns.</param>
 /// <param name="Name">ifDescr, or <c>"if{Index}"</c> when the agent returned no description.</param>
 /// <param name="OperStatus">Readable ifOperStatus: up / down / testing / unknown /
 /// dormant / notPresent / lowerLayerDown (the raw value when unrecognised).</param>
 /// <param name="InOctets">ifInOctets counter (32-bit, wraps on the agent), 0 when absent.</param>
 /// <param name="OutOctets">ifOutOctets counter (32-bit, wraps on the agent), 0 when absent.</param>
+/// <param name="InOctets64">ifHCInOctets counter (Counter64, ifXTable); null when the
+/// agent does not serve ifXTable for this interface. Appended as an optional parameter
+/// in v2.4.0 so existing positional constructions keep compiling unchanged.</param>
+/// <param name="OutOctets64">ifHCOutOctets counter (Counter64, ifXTable); null under
+/// the same conditions as <paramref name="InOctets64"/>.</param>
 public sealed record SnmpInterface(
-    int Index, string Name, string OperStatus, ulong InOctets, ulong OutOctets);
+    int Index, string Name, string OperStatus, ulong InOctets, ulong OutOctets,
+    ulong? InOctets64 = null, ulong? OutOctets64 = null)
+{
+    /// <summary>True when the agent served at least one 64-bit ifXTable counter for
+    /// this interface; those counters are then authoritative (see
+    /// <see cref="EffectiveInOctets"/>).</summary>
+    public bool HasHighCapacityCounters => InOctets64.HasValue || OutOctets64.HasValue;
+
+    /// <summary>The authoritative inbound octet counter: the 64-bit ifHCInOctets
+    /// when present, otherwise the 32-bit ifInOctets.</summary>
+    public ulong EffectiveInOctets => InOctets64 ?? InOctets;
+
+    /// <summary>The authoritative outbound octet counter: the 64-bit ifHCOutOctets
+    /// when present, otherwise the 32-bit ifOutOctets.</summary>
+    public ulong EffectiveOutOctets => OutOctets64 ?? OutOctets;
+}
 
 /// <summary>
 /// Pure SNMP value mapping (v2.0.0): turns plain OID → string variable bindings —
@@ -35,6 +56,13 @@ public static class SnmpMapping
     public const string IfOutOctetsPrefix = "1.3.6.1.2.1.2.2.1.16";
     /// <summary>ifTable root, walked with GETBULK by <see cref="SnmpMonitorService"/>.</summary>
     public const string IfTableOid = "1.3.6.1.2.1.2.2";
+    /// <summary>ifXTable root (RFC 2863), walked with GETBULK by
+    /// <see cref="SnmpMonitorService"/> since v2.4.0 for the 64-bit counters.</summary>
+    public const string IfXTableOid = "1.3.6.1.2.1.31.1.1.1";
+    /// <summary>ifHCInOctets column prefix (Counter64, ifXTable).</summary>
+    public const string IfHCInOctetsPrefix = "1.3.6.1.2.1.31.1.1.1.6";
+    /// <summary>ifHCOutOctets column prefix (Counter64, ifXTable).</summary>
+    public const string IfHCOutOctetsPrefix = "1.3.6.1.2.1.31.1.1.1.10";
 
     /// <summary>Converts SNMP TimeTicks (1 tick = 10 ms) to a <see cref="TimeSpan"/>.</summary>
     public static TimeSpan UptimeFromTicks(uint ticks) => TimeSpan.FromMilliseconds(ticks * 10.0);
@@ -94,8 +122,11 @@ public static class SnmpMapping
     /// Assembles interface rows from a flat varbind dictionary. Keys are full
     /// column OIDs with the ifIndex appended (<c>"{column}.{index}"</c>); rows are
     /// keyed by that index and returned in ascending index order. An interface
-    /// appears when any of its four columns is present; missing counters read 0
-    /// and a missing description falls back to <c>"if{index}"</c>.
+    /// appears when any of its columns is present (ifTable or ifXTable); missing
+    /// 32-bit counters read 0, missing 64-bit counters stay null (the agent does
+    /// not serve ifXTable for that row), and a missing description falls back to
+    /// <c>"if{index}"</c>. High-capacity presence is per-interface: an agent may
+    /// serve ifXTable for only some indexes.
     /// </summary>
     public static IReadOnlyList<SnmpInterface> MapInterfaces(IReadOnlyDictionary<string, string> varbinds)
     {
@@ -104,6 +135,8 @@ public static class SnmpMapping
         var statuses = new Dictionary<int, string>();
         var inOctets = new Dictionary<int, ulong>();
         var outOctets = new Dictionary<int, ulong>();
+        var inOctets64 = new Dictionary<int, ulong>();
+        var outOctets64 = new Dictionary<int, ulong>();
         var indexes = new SortedSet<int>();
 
         foreach (var (oid, value) in varbinds)
@@ -128,6 +161,16 @@ public static class SnmpMapping
                 outOctets[index] = ParseCounter(value);
                 indexes.Add(index);
             }
+            else if (TrySplitColumn(oid, IfHCInOctetsPrefix, out index))
+            {
+                inOctets64[index] = ParseCounter(value);
+                indexes.Add(index);
+            }
+            else if (TrySplitColumn(oid, IfHCOutOctetsPrefix, out index))
+            {
+                outOctets64[index] = ParseCounter(value);
+                indexes.Add(index);
+            }
         }
 
         var result = new List<SnmpInterface>(indexes.Count);
@@ -141,7 +184,9 @@ public static class SnmpMapping
                 name,
                 statuses.TryGetValue(index, out var s) ? s : "unknown",
                 inOctets.TryGetValue(index, out var i) ? i : 0UL,
-                outOctets.TryGetValue(index, out var o) ? o : 0UL));
+                outOctets.TryGetValue(index, out var o) ? o : 0UL,
+                inOctets64.TryGetValue(index, out var i64) ? i64 : null,
+                outOctets64.TryGetValue(index, out var o64) ? o64 : null));
         }
         return result;
     }

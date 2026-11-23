@@ -80,7 +80,7 @@ public sealed class HopStatisticsAccumulator
 }
 
 /// <summary>Raised after each completed traceroute cycle of a continuous run.</summary>
-public sealed record MtrCycleEventArgs(int Cycle, IReadOnlyList<HopStatisticsSnapshot> Hops, DateTimeOffset Timestamp);
+public sealed record MtrCycleEvent(int Cycle, IReadOnlyList<HopStatisticsSnapshot> Hops, DateTimeOffset Timestamp);
 
 /// <summary>
 /// Continuous traceroute (MTR-style) runner: traces the same target repeatedly
@@ -98,7 +98,7 @@ public sealed class ContinuousTracerouteService
 
     public HopStatisticsAccumulator Accumulator { get; } = new();
 
-    public event EventHandler<MtrCycleEventArgs>? CycleCompleted;
+    public event EventHandler<MtrCycleEvent>? CycleCompleted;
     public event EventHandler<Exception>? Faulted;
 
     /// <summary>Runs up to <paramref name="maxCycles"/> trace cycles and returns
@@ -125,7 +125,7 @@ public sealed class ContinuousTracerouteService
                 var result = await _trace.TraceAsync(target, maxHops, timeoutMs, ct);
                 Accumulator.AddCycle(result);
                 completed++;
-                try { CycleCompleted?.Invoke(this, new MtrCycleEventArgs(completed, Accumulator.Snapshot(), DateTimeOffset.UtcNow)); }
+                try { CycleCompleted?.Invoke(this, new MtrCycleEvent(completed, Accumulator.Snapshot(), DateTimeOffset.UtcNow)); }
                 catch { /* a faulting subscriber must not kill the run */ }
             }
             catch (OperationCanceledException) { throw; }

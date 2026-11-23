@@ -36,7 +36,7 @@ public static class SessionComparer
         double? availA = a.MonitorSamples.Count == 0 ? null : a.MonitorSamples.Count(s => s.InternetUp) * 100.0 / a.MonitorSamples.Count;
         double? availB = b.MonitorSamples.Count == 0 ? null : b.MonitorSamples.Count(s => s.InternetUp) * 100.0 / b.MonitorSamples.Count;
 
-        yield return new ComparisonRow("Quality score", a.Session.QualityScore?.ToString() ?? "—", b.Session.QualityScore?.ToString() ?? "—", ScoreDelta(a.Session.QualityScore, b.Session.QualityScore), true);
+        yield return new ComparisonRow("Quality score", a.Session.QualityScore?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—", b.Session.QualityScore?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—", ScoreDelta(a.Session.QualityScore, b.Session.QualityScore), true);
         yield return new ComparisonRow("Avg ping latency (ms)", F(avgLatA), F(avgLatB), Delta(avgLatA, avgLatB, "ms", lowerBetter: true), false);
         yield return new ComparisonRow("Avg packet loss (%)", F(lossA), F(lossB), Delta(lossA, lossB, "%", lowerBetter: true), false);
         yield return new ComparisonRow("Avg jitter (ms)", F(jitterA), F(jitterB), Delta(jitterA, jitterB, "ms", lowerBetter: true), false);
@@ -46,11 +46,11 @@ public static class SessionComparer
         yield return new ComparisonRow("Upload (Mbps)", F(bwUpA), F(bwUpB), Delta(bwUpA, bwUpB, "Mbps", lowerBetter: false), false);
         yield return new ComparisonRow("Monitoring availability (%)", F(availA), F(availB), Delta(availA, availB, "%", lowerBetter: false), false);
         yield return new ComparisonRow("Monitoring avg latency (ms)", F(samplesLatA), F(samplesLatB), Delta(samplesLatA, samplesLatB, "ms", lowerBetter: true), false);
-        yield return new ComparisonRow("Pings recorded", a.PingResults.Count.ToString(), b.PingResults.Count.ToString(), "", false);
-        yield return new ComparisonRow("DNS queries recorded", a.DnsResults.Count.ToString(), b.DnsResults.Count.ToString(), "", false);
-        yield return new ComparisonRow("Traceroutes", a.Traceroutes.Count.ToString(), b.Traceroutes.Count.ToString(), "", false);
-        yield return new ComparisonRow("Events", a.Events.Count.ToString(), b.Events.Count.ToString(), "", false);
-        yield return new ComparisonRow("Monitoring samples", a.MonitorSamples.Count.ToString(), b.MonitorSamples.Count.ToString(), "", false);
+        yield return new ComparisonRow("Pings recorded", a.PingResults.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), b.PingResults.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), "", false);
+        yield return new ComparisonRow("DNS queries recorded", a.DnsResults.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), b.DnsResults.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), "", false);
+        yield return new ComparisonRow("Traceroutes", a.Traceroutes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), b.Traceroutes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), "", false);
+        yield return new ComparisonRow("Events", a.Events.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), b.Events.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), "", false);
+        yield return new ComparisonRow("Monitoring samples", a.MonitorSamples.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), b.MonitorSamples.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), "", false);
     }
 
     private static double? Avg(IEnumerable<double?> values)

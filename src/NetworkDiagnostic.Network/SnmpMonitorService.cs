@@ -29,11 +29,13 @@ public sealed record SnmpDeviceStatus(
 /// <summary>
 /// SNMP v2c monitoring (v2.0.0) built on SharpSnmpLib (Lextm.SharpSnmpLib).
 /// Each poll is a GET of sysUpTime/sysName followed by a GETBULK walk of the
-/// ifTable columns (ifDescr, ifOperStatus, ifInOctets, ifOutOctets). Raw
-/// varbinds are flattened to an OID → string dictionary and mapped by the pure
-/// <see cref="SnmpMapping"/> helpers, so all mapping logic is unit-tested
-/// without a network. Polling never throws for an unreachable device: the
-/// result carries <c>Reachable=false</c> plus an error message instead.
+/// ifTable columns (ifDescr, ifOperStatus, ifInOctets, ifOutOctets) and —
+/// since v2.4.0 — of the ifXTable subtree for the 64-bit ifHCInOctets /
+/// ifHCOutOctets counters. Raw varbinds are flattened to an OID → string
+/// dictionary and mapped by the pure <see cref="SnmpMapping"/> helpers, so all
+/// mapping logic is unit-tested without a network. Polling never throws for an
+/// unreachable device: the result carries <c>Reachable=false</c> plus an error
+/// message instead.
 /// </summary>
 public sealed class SnmpMonitorService
 {
@@ -156,25 +158,11 @@ public sealed class SnmpMonitorService
         var varbinds = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var variable in systemResult) Merge(varbinds, variable);
 
-        // 2) Interface table: GETBULK walk of the whole ifTable subtree, keeping
-        //    only the four columns SnmpMapping understands.
-        string? walkWarning = null;
-        try
-        {
-            var walked = new List<Variable>();
-            Messenger.BulkWalk(
-                VersionCode.V2, endpoint, community, OctetString.Empty,
-                new ObjectIdentifier(SnmpMapping.IfTableOid), walked,
-                _timeoutMs, maxRepetitions: 10, WalkMode.WithinSubtree,
-                privacy: null, report: null);
-            foreach (var variable in walked) Merge(varbinds, variable);
-        }
-        catch (Exception ex)
-        {
-            // The device answered the system GET, so it is reachable; surface the
-            // walk failure as a warning rather than discarding the whole poll.
-            walkWarning = $"Interface walk failed: {Describe(ex)}";
-        }
+        // 2) Interface tables: GETBULK walks of the ifTable subtree and (v2.4.0)
+        //    the ifXTable subtree for the 64-bit counters.
+        var walkWarning = WalkInterfaceTables(varbinds,
+            root => BulkWalkV2(endpoint, community, root),
+            root => BulkWalkV2(endpoint, community, root));
 
         return new SnmpDeviceStatus(
             displayName,
@@ -184,6 +172,52 @@ public sealed class SnmpMonitorService
             SnmpMapping.GetUptime(varbinds),
             SnmpMapping.MapInterfaces(varbinds),
             walkWarning);
+    }
+
+    private List<Variable> BulkWalkV2(IPEndPoint endpoint, OctetString community, string rootOid)
+    {
+        var walked = new List<Variable>();
+        Messenger.BulkWalk(
+            VersionCode.V2, endpoint, community, OctetString.Empty,
+            new ObjectIdentifier(rootOid), walked,
+            _timeoutMs, maxRepetitions: 10, WalkMode.WithinSubtree,
+            privacy: null, report: null);
+        return walked;
+    }
+
+    /// <summary>
+    /// Walks the ifTable and ifXTable subtrees into <paramref name="varbinds"/>.
+    /// The ifXTable walk is best-effort (v2.4.0): many agents do not serve
+    /// ifXTable at all, so its failure alone is silent and the 32-bit ifTable
+    /// counters remain authoritative. A warning is produced only when BOTH
+    /// walks fail — i.e. the poll returned no interface data at all; the device
+    /// still counts as reachable because it answered the system GET.
+    /// </summary>
+    private static string? WalkInterfaceTables(Dictionary<string, string> varbinds,
+        Func<string, List<Variable>> walkIfTable, Func<string, List<Variable>> walkIfXTable)
+    {
+        Exception? ifTableFailure = null;
+        try
+        {
+            foreach (var variable in walkIfTable(SnmpMapping.IfTableOid)) Merge(varbinds, variable);
+        }
+        catch (Exception ex)
+        {
+            ifTableFailure = ex;
+        }
+
+        try
+        {
+            foreach (var variable in walkIfXTable(SnmpMapping.IfXTableOid)) Merge(varbinds, variable);
+        }
+        catch (Exception ex)
+        {
+            return ifTableFailure is not null
+                ? $"Interface walk failed: {Describe(ifTableFailure)} (ifXTable walk also failed: {Describe(ex)})"
+                : null;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -275,21 +309,10 @@ public sealed class SnmpMonitorService
         var varbinds = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var variable in systemResult) Merge(varbinds, variable);
 
-        string? walkWarning = null;
-        try
-        {
-            var walked = new List<Variable>();
-            Messenger.BulkWalk(
-                VersionCode.V3, endpoint, user, OctetString.Empty,
-                new ObjectIdentifier(SnmpMapping.IfTableOid), walked,
-                _timeoutMs, maxRepetitions: 10, WalkMode.WithinSubtree,
-                privacy, report);
-            foreach (var variable in walked) Merge(varbinds, variable);
-        }
-        catch (Exception ex)
-        {
-            walkWarning = $"Interface walk failed: {Describe(ex)}";
-        }
+        // Same two-table walk as the v2c path (ifTable + best-effort ifXTable).
+        var walkWarning = WalkInterfaceTables(varbinds,
+            root => BulkWalkV3(endpoint, user, privacy, report, root),
+            root => BulkWalkV3(endpoint, user, privacy, report, root));
 
         return new SnmpDeviceStatus(
             displayName,
@@ -299,6 +322,18 @@ public sealed class SnmpMonitorService
             SnmpMapping.GetUptime(varbinds),
             SnmpMapping.MapInterfaces(varbinds),
             walkWarning);
+    }
+
+    private List<Variable> BulkWalkV3(IPEndPoint endpoint, OctetString user, IPrivacyProvider privacy,
+        ReportMessage report, string rootOid)
+    {
+        var walked = new List<Variable>();
+        Messenger.BulkWalk(
+            VersionCode.V3, endpoint, user, OctetString.Empty,
+            new ObjectIdentifier(rootOid), walked,
+            _timeoutMs, maxRepetitions: 10, WalkMode.WithinSubtree,
+            privacy, report);
+        return walked;
     }
 
     /// <summary>
@@ -314,6 +349,7 @@ public sealed class SnmpMonitorService
         {
             TimeTicks ticks => ticks.ToUInt32().ToString(System.Globalization.CultureInfo.InvariantCulture),
             Counter32 counter => counter.ToUInt32().ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Counter64 counter64 => counter64.ToUInt64().ToString(System.Globalization.CultureInfo.InvariantCulture),
             Integer32 integer => integer.ToInt32().ToString(System.Globalization.CultureInfo.InvariantCulture),
             OctetString octet => octet.ToString(),
             { } data => data.ToString() ?? string.Empty,

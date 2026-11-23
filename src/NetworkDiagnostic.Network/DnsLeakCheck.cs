@@ -19,7 +19,7 @@ public sealed record DnsLeakResult(DnsLeakVerdict Verdict, string Detail);
 /// suspicious, never as proof.</summary>
 public sealed class DnsLeakCheck
 {
-    public async Task<DnsLeakResult> CheckAsync(
+    public static async Task<DnsLeakResult> CheckAsync(
         string probeName,
         IReadOnlyList<string> configuredServers,
         Func<string, CancellationToken, Task<DnsAnswer>> queryServerDirectly,

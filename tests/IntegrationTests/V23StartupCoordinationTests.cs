@@ -39,12 +39,12 @@ public sealed class V23StartupCoordinationTests
         await using var connection = db.OpenConnection();
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = "PRAGMA user_version";
-        var version = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        var version = Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
         Assert.Equal(Migrations.All.Max(m => m.Version), version);
         // WAL was applied during initialization (persistent file property).
         await using var journal = connection.CreateCommand();
         journal.CommandText = "PRAGMA journal_mode";
-        Assert.Equal("wal", Convert.ToString(await journal.ExecuteScalarAsync()));
+        Assert.Equal("wal", Convert.ToString(await journal.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -60,6 +60,6 @@ public sealed class V23StartupCoordinationTests
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = "PRAGMA user_version";
         Assert.Equal(Migrations.All.Max(m => m.Version),
-            Convert.ToInt32(await cmd.ExecuteScalarAsync()));
+            Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
     }
 }

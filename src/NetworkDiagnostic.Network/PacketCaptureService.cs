@@ -63,7 +63,7 @@ public sealed class PacketCaptureService
     /// <paramref name="ct"/> stops the capture early and keeps the packets
     /// written so far — cancellation is a normal end, not an error.
     /// </summary>
-    public async Task<CaptureResult> CaptureAsync(
+    public static async Task<CaptureResult> CaptureAsync(
         string interfaceIpOrName, int maxSeconds, int maxPackets, string outputPcapPath,
         CancellationToken ct = default)
     {
@@ -171,7 +171,7 @@ public sealed class PacketCaptureService
 
     private static ILiveDevice? SelectPcapDevice(string interfaceIpOrName, out string error)
     {
-        IReadOnlyList<ILiveDevice> devices;
+        CaptureDeviceList devices;
         try
         {
             devices = CaptureDeviceList.Instance;

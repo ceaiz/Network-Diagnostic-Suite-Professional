@@ -77,7 +77,7 @@ public sealed class V22DashboardControlRouteTests
         var port = FreePort(); var logs = new List<string>();
         var server = CreateServer(port, logs);
         try { server.Start(); }
-        catch (InvalidOperationException ex) { Assert.Contains(port.ToString(), ex.Message); return; }
+        catch (InvalidOperationException ex) { Assert.Contains(port.ToString(System.Globalization.CultureInfo.InvariantCulture), ex.Message); return; }
         try
         {
             // UseProxy=false: loopback must go direct, never via any configured proxy.
@@ -120,7 +120,7 @@ public sealed class V22DashboardControlRouteTests
         {
             // Expected on Linux / without an http.sys cert binding: the error
             // must mention the port/scheme rather than silently succeeding.
-            Assert.Contains(port.ToString(), ex.Message);
+            Assert.Contains(port.ToString(System.Globalization.CultureInfo.InvariantCulture), ex.Message);
             Assert.Contains("https", ex.Message);
             Assert.False(server.IsRunning);
         }

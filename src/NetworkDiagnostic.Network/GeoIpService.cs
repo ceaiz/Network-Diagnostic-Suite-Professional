@@ -16,10 +16,15 @@ public sealed record GeoIpInfo(
 /// ip-api.com endpoint was replaced in v1.5.1 for privacy. Fails gracefully — callers receive
 /// a result with a non-empty <see cref="GeoIpInfo.Error"/> instead of an exception.
 /// </summary>
-public sealed class GeoIpService
+public sealed class GeoIpService : IDisposable
 {
     private const string Endpoint = "https://ipwho.is/";
     private readonly HttpClient _http;
+
+    // v2.4.0 (Phase 0, CA1001): the service owns its HttpClient. The DI
+    // singleton is disposed by the container; ad-hoc instances (route map)
+    // are disposed by their call site.
+    public void Dispose() => _http.Dispose();
     private readonly string? _endpointTemplate;
 
     /// <param name="endpointTemplate">

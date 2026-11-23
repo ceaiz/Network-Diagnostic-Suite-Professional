@@ -47,7 +47,21 @@ public sealed class DnsCache
         lock (_sync)
         {
             _misses++;
-            if (answer.Success) _entries[key] = new CacheEntry(answer, now + _defaultTtl);
+            if (answer.Success)
+            {
+                // v2.4.0 (Phase 0): evict expired entries on insert. They were
+                // previously only overwritten per key, so a long session
+                // querying many distinct names grew the cache without bound
+                // (expired entries are never served, so this changes nothing
+                // observable except memory).
+                var sweepNow = DateTimeOffset.UtcNow;
+                List<(string Name, string Type, string? Resolver)>? stale = null;
+                foreach (var (k, entry) in _entries)
+                    if (entry.ExpiresAt <= sweepNow && k != key) (stale ??= []).Add(k);
+                if (stale is not null)
+                    foreach (var k in stale) _entries.Remove(k);
+                _entries[key] = new CacheEntry(answer, now + _defaultTtl);
+            }
         }
         return answer;
     }

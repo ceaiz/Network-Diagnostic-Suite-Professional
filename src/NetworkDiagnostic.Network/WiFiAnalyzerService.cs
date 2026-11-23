@@ -37,7 +37,7 @@ public sealed record ChannelLoad(int Channel, string Band, int NetworkCount)
 /// </summary>
 public sealed class WiFiAnalyzerService
 {
-    public WiFiAnalysisResult Analyze(CancellationToken ct = default)
+    public static WiFiAnalysisResult Analyze(CancellationToken ct = default)
     {
         try
         {
@@ -51,7 +51,7 @@ public sealed class WiFiAnalyzerService
         }
     }
 
-    private WiFiAnalysisResult AnalyzeCore(CancellationToken ct)
+    private static WiFiAnalysisResult AnalyzeCore(CancellationToken ct)
     {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             return new WiFiAnalysisResult(false, "Wi-Fi analysis requires Windows (Native WLAN API).", null, [], [], DateTimeOffset.UtcNow);
@@ -157,7 +157,12 @@ public sealed class WiFiAnalyzerService
             }
             finally { WlanFreeMemory(interfaceListPtr); }
         }
-        finally { WlanCloseHandle(handle, IntPtr.Zero); }
+        finally
+        {
+            // CA1806: the close result is checked; a failed close of a
+            // best-effort cleanup handle has no actionable recovery.
+            if (WlanCloseHandle(handle, IntPtr.Zero) != 0) { /* nothing actionable */ }
+        }
 
         networks = [.. networks.OrderByDescending(n => n.IsConnected).ThenByDescending(n => n.SignalPercent)];
         var loads = networks.Where(n => n.Channel > 0)
@@ -196,7 +201,7 @@ public sealed class WiFiAnalyzerService
     }
 
     private static string FormatMac(byte[] mac) =>
-        string.Join("-", mac.Take(6).Select(b => b.ToString("X2")));
+        string.Join("-", mac.Take(6).Select(b => b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture)));
 
     #region Native WLAN API
 
@@ -311,11 +316,19 @@ public sealed class WiFiAnalyzerService
         public WLAN_SECURITY_ATTRIBUTES wlanSecurityAttributes;
     }
 
+    // v2.4.0 (Phase 0): the interop enums below mirror the native Windows
+    // WLAN API (wlanapi.h) exactly — duplicate values (DOT11_PHY_TYPE
+    // Unknown/Any = 0, DOT11_AUTH_ALGORITHM WPA3/WPA3_SAE = 9) and the
+    // WLAN_INTF_OPCODE member names are the native names/values, so CA1069
+    // and CA1712 are suppressed for this region only.
+#pragma warning disable CA1069, CA1712
     internal enum DOT11_BSS_TYPE { Infrastructure = 1, Independent = 2, Any = 3 }
     internal enum DOT11_PHY_TYPE : uint { Unknown = 0, Any = 0, FHSS = 1, DSSS = 2, IrBaseband = 3, Ofdm = 4, HRDSSS = 5, ERP = 6, HT = 7, VHT = 8, IHV = 9, Dmg = 10, HE = 11, EHT = 12 }
     internal enum DOT11_AUTH_ALGORITHM : uint { Open = 1, SharedKey = 2, WPA = 3, WPAPSK = 4, RSNA = 6, RSNA_PSK = 7, WPA3 = 9, WPA3_SAE = 9, IHV = 0x80000000 }
     internal enum DOT11_CIPHER_ALGORITHM : uint { None = 0, WEP40 = 1, TKIP = 2, CCMP = 4, WEP104 = 5, WPA_UseGroup = 0x100, RSNA_UseGroup = 0x200, IHV = 0x80000000 }
     internal enum WLAN_INTF_OPCODE { wlan_intf_opcode_autoconf_start = 0x000000000, wlan_intf_opcode_current_connection = 0x000000015 }
+
+#pragma warning restore CA1069, CA1712
 
     [DllImport("wlanapi.dll", SetLastError = true)]
     private static extern uint WlanOpenHandle(uint clientVersion, IntPtr reserved, out uint negotiatedVersion, out IntPtr clientHandle);

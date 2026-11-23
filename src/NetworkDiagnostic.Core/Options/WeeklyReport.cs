@@ -11,7 +11,7 @@ namespace NetworkDiagnostic.Core.Options;
 /// </summary>
 public sealed class WeeklyReportSettings
 {
-    public bool Enabled { get; set; } = false;
+    public bool Enabled { get; set; }
     /// <summary>Day name ("Monday".."Sunday", case-insensitive). Invalid = Monday.</summary>
     public string Day { get; set; } = "Monday";
     /// <summary>Local wall-clock "HH:mm". Invalid = 08:00.</summary>

@@ -84,6 +84,6 @@ public sealed class ComparisonBuilderTests
         Assert.Equal("90", rows[0].ValueA);
         Assert.Equal("60", rows[0].ValueB);
         Assert.Equal("-30", rows[0].Difference);
-        Assert.Contains(rows, r => r.Metric.StartsWith("Avg ping latency") && r.Difference.Contains("worse"));
+        Assert.Contains(rows, r => r.Metric.StartsWith("Avg ping latency", StringComparison.Ordinal) && r.Difference.Contains("worse"));
     }
 }

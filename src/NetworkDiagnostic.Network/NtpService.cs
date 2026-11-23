@@ -43,7 +43,7 @@ public sealed class NtpService
         return new NtpCheckResult(server, offset.TotalMilliseconds, roundTrip.TotalMilliseconds, serverTransmit);
     }
 
-    public async Task<NtpCheckResult> CheckAsync(string server = "pool.ntp.org", int timeoutMs = 3000,
+    public static async Task<NtpCheckResult> CheckAsync(string server = "pool.ntp.org", int timeoutMs = 3000,
         CancellationToken ct = default)
     {
         var host = string.IsNullOrWhiteSpace(server) ? "pool.ntp.org" : server.Trim();

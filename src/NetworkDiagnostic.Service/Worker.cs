@@ -356,6 +356,9 @@ public sealed class Worker : BackgroundService
             await server.StopAsync();
             Log(DiagnosticsCategories.Dashboard, "Dashboard stopped.");
         }
+        // v2.4.0 (Phase 0): the server owns a CTS (IDisposable since Phase 0);
+        // release it with the stopped server instead of dropping the reference.
+        server?.Dispose();
     }
 
     // ── Dashboard providers (v2.3.0) ───────────────────────────────────────
@@ -388,7 +391,7 @@ public sealed class Worker : BackgroundService
             _ = BroadcastDashboardAsync(server);
     }
 
-    private async Task BroadcastDashboardAsync(DashboardHttpServer server)
+    private static async Task BroadcastDashboardAsync(DashboardHttpServer server)
     {
         try { await server.BroadcastAsync(); }
         catch (Exception) { /* a failed broadcast must never surface into the engine loop */ }

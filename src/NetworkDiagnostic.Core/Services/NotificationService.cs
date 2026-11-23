@@ -316,7 +316,7 @@ public sealed class SmtpMailSender : ISmtpSender
 {
     public async Task SendAsync(
         string host, int port, bool useSsl, string? username, string? password,
-        string from, string to, string subject, string body, CancellationToken ct)
+        string from, string recipient, string subject, string body, CancellationToken ct)
     {
         using var client = new SmtpClient(host, port)
         {
@@ -326,7 +326,7 @@ public sealed class SmtpMailSender : ISmtpSender
         };
         if (!string.IsNullOrWhiteSpace(username))
             client.Credentials = new NetworkCredential(username, password ?? string.Empty);
-        using var message = new MailMessage(from, to, subject, body);
+        using var message = new MailMessage(from, recipient, subject, body);
         await client.SendMailAsync(message, ct);
     }
 }

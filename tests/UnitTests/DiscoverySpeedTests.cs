@@ -93,11 +93,10 @@ public sealed class LanDiscoveryCidrTests
     [Fact]
     public void ResolveScanCidr_UsesSubnetOverride()
     {
-        var svc = new LanDiscoveryService();
-        var cidr = svc.ResolveScanCidr(new DiscoverySettings { SubnetOverride = "192.168.5.77/24" });
+        var cidr = LanDiscoveryService.ResolveScanCidr(new DiscoverySettings { SubnetOverride = "192.168.5.77/24" });
         Assert.Equal("192.168.5.0/24", cidr);
         Assert.Throws<ArgumentException>(() =>
-            svc.ResolveScanCidr(new DiscoverySettings { SubnetOverride = "bogus" }));
+            LanDiscoveryService.ResolveScanCidr(new DiscoverySettings { SubnetOverride = "bogus" }));
     }
 }
 
@@ -338,7 +337,7 @@ public sealed class SpeedTestServiceTests
             {
                 var kv = part.Split('=');
                 if (kv.Length == 2 && kv[0] == "bytes")
-                    bytes = long.Parse(kv[1]);
+                    bytes = long.Parse(kv[1], System.Globalization.CultureInfo.InvariantCulture);
             }
             var payload = new byte[Math.Min(bytes, 1_000_000)];
             Array.Fill(payload, (byte)0x5A);

@@ -45,7 +45,7 @@ public sealed class DatabaseTests : IDisposable
         await using var c = _db.OpenConnection();
         using var cmd = c.CreateCommand();
         cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table'";
-        Assert.True(Convert.ToInt32(await cmd.ExecuteScalarAsync()) >= 12);
+        Assert.True(Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) >= 12);
     }
 
     [Fact]

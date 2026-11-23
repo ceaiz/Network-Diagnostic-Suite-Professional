@@ -19,3 +19,31 @@ csharp_style_expression_bodied_methods = when_on_single_line:suggestion
 
 [*.{xaml,xml}]
 indent_size = 2
+
+# v2.4.0 Phase 0 analyzer decisions. Each disabled rule below is a deliberate,
+# documented exception (see the Phase 0 report); every other rule from
+# AnalysisLevel=latest-recommended is enforced as an error.
+[*.cs]
+# CA1848/CA1873 (LoggerMessage delegates / eager log-argument evaluation):
+# all log call sites are cold paths (startup, settings load, DB init, fault
+# surfacing) where the allocation cost is irrelevant; adopting source-generated
+# LoggerMessage partials across hosts is not worth the churn for this app.
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
+# CA1068 (CancellationToken should be last parameter): the parameter order of
+# MonitoringEngine.StartAsync and PathMtuService.ProbeAsync is established
+# public API consumed across the GUI/Service hosts and the test suite;
+# reordering is a breaking change with no runtime benefit.
+dotnet_diagnostic.CA1068.severity = none
+# CA1863 (cache CompositeFormat): the GUI's format strings are localized
+# resources resolved at runtime through LocalizationService.Get (FA/EN
+# switchable at runtime), not compile-time literals; there is no constant
+# format string to cache, and a per-key CompositeFormat cache would need a
+# language-aware redesign. string.Format call sites pass
+# CultureInfo.CurrentCulture explicitly (CA1305 is enforced).
+dotnet_diagnostic.CA1863.severity = none
+
+[tests/**/*.cs]
+# CA1707 (identifiers should not contain underscores): xUnit test methods use
+# the Method_Scenario naming convention throughout the suite.
+dotnet_diagnostic.CA1707.severity = none

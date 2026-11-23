@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.Domain.Models;
@@ -65,7 +66,7 @@ public sealed class HistoryTrendRepository
         SessionRepository.AddNullable(cmd, "$l", latencyMs);
         cmd.Parameters.AddWithValue("$server", (object?)serverUrl ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$err", (object?)error ?? DBNull.Value);
-        return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
     /// <summary>Speed tests in the window, newest first.</summary>
@@ -85,7 +86,7 @@ public sealed class HistoryTrendRepository
         cmd.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, MaxSpeedTestRows));
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
-            results.Add(new SpeedTestResult(r.GetInt64(0), DateTimeOffset.Parse(r.GetString(1)),
+            results.Add(new SpeedTestResult(r.GetInt64(0), DateTimeOffset.Parse(r.GetString(1), CultureInfo.InvariantCulture),
                 r.IsDBNull(2) ? null : r.GetDouble(2), r.IsDBNull(3) ? null : r.GetDouble(3),
                 r.IsDBNull(4) ? null : r.GetDouble(4), r.IsDBNull(5) ? null : r.GetString(5),
                 r.IsDBNull(6) ? null : r.GetString(6)));
@@ -232,7 +233,7 @@ public sealed class HistoryTrendRepository
                 await using var check = c.CreateCommand();
                 check.CommandText = "SELECT COUNT(*) FROM sessions WHERE id=$id";
                 check.Parameters.AddWithValue("$id", existingId);
-                if (Convert.ToInt64(await check.ExecuteScalarAsync()) > 0) return false;
+                if (Convert.ToInt64(await check.ExecuteScalarAsync(), CultureInfo.InvariantCulture) > 0) return false;
             }
         }
 
@@ -251,7 +252,7 @@ public sealed class HistoryTrendRepository
         await using var set = c2.CreateCommand();
         set.CommandText = "INSERT INTO app_settings(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v";
         set.Parameters.AddWithValue("$k", ImportMarkerPrefix + fileName);
-        set.Parameters.AddWithValue("$v", sessionId.ToString());
+        set.Parameters.AddWithValue("$v", sessionId.ToString(CultureInfo.InvariantCulture));
         await set.ExecuteNonQueryAsync();
         return true;
     }
