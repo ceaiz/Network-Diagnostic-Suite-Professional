@@ -4,16 +4,27 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 2.3.0** · Created by **Amir (ceaiz)** and **Muse** ·
+**Version 2.4.0** · Created by **Amir (ceaiz)** and **Muse** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
-> — 0 errors) and passes the full test suite (`dotnet test -c Release` — **610 tests** on Windows CI:
-> 477 unit, 111 integration, 2 performance, 20 GUI asset tests; the Linux CI job runs the 590
+> — 0 errors, 0 warnings) and passes the full test suite (`dotnet test -c Release` — **663 tests** on Windows CI:
+> 529 unit, 112 integration, 2 performance, 20 GUI asset tests; the Linux CI job runs the 643
 > non-GUI tests). The WPF GUI itself can only *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 2.4.0
+
+Headline: a **Live Traffic Inspector**, on top of a full-codebase audit pass. Plus SNMP closure and installer work.
+
+- **Live Traffic Inspector** — a Wireshark-lite page on the existing capture engine (Npcap/SharpPcap or the elevated raw-socket fallback): a live packet list (time, source → destination, protocol, length, owning process) with decoded per-packet details (TCP flags, DNS query names, TLS SNI, HTTP host/method…), kept responsive under load by a capped 10,000-packet ring buffer, a virtualized list, a 2 Hz list refresh and 1 Hz chart sampling.
+- **Per-process attribution + local GeoIP** — packets and flows are tagged with the owning Windows process by correlating 5-tuples against the TCP/UDP connection tables, and destinations are enriched with reverse DNS and country/organization from a **local** DB-IP lite database (downloaded once as a static file; no traffic data ever leaves the machine). Attribution is best-effort — see LIMITATIONS.md.
+- **Four live charts** — overall throughput, per-process traffic, a protocol-share **donut** (DNS/HTTPS/QUIC/…) and top destinations, all sampled live from the same pipeline (measured at ≈48k packets/s end-to-end in the packaging sandbox).
+- **Phase 0: full code audit** — the whole codebase was audited before any feature work (swallowed exceptions, undisposed resources, races, dead code): an SSE handler leak per disconnected dashboard client, a timing-leaking dashboard token comparison, a swallowed multi-target stop timeout, an unbounded DNS cache, a culture-sensitive export-folder bug, and a fleet of undisposed `HttpClient`/`CancellationTokenSource` owners are fixed, each with a regression test; the build is warning-free with the .NET analyzers as errors.
+- **SNMP closure** — interface counters now come from the **64-bit ifXTable** (silent per-interface fallback to 32-bit ifTable), with wrap-safe rate math that treats implausible deltas as counter resets; and SNMP v3 is **live-verified** against a self-hosted software agent simulator (SHA-256 + AES-128) in the integration suite — no physical device needed.
+- **Installer** — the Windows Service host is now an **optional component** (default on; GUI-only installs can skip its ~99 MB footprint), and the compression/startup trade-off is measured with real numbers in LIMITATIONS.md (the one-line workflow change that would remove the per-launch decompression pass is still recommended — it cannot be made from the repo).
 
 ## What's new in 2.3.0
 
