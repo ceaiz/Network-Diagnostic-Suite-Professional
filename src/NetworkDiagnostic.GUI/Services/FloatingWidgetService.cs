@@ -65,14 +65,14 @@ public sealed class FloatingWidgetService
         {
             var down = snapshots.Count(s => s.Status == TargetStatus.Down);
             var warn = snapshots.Count(s => s.Status == TargetStatus.Warning);
-            targetsText = string.Format(
+            targetsText = string.Format(CultureInfo.CurrentCulture, 
                 LocalizationService.Get("Str.Widget.TargetsUp", "Targets {0}/{1} up"),
                 snapshots.Count - down, snapshots.Count);
             health = down > 0 ? "Down" : warn > 0 ? "Warning" : "Ok";
         }
         var latency = _monitoring.SampleCount > 0
-            ? string.Format(LocalizationService.Get("Str.Widget.Latency", "Latency {0} ms · {1}% up"),
-                _monitoring.AvgLatency.ToString("F0"), _monitoring.AvailabilityPercent.ToString("F1"))
+            ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Widget.Latency", "Latency {0} ms · {1}% up"),
+                _monitoring.AvgLatency.ToString("F0", CultureInfo.CurrentCulture), _monitoring.AvailabilityPercent.ToString("F1", CultureInfo.CurrentCulture))
             : LocalizationService.Get("Str.Widget.LatencyNone", "Latency —");
         // The engine state arrives as an English enum name; map it through the
         // widget dictionary so the widget follows the GUI language (v2.2.0).

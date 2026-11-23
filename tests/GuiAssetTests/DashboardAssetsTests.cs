@@ -29,7 +29,7 @@ public sealed class DashboardAssetsTests
     }
 
     /// <summary>Extracts the body of every script block, in document order.</summary>
-    private static IReadOnlyList<string> ExtractScriptBodies(string html)
+    private static List<string> ExtractScriptBodies(string html)
     {
         var bodies = new List<string>();
         var index = 0;

@@ -15,7 +15,6 @@ using NetworkDiagnostic.Infrastructure.Database;
 using NetworkDiagnostic.Infrastructure.Logging;
 using NetworkDiagnostic.Infrastructure.Repositories;
 using NetworkDiagnostic.Infrastructure.Plugins;
-using NetworkDiagnostic.Infrastructure.Repositories;
 using NetworkDiagnostic.Infrastructure.Settings;
 using NetworkDiagnostic.Monitoring;
 using NetworkDiagnostic.Network;
@@ -23,6 +22,9 @@ using NetworkDiagnostic.Reporting;
 
 namespace NetworkDiagnostic.GUI;
 
+#pragma warning disable CA1001 // v2.4.0 (Phase 0): the WPF Application object is owned by the
+// framework and cannot be disposed by a container; _singleInstanceMutex and
+// _activateSignal are disposed in OnExit.
 public partial class App : Application
 {
     private ServiceProvider? _services;
@@ -143,6 +145,7 @@ public partial class App : Application
             Path.Combine(appData, "speedtest-history.json")));
         services.AddSingleton<SnmpMonitorService>();
         services.AddSingleton<PacketCaptureService>();
+        services.AddSingleton<LiveCaptureService>();
         services.AddSingleton<HistoryTrendRepository>();
         services.AddSingleton<GeoIpService>();
         services.AddSingleton<WhoisService>();
@@ -233,6 +236,7 @@ public partial class App : Application
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<AboutViewModel>();
         services.AddSingleton<AppDiagnosticsViewModel>();
+        services.AddSingleton<TrafficInspectorViewModel>();
         services.AddSingleton<MainWindow>();
 
         _services = services.BuildServiceProvider();
@@ -317,7 +321,7 @@ public partial class App : Application
     /// readiness (initialization itself runs on a thread-pool thread), runs
     /// the Task-2a session recovery, wires the tray and alert subscriptions,
     /// then starts the non-essential services in their original relative
-    /// order through the fault-isolating <see cref="DeferredStartupQueue"/>.
+    /// order through the fault-isolating <see cref="DeferredStartupScheduler"/>.
     /// Every failure is recorded in the Diagnostics Log instead of being
     /// swallowed or blocking the window.
     /// </summary>
@@ -388,7 +392,7 @@ public partial class App : Application
         var floatingWidget = services.GetRequiredService<FloatingWidgetService>();
         floatingWidget.ShowMainWindowRequested += (_, _) => _ = Dispatcher.InvokeAsync(ShowMainWindow);
 
-        var deferred = new DeferredStartupQueue(
+        var deferred = new DeferredStartupScheduler(
             services.GetService<AppDiagnosticsLog>(), services.GetService<ILogger<App>>());
         if (settings.DashboardEnabled)
             deferred.EnqueueAsync("web dashboard autostart",

@@ -204,7 +204,7 @@
       "networkdiagnostic.core": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Domain": "[2.2.0, )"
+          "NetworkDiagnostic.Domain": "[2.3.0, )"
         }
       },
       "networkdiagnostic.domain": {

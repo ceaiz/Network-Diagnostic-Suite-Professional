@@ -19,7 +19,7 @@ namespace NetworkDiagnostic.GUI.Services;
 /// logged (file logger + diagnostics log) and swallowed: the watcher must
 /// never take the app down.
 /// </summary>
-public sealed class DeviceWatchService
+public sealed class DeviceWatchService : IDisposable
 {
     private readonly LanDiscoveryService _scanner;
     private readonly IEventRecorder _events;
@@ -29,6 +29,16 @@ public sealed class DeviceWatchService
     private readonly ILogger<DeviceWatchService> _logger;
     private readonly LanDeviceWatcher _watcher;
     private CancellationTokenSource? _cts;
+
+    // v2.4.0 (Phase 0, CA1001): owns the loop CTS. DI singleton — the
+    // container disposes it at shutdown, after ExitCleanup has stopped the
+    // loop; cancelling here is the belt-and-braces path.
+    public void Dispose()
+    {
+        try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
+        try { _cts?.Dispose(); } catch (ObjectDisposedException) { }
+        _cts = null;
+    }
     private Task? _loop;
 
     public DeviceWatchService(LanDiscoveryService scanner, IEventRecorder events,

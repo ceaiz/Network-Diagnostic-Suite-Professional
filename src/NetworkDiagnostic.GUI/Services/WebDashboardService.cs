@@ -222,6 +222,9 @@ public sealed class WebDashboardService
                 _logger.LogWarning(ex, "Web dashboard stop failed.");
             }
         }
+        // v2.4.0 (Phase 0): the server owns a CTS (IDisposable since Phase 0);
+        // release it with the stopped server instead of dropping the reference.
+        server?.Dispose();
         StateChanged?.Invoke(this, false);
         _diagnostics?.Add(DiagnosticsCategories.Dashboard, "Dashboard stopped.");
         _notifier.SetStatus("Web dashboard stopped.");

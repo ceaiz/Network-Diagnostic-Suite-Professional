@@ -73,14 +73,16 @@ public partial class AboutViewModel : ObservableObject
     private void InstallUpdate()
     {
         if (_verifiedInstallerPath is null) return;
-        if (_updates.LaunchInstaller(_verifiedInstallerPath))
+        if (UpdateService.LaunchInstaller(_verifiedInstallerPath))
             UpdateStatus = LocalizationService.Get("Str.Vm.About.InstallerLaunched", "Installer launched. Follow the setup wizard to complete the update.");
         else
             _notifier.ShowToast(LocalizationService.Get("Str.Vm.About.LaunchFailedToast", "Could not launch the installer (file missing or blocked)."), "Warning");
     }
 
+#pragma warning disable CA1822 // XAML-bound instance property ({Binding Description}); must stay an instance member.
     public string Description => LocalizationService.Get("Str.Vm.About.Description",
         "A professional Windows desktop application for network diagnostics, monitoring, analytics and reporting.\n\n• Real measurements only — no fabricated data in production mode\n• Unified interactive charts (Line / Area / Bar) with zoom and tooltips\n• 17 real network tools in one hub (ping, traceroute, DNS, WHOIS, SSL, speed test, WiFi analyzer…)\n• Interactive topology with live per-node status and export\n• Structured exports: every run gets its own Exports/Test_…/ folder (JSON · TXT · XLSX)\n• Local web dashboard with live Server-Sent-Events updates — no page reloads\n• System-tray integration with background monitoring and update checks\n• SQLite-backed history with export, import and backup\n• Dark and light themes with runtime switching\n\nScanning features are deliberately bounded to the local /24 subnet and safe concurrency limits. Certificate validation is never bypassed. A failed ICMP probe is not proof that a host is offline.");
+#pragma warning restore CA1822
 
     [RelayCommand]
     private void OpenGitHub()
@@ -91,7 +93,7 @@ public partial class AboutViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.About.OpenBrowserFailed", "Could not open the browser: {0}"), ex.Message), "Warning");
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.About.OpenBrowserFailed", "Could not open the browser: {0}"), ex.Message), "Warning");
         }
     }
 

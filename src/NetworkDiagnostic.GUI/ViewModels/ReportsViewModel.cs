@@ -14,13 +14,12 @@ public partial class ReportsViewModel : ObservableObject
     private readonly ReportService _reports;
     private readonly ISessionStore _sessions;
     private readonly ISettingsService _settings;
-    private readonly DialogService _dialogs;
     private readonly IUiNotifier _notifier;
 
     public ReportsViewModel(ReportService reports, ISessionStore sessions, ISettingsService settings,
-        DialogService dialogs, IUiNotifier notifier)
+        IUiNotifier notifier)
     {
-        _reports = reports; _sessions = sessions; _settings = settings; _dialogs = dialogs; _notifier = notifier;
+        _reports = reports; _sessions = sessions; _settings = settings; _notifier = notifier;
         Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsSessionsEmpty));
         Generated.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsGeneratedEmpty));
     }
@@ -64,7 +63,7 @@ public partial class ReportsViewModel : ObservableObject
             CompareFirst ??= Sessions.ElementAtOrDefault(0);
             CompareSecond ??= Sessions.ElementAtOrDefault(1);
         }
-        catch (Exception ex) { StatusText = string.Format(LocalizationService.Get("Str.Vm.Reports.LoadFailed", "Loading sessions failed: {0}"), ex.Message); }
+        catch (Exception ex) { StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Reports.LoadFailed", "Loading sessions failed: {0}"), ex.Message); }
     }
 
     [RelayCommand]
@@ -100,14 +99,14 @@ public partial class ReportsViewModel : ObservableObject
             var generated = await _reports.GenerateAsync(request);
             foreach (var g in generated) Generated.Add(g);
             OutputPaths.WriteRunManifest(run, $"{SelectedReportType} report (Reports section)", AppVersion.Value);
-            StatusText = string.Format(LocalizationService.Get("Str.Vm.Reports.GeneratedStatus", "Report generated in {0}\\Reports."), OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory));
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Reports.GeneratedToast", "{0} report generated (JSON, TXT, HTML, XLSX) in Exports/{1}"), SelectedReportType, OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
+            StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Reports.GeneratedStatus", "Report generated in {0}\\Reports."), OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory));
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Reports.GeneratedToast", "{0} report generated (JSON, TXT, HTML, XLSX) in Exports/{1}"), SelectedReportType, OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
             _lastRunFolder = run;
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(LocalizationService.Get("Str.Vm.Reports.GenerationFailedStatus", "Report generation failed: {0}"), ex.Message);
-            _dialogs.Error(string.Format(LocalizationService.Get("Str.Vm.Reports.GenerationFailedDialog", "Report generation failed:\n{0}"), ex.Message));
+            StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Reports.GenerationFailedStatus", "Report generation failed: {0}"), ex.Message);
+            DialogService.Error(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Reports.GenerationFailedDialog", "Report generation failed:\n{0}"), ex.Message));
         }
         finally { IsBusy = false; }
     }
@@ -121,7 +120,7 @@ public partial class ReportsViewModel : ObservableObject
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir) { UseShellExecute = true });
         }
-        catch (Exception ex) { _dialogs.Warning(string.Format(LocalizationService.Get("Str.Vm.Reports.OpenFolderFailed", "Could not open the folder: {0}"), ex.Message)); }
+        catch (Exception ex) { DialogService.Warning(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Reports.OpenFolderFailed", "Could not open the folder: {0}"), ex.Message)); }
     }
 
     private string? _lastRunFolder;

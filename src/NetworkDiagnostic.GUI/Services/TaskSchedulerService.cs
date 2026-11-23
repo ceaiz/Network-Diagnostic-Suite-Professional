@@ -14,7 +14,7 @@ public sealed class TaskSchedulerService
 {
     public const string TaskName = "NetworkDiagnosticSuiteProfessional\\ScheduledDiagnostics";
 
-    public async Task<(bool Ok, string? Error)> RegisterAsync(int everyHours)
+    public static async Task<(bool Ok, string? Error)> RegisterAsync(int everyHours)
     {
         var exe = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exe))
@@ -26,10 +26,10 @@ public sealed class TaskSchedulerService
         return await RunSchtasksAsync(args);
     }
 
-    public async Task<(bool Ok, string? Error)> DeleteAsync() =>
+    public static async Task<(bool Ok, string? Error)> DeleteAsync() =>
         await RunSchtasksAsync($"/Delete /TN \"{TaskName}\" /F");
 
-    public async Task<bool> ExistsAsync()
+    public static async Task<bool> ExistsAsync()
     {
         var (ok, _) = await RunSchtasksAsync($"/Query /TN \"{TaskName}\"");
         return ok;
@@ -37,7 +37,7 @@ public sealed class TaskSchedulerService
 
     /// <summary>Keeps the registered task in step with the saved schedule:
     /// (re)creates it when Task Scheduler mode is on, removes it when off.</summary>
-    public async Task<(bool Ok, string? Error)> SyncAsync(SchedulingSettings? schedule)
+    public static async Task<(bool Ok, string? Error)> SyncAsync(SchedulingSettings? schedule)
     {
         if (schedule is { Enabled: true, UseTaskScheduler: true })
             return await RegisterAsync(schedule.EveryHours);

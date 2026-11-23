@@ -56,14 +56,14 @@ public sealed class StartupTimeline
 /// moving the work off the first-paint path. A failing item is recorded in
 /// the Diagnostics Log and never prevents later items from starting.
 /// </summary>
-public sealed class DeferredStartupQueue
+public sealed class DeferredStartupScheduler
 {
     private readonly List<(string Name, Func<Task> Start)> _items = [];
     private readonly AppDiagnosticsLog? _diagnostics;
     private readonly ILogger? _logger;
     private int _ran;
 
-    public DeferredStartupQueue(AppDiagnosticsLog? diagnostics = null, ILogger? logger = null)
+    public DeferredStartupScheduler(AppDiagnosticsLog? diagnostics = null, ILogger? logger = null)
     {
         _diagnostics = diagnostics;
         _logger = logger;

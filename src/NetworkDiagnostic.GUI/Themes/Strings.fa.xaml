@@ -852,4 +852,47 @@
 • پوسته‌های تیره و روشن با جابه‌جایی در زمان اجرا
 
 قابلیت‌های اسکن عمداً به زیرشبکهٔ محلی /24 و محدودیت‌های امن هم‌زمانی محدود شده‌اند. اعتبارسنجی گواهی هرگز دور زده نمی‌شود. ناموفق بودن یک کاوش ICMP دلیل آفلاین بودن یک میزبان نیست.</sys:String>
+    <sys:String x:Key="Str.Nav.TrafficInspector">بازرس ترافیک</sys:String>
+    <sys:String x:Key="Str.Traffic.Title">بازرس زندهٔ ترافیک</sys:String>
+    <sys:String x:Key="Str.Traffic.Interface">رابط:</sys:String>
+    <sys:String x:Key="Str.Traffic.InterfaceToolTip">IP رابط یا نام دستگاه ضبط؛ برای استفاده از اولین دستگاه خالی بگذارید.</sys:String>
+    <sys:String x:Key="Str.Traffic.PauseToolTip">فقط فهرست بسته‌ها را متوقف می‌کند؛ ضبط ادامه می‌یابد.</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Time">زمان</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Source">مبدأ</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Destination">مقصد</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Protocol">پروتکل</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Length">طول</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Process">فرایند</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Value">مقدار</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Bytes">بایت</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Packets">بسته‌ها</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.InBytes">ورودی (بایت)</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.OutBytes">خروجی (بایت)</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.TotalBytes">مجموع (بایت)</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.HostName">نام میزبان</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Country">کشور</sys:String>
+    <sys:String x:Key="Str.Traffic.Col.Organization">سازمان</sys:String>
+    <sys:String x:Key="Str.Traffic.Details">جزئیات بسته</sys:String>
+    <sys:String x:Key="Str.Traffic.ProcessTraffic">ترافیک بر اساس فرایند</sys:String>
+    <sys:String x:Key="Str.Traffic.TopDestinations">مقصدهای برتر</sys:String>
+    <sys:String x:Key="Str.Traffic.GeoIpCredit">موقعیت‌یابی IP توسط DB-IP (db-ip.com)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.InitialStatus">IP یا نام رابط را وارد کنید (خالی = اولین دستگاه) و شروع را بزنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.Starting">در حال شروع ضبط زنده…</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.Running">در حال ضبط با {0} — {1} بسته، {2} حذف‌شده.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.Stopped">ضبط متوقف شد — {0} بسته، {1} حذف‌شده.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.Failed">ضبط زنده ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.UnknownError">خطای ناشناخته</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoIpLoading">GeoIP: در حال دانلود پایگاه‌های دادهٔ DB-IP (فقط بار اول)…</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoIpReady">GeoIP: پایگاه‌های دادهٔ DB-IP آماده‌اند — مقصدها به‌صورت محلی غنی‌سازی می‌شوند.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoIpPending">GeoIP: پایگاه‌های داده هنوز دانلود نشده‌اند — مقصدها بدون کشور/سازمان نمایش داده می‌شوند.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoIpFailed">GeoIP در دسترس نیست: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.SelectedSummary">{0} · {1} → {2} · {3} · {4} بایت</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ThroughputTitle">توان عملیاتی (بایت بر ثانیه)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ProcessTitle">ترافیک هر فرایند (بایت بر ثانیه)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ProtocolTitle">سهم پروتکل‌ها (بایت)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.DestinationsTitle">مقصدهای برتر (بایت)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.InSeries">ورودی</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.OutSeries">خروجی</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.UnitBytesPerSec">بایت بر ثانیه</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.UnitBytes">بایت</sys:String>
 </ResourceDictionary>

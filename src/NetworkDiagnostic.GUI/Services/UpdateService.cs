@@ -14,12 +14,16 @@ namespace NetworkDiagnostic.GUI.Services;
 /// and <see cref="LaunchInstaller"/> runs only from a separate, explicit user action after a
 /// successful, checksum-verified download.
 /// </summary>
-public sealed class UpdateService
+public sealed class UpdateService : IDisposable
 {
     public const string RepoUrl = "https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional";
     private const string ReleasesApi = "https://api.github.com/repos/ceaiz/NetworkDiagnosticSuiteProfessional/releases/latest";
 
     private readonly HttpClient _http;
+
+    // v2.4.0 (Phase 0, CA1001): owns its HttpClient. DI singleton — the
+    // container disposes it at shutdown.
+    public void Dispose() => _http.Dispose();
 
     public UpdateService() =>
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
@@ -150,7 +154,7 @@ public sealed class UpdateService
     /// a verified download) — updates are never launched silently or automatically.
     /// Returns false when the file is missing or the launch fails.
     /// </summary>
-    public bool LaunchInstaller(string path)
+    public static bool LaunchInstaller(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return false;
         try

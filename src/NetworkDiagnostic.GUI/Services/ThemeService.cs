@@ -60,25 +60,25 @@ public sealed class ThemeService(Core.Abstractions.ISettingsService settings)
 /// <summary>MessageBox and file-dialog wrappers so view models never touch UI classes directly.</summary>
 public sealed class DialogService
 {
-    public void Information(string message, string title = "Information") =>
+    public static void Information(string message, string title = "Information") =>
         MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information);
 
-    public void Warning(string message, string title = "Warning") =>
+    public static void Warning(string message, string title = "Warning") =>
         MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
 
-    public void Error(string message, string title = "Error") =>
+    public static void Error(string message, string title = "Error") =>
         MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Error);
 
-    public bool Confirm(string message, string title = "Please confirm") =>
+    public static bool Confirm(string message, string title = "Please confirm") =>
         MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
-    public string? PickOpenFile(string filter, string title = "Open file")
+    public static string? PickOpenFile(string filter, string title = "Open file")
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = filter, Title = title };
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 
-    public string? PickSaveFile(string filter, string fileName, string title = "Save file")
+    public static string? PickSaveFile(string filter, string fileName, string title = "Save file")
     {
         var dialog = new Microsoft.Win32.SaveFileDialog { Filter = filter, FileName = fileName, Title = title };
         return dialog.ShowDialog() == true ? dialog.FileName : null;
@@ -86,7 +86,7 @@ public sealed class DialogService
 
     /// <summary>Modal password prompt (v1.9.0) built in code so view models stay
     /// UI-free. Returns null when the user cancels or leaves the field empty.</summary>
-    public string? PromptPassword(string title, string prompt)
+    public static string? PromptPassword(string title, string prompt)
     {
         var box = new System.Windows.Controls.PasswordBox { Margin = new Thickness(0, 6, 0, 0) };
         var window = new Window
@@ -123,7 +123,7 @@ public sealed class DialogService
         return window.ShowDialog() == true ? result : null;
     }
 
-    public string? PickFolder(string title = "Select folder")
+    public static string? PickFolder(string title = "Select folder")
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {

@@ -12,7 +12,7 @@ namespace NetworkDiagnostic.GUI.Services;
 /// Local web dashboard (v1.2.0): a small read-only HTTP server bound to 127.0.0.1 that shows
 /// the live monitoring state and stored sessions in any browser. Never exposed to the network.
 /// </summary>
-public sealed class LocalDashboardService
+public sealed class LocalDashboardService : IDisposable
 {
     private readonly ISessionStore _sessions;
     private readonly MonitoringEngine _monitor;
@@ -63,8 +63,21 @@ public sealed class LocalDashboardService
     {
         try { _cts?.Cancel(); _listener?.Stop(); _listener?.Close(); } catch (Exception) { }
         _listener = null;
+        // v2.4.0 (Phase 0): the CTS was previously dropped undisposed on every stop.
+        try { _cts?.Dispose(); } catch (ObjectDisposedException) { }
         _cts = null;
         _notifier.SetStatus("Local dashboard stopped.");
+    }
+
+    // v2.4.0 (Phase 0, CA1001): owns a CTS and an HttpListener. DI singleton —
+    // the container disposes it at shutdown; teardown here is silent (no
+    // notifier calls during container disposal).
+    public void Dispose()
+    {
+        try { _cts?.Cancel(); _listener?.Stop(); _listener?.Close(); } catch (Exception) { }
+        _listener = null;
+        try { _cts?.Dispose(); } catch (ObjectDisposedException) { }
+        _cts = null;
     }
 
     private async Task AcceptLoopAsync(CancellationToken ct)
@@ -96,7 +109,7 @@ public sealed class LocalDashboardService
                     var list = await _sessions.ListSessionsAsync(new SessionFilter(null, null, null, null, 50));
                     await WriteJsonAsync(ctx, list);
                     break;
-                case var p when p.StartsWith("/api/session/"):
+                case var p when p.StartsWith("/api/session/", StringComparison.Ordinal):
                     var idPart = p["/api/session/".Length..];
                     if (long.TryParse(idPart, out var id))
                     {

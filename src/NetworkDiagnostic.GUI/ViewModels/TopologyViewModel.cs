@@ -15,6 +15,7 @@ namespace NetworkDiagnostic.GUI.ViewModels;
 
 public partial class TopologyViewModel : ObservableObject
 {
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
     private readonly INetworkInventoryService _inventory;
     private readonly ILanDiscoveryService _lan;
     private readonly ITopologyService _topology;
@@ -77,9 +78,9 @@ public partial class TopologyViewModel : ObservableObject
             _graph = await _topology.BuildAsync(inventory, hosts, ct);
             NodeSummaries.Clear();
             foreach (var node in _graph.Nodes)
-                NodeSummaries.Add(string.Format(LocalizationService.Get("Str.Vm.Topology.NodeSummary", "{0,-10} {1,-16} {2} {3}"), node.Kind, node.IpAddress, node.Reachable ? LocalizationService.Get("Str.Vm.Topology.Online", "online") : LocalizationService.Get("Str.Vm.Topology.Offline", "offline"), node.Label));
+                NodeSummaries.Add(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.NodeSummary", "{0,-10} {1,-16} {2} {3}"), node.Kind, node.IpAddress, node.Reachable ? LocalizationService.Get("Str.Vm.Topology.Online", "online") : LocalizationService.Get("Str.Vm.Topology.Offline", "offline"), node.Label));
             GraphReady?.Invoke(this, _graph);
-            StatusText = string.Format(LocalizationService.Get("Str.Vm.Topology.Built",
+            StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.Built",
                 "Topology built: {0} node(s), {1} link(s). Drag nodes, zoom with the wheel; green = ok, yellow = slow, red = down/critical."),
                 _graph.Nodes.Count, _graph.Edges.Count);
             if (IsLive) { _liveTimer.Start(); _rediscoveryTimer.Start(); } // restart the cycle after a manual rebuild
@@ -87,9 +88,9 @@ public partial class TopologyViewModel : ObservableObject
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            StatusText = string.Format(LocalizationService.Get("Str.Vm.Topology.DiscoveryFailed",
+            StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.DiscoveryFailed",
                 "Discovery failed: {0}"), ex.Message);
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Topology.DiscoveryFailedToast",
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.DiscoveryFailedToast",
                 "Topology discovery failed: {0}"), ex.Message), "Warning");
         }
         finally { IsBusy = false; }
@@ -116,7 +117,7 @@ public partial class TopologyViewModel : ObservableObject
             IsLive = true;
             _liveTimer.Start();
             _rediscoveryTimer.Start();
-            StatusText = string.Format(LocalizationService.Get("Str.Vm.Topology.LiveRunning",
+            StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.LiveRunning",
                 "Live node status running — every node is pinged every 5 seconds, and the LAN is re-discovered every {0} seconds."),
                 Math.Clamp(_settings.Current.TopologyRediscoverySeconds, 30, 3600));
             _ = ProbeNodesAsync();
@@ -163,10 +164,10 @@ public partial class TopologyViewModel : ObservableObject
                     NodeLiveStatus?.Invoke(this, (node.Id, ms is not null, ms));
                     for (var i = 0; i < NodeSummaries.Count; i++)
                         if (NodeSummaries[i].Contains(node.IpAddress, StringComparison.Ordinal))
-                            NodeSummaries[i] = string.Format(LocalizationService.Get("Str.Vm.Topology.NodeSummary", "{0,-10} {1,-16} {2} {3}"), node.Kind, node.IpAddress, ms is not null ? LocalizationService.Get("Str.Vm.Topology.Online", "online") : LocalizationService.Get("Str.Vm.Topology.Offline", "offline"), node.Label);
+                            NodeSummaries[i] = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.NodeSummary", "{0,-10} {1,-16} {2} {3}"), node.Kind, node.IpAddress, ms is not null ? LocalizationService.Get("Str.Vm.Topology.Online", "online") : LocalizationService.Get("Str.Vm.Topology.Offline", "offline"), node.Label);
                 }
-                StatusText = string.Format(LocalizationService.Get("Str.Vm.Topology.LiveUpdated",
-                    "Live status updated at {0} — colors reflect the latest probe."), DateTime.Now.ToString("HH:mm:ss"));
+                StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.LiveUpdated",
+                    "Live status updated at {0} — colors reflect the latest probe."), DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture));
             });
         }
         catch (Exception)
@@ -194,13 +195,13 @@ public partial class TopologyViewModel : ObservableObject
     public void SelectNode(TopologyNode node)
     {
         SelectedNodeDetails = node.Label
-            + "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailIp", "IP: {0}"), node.IpAddress)
-            + "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailType", "Type: {0}"), node.Kind)
-            + "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailStatus", "Status: {0}"), node.Reachable ? LocalizationService.Get("Str.Vm.Topology.DetailOnlineMeasured", "online (measured)") : LocalizationService.Get("Str.Vm.Topology.DetailOfflineUnverified", "offline / not verified"))
-            + "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailHealth", "Health: {0}"), node.Health)
-            + (node.MacAddress is null ? "" : "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailMac", "MAC: {0}"), node.MacAddress))
-            + (node.MacAddress is null ? "" : "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailVendor", "Vendor: {0}"), Network.MacVendorService.Lookup(node.MacAddress).Vendor ?? LocalizationService.Get("Str.Vm.Topology.DetailUnknownVendor", "unknown")))
-            + (node.LatencyMs.HasValue ? "\n" + string.Format(LocalizationService.Get("Str.Vm.Topology.DetailLatency", "Latency: {0:F1} ms"), node.LatencyMs.Value) : "");
+            + "\n" + string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.DetailIp", "IP: {0}"), node.IpAddress)
+            + "\n" + string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.DetailType", "Type: {0}"), node.Kind)
+            + "\n" + string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.DetailStatus", "Status: {0}"), node.Reachable ? LocalizationService.Get("Str.Vm.Topology.DetailOnlineMeasured", "online (measured)") : LocalizationService.Get("Str.Vm.Topology.DetailOfflineUnverified", "offline / not verified"))
+            + "\n" + string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.DetailHealth", "Health: {0}"), node.Health)
+            + (node.MacAddress is null ? "" : "\n" + string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.DetailMac", "MAC: {0}"), node.MacAddress))
+            + (node.MacAddress is null ? "" : "\n" + string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.DetailVendor", "Vendor: {0}"), Network.MacVendorService.Lookup(node.MacAddress).Vendor ?? LocalizationService.Get("Str.Vm.Topology.DetailUnknownVendor", "unknown")))
+            + (node.LatencyMs.HasValue ? "\n" + string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.DetailLatency", "Latency: {0:F1} ms"), node.LatencyMs.Value) : "");
     }
 
     /// <summary>Freezes the current graph as a stored topology snapshot (v2.2.0).</summary>
@@ -215,7 +216,7 @@ public partial class TopologyViewModel : ObservableObject
         }
         if (_snapshotStore is null)
         {
-            SnapshotDiffText = string.Format(LocalizationService.Get("Str.Vm.Topology.SaveFailed",
+            SnapshotDiffText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.SaveFailed",
                 "Could not save the topology snapshot: {0}"), LocalizationService.Get("Str.Vm.Topology.StorageUnavailable", "snapshot storage is unavailable"));
             return;
         }
@@ -223,7 +224,7 @@ public partial class TopologyViewModel : ObservableObject
         {
             var taken = DateTimeOffset.UtcNow;
             await _snapshotStore.SaveTopologySnapshotAsync(_graph, taken);
-            SnapshotDiffText = string.Format(LocalizationService.Get("Str.Vm.Topology.Saved",
+            SnapshotDiffText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.Saved",
                 "Topology snapshot saved ({0} node(s))."), _graph.Nodes.Count);
             _diagnostics?.Add(DiagnosticsCategories.Topology,
                 $"Topology snapshot saved ({_graph.Nodes.Count} node(s)).");
@@ -231,7 +232,7 @@ public partial class TopologyViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            SnapshotDiffText = string.Format(LocalizationService.Get("Str.Vm.Topology.SaveFailed",
+            SnapshotDiffText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.SaveFailed",
                 "Could not save the topology snapshot: {0}"), ex.Message);
             _diagnostics?.Add(DiagnosticsCategories.Topology, "Topology snapshot save failed: " + ex.Message);
         }
@@ -250,7 +251,7 @@ public partial class TopologyViewModel : ObservableObject
         }
         if (_snapshotStore is null)
         {
-            SnapshotDiffText = string.Format(LocalizationService.Get("Str.Vm.Topology.CompareFailed",
+            SnapshotDiffText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.CompareFailed",
                 "Topology comparison failed: {0}"), LocalizationService.Get("Str.Vm.Topology.StorageUnavailable", "snapshot storage is unavailable"));
             return;
         }
@@ -276,9 +277,9 @@ public partial class TopologyViewModel : ObservableObject
             {
                 var lines = new List<string>
                 {
-                    string.Format(LocalizationService.Get("Str.Vm.Topology.DiffSummary",
+                    string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.DiffSummary",
                         "Compared with the snapshot saved at {0}: {1} added, {2} removed, {3} changed."),
-                        record.TakenUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),
+                        record.TakenUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture),
                         diff.Added.Count, diff.Removed.Count, diff.Changed.Count)
                 };
                 lines.AddRange(diff.Added.Select(a => "+ " + a));
@@ -291,7 +292,7 @@ public partial class TopologyViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            SnapshotDiffText = string.Format(LocalizationService.Get("Str.Vm.Topology.CompareFailed",
+            SnapshotDiffText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.CompareFailed",
                 "Topology comparison failed: {0}"), ex.Message);
             _diagnostics?.Add(DiagnosticsCategories.Topology, "Topology comparison failed: " + ex.Message);
         }
@@ -324,15 +325,15 @@ public partial class TopologyViewModel : ObservableObject
                 }),
                 edges = _graph.Edges.Select(e => new { e.FromId, e.ToId, e.Relation, e.Verified })
             };
-            await File.WriteAllTextAsync(file, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+            await File.WriteAllTextAsync(file, JsonSerializer.Serialize(payload, IndentedJsonOptions));
             OutputPaths.WriteRunManifest(run, "Network topology (Topology section)", AppVersion.Value);
             TopologyExportRequested?.Invoke(this, run);
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Topology.Exported",
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Topology.Exported",
                 "Topology exported: {0}"), OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.ExportFailed",
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.ExportFailed",
                 "Export failed: {0}"), ex.Message), "Critical");
         }
     }

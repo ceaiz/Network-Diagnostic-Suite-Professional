@@ -15,6 +15,7 @@ namespace NetworkDiagnostic.GUI.ViewModels;
 
 public partial class MonitoringViewModel : ObservableObject
 {
+    private static readonly System.Text.Json.JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
     private readonly MonitoringEngine _engine;
     private readonly MultiTargetMonitor _multiTarget;
     private readonly ISessionStore _sessions;
@@ -58,7 +59,7 @@ public partial class MonitoringViewModel : ObservableObject
         {
             _diagnostics?.Add("Monitoring", $"Monitoring engine fault: {ex.GetType().Name}: {ex.Message}");
             _ = App.Current.Dispatcher.InvokeAsync(() =>
-                _notifier.SetStatus(string.Format(
+                _notifier.SetStatus(string.Format(CultureInfo.CurrentCulture, 
                     LocalizationService.Get("Str.Vm.Monitoring.Warning", "Monitoring warning: {0} — the loop continues."),
                     ex.GetType().Name)));
         };
@@ -70,11 +71,11 @@ public partial class MonitoringViewModel : ObservableObject
             PauseEnabled = state == MonitoringState.Running;
             ResumeEnabled = state == MonitoringState.Paused;
             StopEnabled = state != MonitoringState.Stopped;
-            _notifier.SetStatus(string.Format(
+            _notifier.SetStatus(string.Format(CultureInfo.CurrentCulture, 
                 LocalizationService.Get("Str.Vm.Monitoring.State", "Monitoring {0}."),
                 state.ToString().ToLowerInvariant()));
         });
-        _intervalText = _settings.Current.MonitorIntervalSeconds.ToString();
+        _intervalText = _settings.Current.MonitorIntervalSeconds.ToString(CultureInfo.CurrentCulture);
     }
 
     [ObservableProperty] private string _gatewayTarget = "";
@@ -121,7 +122,7 @@ public partial class MonitoringViewModel : ObservableObject
         if (!classification.HasIssue || classification.Gateway is null) return null;
         var reasons = new List<string>();
         if (classification.IsSameAsInternet)
-            reasons.Add(string.Format(LocalizationService.Get("Str.Vm.Monitoring.GatewayReasonSameAsInternet",
+            reasons.Add(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.GatewayReasonSameAsInternet",
                 "it is the same target as the Internet probe ('{0}')"), classification.Internet));
         if (classification.Issues.HasFlag(GatewayTargetIssues.PublicHostname))
             reasons.Add(LocalizationService.Get("Str.Vm.Monitoring.GatewayReasonPublicHostname",
@@ -132,7 +133,7 @@ public partial class MonitoringViewModel : ObservableObject
         if (reasons.Count == 0) return GatewayTargetClassifier.BuildWarning(classification);
         try
         {
-            return string.Format(LocalizationService.Get("Str.Vm.Monitoring.GatewayWarningTemplate",
+            return string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.GatewayWarningTemplate",
                 "Gateway target '{0}' looks wrong: {1}. Gateway and Internet will measure nearly the same path, so LAN latency/jitter warnings may mislead. Use your router's private IP (for example 192.168.1.1) as the gateway target, or leave it empty for auto-detection."),
                 classification.Gateway, string.Join("; ", reasons));
         }
@@ -149,7 +150,7 @@ public partial class MonitoringViewModel : ObservableObject
     {
         try
         {
-            return string.Format(LocalizationService.Get("Str.Vm.Monitoring.GatewayPlausibilityWarning",
+            return string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.GatewayPlausibilityWarning",
                 "Gateway latency is implausibly high for a LAN hop (median {0:F0} ms over the recent samples, LAN threshold {1:F0} ms) and tracks the Internet latency closely — the gateway target is probably a public host, so Gateway and Internet are measuring nearly the same path and LAN latency/jitter warnings may mislead."),
                 gatewayMedianMs, GatewayTargetClassifier.LanPlausibilityThresholdMs);
         }
@@ -265,8 +266,8 @@ public partial class MonitoringViewModel : ObservableObject
             row.Group = snapshot.Group;
             row.Status = snapshot.Status.ToString();
             row.Error = sample.Outcome.Error ?? "";
-            row.LatencyText = snapshot.LastLatencyMs is { } ms ? string.Format(LocalizationService.Get("Str.Vm.Monitoring.LatencyMs", "{0:F1} ms"), ms) : "—";
-            row.LastChecked = snapshot.LastCheckedUtc?.ToLocalTime().ToString("HH:mm:ss") ?? "—";
+            row.LatencyText = snapshot.LastLatencyMs is { } ms ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.LatencyMs", "{0:F1} ms"), ms) : "—";
+            row.LastChecked = snapshot.LastCheckedUtc?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture) ?? "—";
         });
     }
 
@@ -293,7 +294,7 @@ public partial class MonitoringViewModel : ObservableObject
         _diagnostics?.Add(DiagnosticsCategories.MultiTarget, $"Multi-target monitor fault: {ex.GetType().Name}: {ex.Message}");
         _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
-            MultiTargetStatusMessage = string.Format(
+            MultiTargetStatusMessage = string.Format(CultureInfo.CurrentCulture, 
                 LocalizationService.Get("Str.Vm.Monitoring.MultiTargetFault", "Multi-target monitor fault: {0}"), ex.Message);
             _notifier.SetStatus(MultiTargetStatusMessage);
         });
@@ -334,7 +335,7 @@ public partial class MonitoringViewModel : ObservableObject
         catch (Exception ex)
         {
             MultiTargetState = "Error";
-            MultiTargetStatusMessage = string.Format(
+            MultiTargetStatusMessage = string.Format(CultureInfo.CurrentCulture, 
                 LocalizationService.Get("Str.Vm.Monitoring.MultiTargetError", "Multi-target monitor: {0}"), ex.Message);
             _diagnostics?.Add(DiagnosticsCategories.MultiTarget, "Multi-target start failed: " + ex.Message);
             _notifier.ShowToast(MultiTargetStatusMessage, "Warning");
@@ -372,7 +373,7 @@ public partial class MonitoringViewModel : ObservableObject
         if (config.IntervalSeconds is { } profileInterval)
         {
             interval = profileInterval;
-            IntervalText = profileInterval.ToString();
+            IntervalText = profileInterval.ToString(CultureInfo.CurrentCulture);
         }
         else if (!TryGetIntervalSeconds(out interval))
         {
@@ -422,9 +423,9 @@ public partial class MonitoringViewModel : ObservableObject
                 alertsSuppressed: ts => MaintenanceSchedule.IsSuppressed(
                     TimeZoneInfo.ConvertTime(ts, TimeZoneInfo.Local), _settings.Current.MaintenanceWindows));
             _notifier.ShowToast(config.FromProfile
-                ? string.Format(LocalizationService.Get("Str.Vm.Monitoring.StartedProfile",
+                ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.StartedProfile",
                     "Monitoring started (interval {0} s, profile '{1}')."), interval, config.ProfileName)
-                : string.Format(LocalizationService.Get("Str.Vm.Monitoring.Started",
+                : string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.Started",
                     "Monitoring started (interval {0} s)."), interval), "Good");
         }
         catch (InvalidOperationException ex)
@@ -454,7 +455,7 @@ public partial class MonitoringViewModel : ObservableObject
             try
             {
                 await _sessions.CompleteSessionAsync(_sessionId, (int)Math.Round(StabilityScore), $"Samples: {SampleCount}; availability {availability:F1}%");
-                _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.StoppedSession",
+                _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.StoppedSession",
                     "Monitoring stopped — session saved (id {0})."), _sessionId), "Informational");
             }
             catch (Exception ex)
@@ -498,14 +499,14 @@ public partial class MonitoringViewModel : ObservableObject
                 events = Events.Select(e => new { e.Time, e.Severity, e.Category, e.Message })
             };
             await System.IO.File.WriteAllTextAsync(file, System.Text.Json.JsonSerializer.Serialize(snapshot,
-                new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.Exported",
+                IndentedJsonOptions));
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.Exported",
                 "Monitoring snapshot exported: {0}"), OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory)), "Good");
             OutputPaths.Reveal(run);
         }
         catch (Exception ex)
         {
-            _notifier.ShowToast(string.Format(LocalizationService.Get("Str.Vm.Monitoring.ExportFailed",
+            _notifier.ShowToast(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.ExportFailed",
                 "Export failed: {0}"), ex.Message), "Critical");
         }
     }
@@ -513,7 +514,7 @@ public partial class MonitoringViewModel : ObservableObject
     private static object SeriesToArray(TimeSeriesBuffer buffer)
     {
         var snap = buffer.SnapshotArray();
-        return snap.Select(p => new { time = p.Time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"), value = Math.Round(p.Value, 3) });
+        return snap.Select(p => new { time = p.Time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture), value = Math.Round(p.Value, 3) });
     }
 
     private void OnSample(object? sender, MonitorSampleModel sample)
@@ -563,7 +564,7 @@ public partial class MonitoringViewModel : ObservableObject
     {
         _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
-            Events.Insert(0, new EventRow(e.Timestamp.ToLocalTime().ToString("HH:mm:ss"), e.SeverityName, e.CategoryName, e.Message));
+            Events.Insert(0, new EventRow(e.Timestamp.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), e.SeverityName, e.CategoryName, e.Message));
             while (Events.Count > 100) Events.RemoveAt(Events.Count - 1);
             _notifier.ShowToast(e.Message, e.SeverityName);
         });
