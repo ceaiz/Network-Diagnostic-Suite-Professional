@@ -145,6 +145,24 @@ Section "Uninstall"
   Pop $0
   ${If} $0 == 0
     nsExec::ExecToLog 'sc stop "${SVCNAME}"'
+    ; v2.5 audit fix: 'sc stop' is asynchronous — wait (bounded, ~20 s) for
+    ; the service to actually reach STOPPED before deleting it and removing
+    ; its files, instead of racing a still-running service (locked files
+    ; made the deletes below silently no-op, leaving a partial install).
+    StrCpy $1 0
+    ${Do}
+      IntOp $1 $1 + 1
+      ${If} $1 > 20
+        ${ExitDo}
+      ${EndIf}
+      nsExec::ExecToStack 'cmd /c sc query "${SVCNAME}" | find "STOPPED"'
+      Pop $0
+      Pop $2
+      ${If} $0 == 0
+        ${ExitDo}
+      ${EndIf}
+      Sleep 1000
+    ${Loop}
     nsExec::ExecToLog 'sc delete "${SVCNAME}"'
   ${EndIf}
 

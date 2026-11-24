@@ -42,7 +42,11 @@ public partial class TimelinePage : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(TimelineViewModel.StatusText) or nameof(TimelineViewModel.SelectedSeverity))
+        // v2.5 audit fix: SelectedCategory changes now refresh the timeline
+        // (they silently did nothing before), and StatusText no longer
+        // triggers a refresh — RefreshAsync sets StatusText itself, so the
+        // old trigger caused one redundant self-refresh after every run.
+        if (e.PropertyName is nameof(TimelineViewModel.SelectedSeverity) or nameof(TimelineViewModel.SelectedCategory))
             Dispatcher.BeginInvoke(() => _ = ((TimelineViewModel)DataContext).RefreshCommand.ExecuteAsync(null));
     }
 }

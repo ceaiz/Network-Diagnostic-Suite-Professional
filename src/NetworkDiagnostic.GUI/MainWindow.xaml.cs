@@ -31,17 +31,23 @@ public partial class MainWindow : Window
         PreviewKeyDown += OnPreviewKeyDown;
     }
 
+    private bool _loadedOnce;
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         TryApplyMicaBackdrop();
         ApplyFlowDirection();
+        RefreshDashboardStatus();
+        // v2.5 audit fix: Loaded can fire again after a hide-to-tray/show
+        // cycle; the subscriptions below must be attached exactly once.
+        if (_loadedOnce) return;
+        _loadedOnce = true;
         try
         {
             var localization = App.GetService<LocalizationService>();
             localization.LanguageChanged += (_, _) => ApplyFlowDirection();
         }
         catch (InvalidOperationException) { /* localization is optional at design time */ }
-        RefreshDashboardStatus();
         _dashboardStatusTimer.Tick += (_, _) => RefreshDashboardStatus();
         _dashboardStatusTimer.Start();
     }

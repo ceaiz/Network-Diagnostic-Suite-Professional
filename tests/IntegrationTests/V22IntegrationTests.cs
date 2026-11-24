@@ -124,6 +124,7 @@ public sealed class V22DashboardControlRouteTests
             Assert.Contains("https", ex.Message);
             Assert.False(server.IsRunning);
         }
+        finally { server.Dispose(); }
     }
 }
 

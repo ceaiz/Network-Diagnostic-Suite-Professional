@@ -17,13 +17,16 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IUiNotifier _notifier;
     private readonly INotificationService _notifications;
     private readonly TelegramStatusService _telegramStatus;
+    private readonly AppDiagnosticsLog? _diagnostics;
 
     public SettingsViewModel(ISettingsService settings, ISessionStore sessions,
         IUiNotifier notifier,
-        INotificationService notifications, TelegramStatusService telegramStatus)
+        INotificationService notifications, TelegramStatusService telegramStatus,
+        AppDiagnosticsLog? diagnostics = null)
     {
         _settings = settings; _sessions = sessions; _notifier = notifier;
         _notifications = notifications; _telegramStatus = telegramStatus;
+        _diagnostics = diagnostics;
         // v2.2.0: the last real/test notification attempt is shown in the
         // notifications section and kept live as attempts complete.
         _notifications.AttemptCompleted += (_, _) => _ = App.Current.Dispatcher.InvokeAsync(RefreshNotificationStatus);
@@ -542,7 +545,7 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Save()
+    private async Task SaveAsync()
     {
         // v2.2.0 (A3b): a TcpPort target with a port outside 1–65535 blocks the
         // save with a status message naming the target — it must not persist
@@ -571,10 +574,19 @@ public partial class SettingsViewModel : ObservableObject
             App.GetService<ThemeService>().ApplyTheme(Theme);
             App.GetService<LocalizationService>().Apply(GuiLanguage);
         }
-        catch (Exception) { /* theme/language apply is best-effort */ }
+        catch (Exception ex)
+        {
+            // Theme/language apply is best-effort — but no longer silent
+            // (v2.5 audit).
+            _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                $"Theme/language apply after save failed: {ex.GetType().Name}: {ex.Message}");
+        }
+        // v2.5 audit fix: the dashboard restart used to be fire-and-forget
+        // (stop and start raced each other); await stop before start, the
+        // same pattern ToggleDashboardAsync already used.
         var dashboard = App.GetService<WebDashboardService>();
-        _ = dashboard.StopAsync();
-        if (DashboardEnabled) _ = dashboard.StartAsync();
+        await dashboard.StopAsync();
+        if (DashboardEnabled) await dashboard.StartAsync();
         RefreshDashboardStatus();
         // v2.1.0 live toggles: Telegram /status polling and the floating widget
         // follow the saved switches without an app restart.
@@ -828,15 +840,21 @@ public partial class SettingsViewModel : ObservableObject
                 var appData = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "NetworkDiagnosticSuiteProfessional");
                 var logsDir = System.IO.Path.Combine(appData, "logs");
-                if (System.IO.Directory.Exists(logsDir))
+                // v2.5 audit fix: the log copy and the zip ran synchronously
+                // on the UI thread and froze the window; both move to the
+                // thread pool.
+                await Task.Run(() =>
                 {
-                    var newestLog = new System.IO.DirectoryInfo(logsDir).GetFiles()
-                        .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
-                    newestLog?.CopyTo(System.IO.Path.Combine(staging, "latest.log"), overwrite: true);
-                }
+                    if (System.IO.Directory.Exists(logsDir))
+                    {
+                        var newestLog = new System.IO.DirectoryInfo(logsDir).GetFiles()
+                            .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
+                        newestLog?.CopyTo(System.IO.Path.Combine(staging, "latest.log"), overwrite: true);
+                    }
+                });
                 await _sessions.BackupDatabaseAsync(System.IO.Path.Combine(staging, "data-backup.db"));
                 var zipPath = System.IO.Path.Combine(root, $"support-bundle-{stamp}.zip");
-                System.IO.Compression.ZipFile.CreateFromDirectory(staging, zipPath);
+                await Task.Run(() => System.IO.Compression.ZipFile.CreateFromDirectory(staging, zipPath));
                 _notifier.ShowToast($"Support bundle saved: {zipPath}", "Good");
                 _notifier.SetStatus("Support bundle collected.");
             }

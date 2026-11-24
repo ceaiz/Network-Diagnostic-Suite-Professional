@@ -113,6 +113,10 @@ public sealed class DashboardHttpServer : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        // v2.5 audit fix: Dispose used to skip the SSE client teardown that
+        // StopAsync performs, leaving connected clients' writer tasks parked
+        // on ReadAllAsync with their responses open. Run the same teardown.
+        TeardownClients();
         try { _cancellation?.Cancel(); } catch (ObjectDisposedException) { }
         try { _listener?.Stop(); _listener?.Close(); } catch (Exception) { }
         _listener = null;
@@ -120,8 +124,29 @@ public sealed class DashboardHttpServer : IDisposable
         _cancellation = null;
     }
 
+    /// <summary>Completes every SSE client's channel and cancels its link
+    /// token so writer tasks exit. Shared by StopAsync and Dispose.</summary>
+    private List<SseClient> TeardownClients()
+    {
+        List<SseClient> clients;
+        lock (_clientsSync)
+        {
+            clients = [.. _clients.Values];
+            _clients.Clear();
+        }
+        foreach (var client in clients)
+        {
+            try { client.Channel.Writer.TryComplete(); } catch (Exception) { }
+            try { client.Link.Cancel(); } catch (ObjectDisposedException) { }
+        }
+        return clients;
+    }
+
     public void Start()
     {
+        // v2.5 audit fix: a disposed server must not restart (its teardown
+        // state can never be disposed a second time).
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (IsRunning) return;
         _cancellation = new CancellationTokenSource();
         var listener = new HttpListener();
@@ -136,6 +161,8 @@ public sealed class DashboardHttpServer : IDisposable
         catch (Exception ex)
         {
             _options.Log?.Invoke($"Warning: Dashboard listener failed to start on {Scheme} port {_options.Port}: {ex.GetType().Name}: {ex.Message}");
+            // v2.5 audit fix: the failed listener itself was leaked here.
+            try { listener.Close(); } catch (Exception) { }
             _cancellation.Dispose();
             _cancellation = null;
             throw new InvalidOperationException($"Dashboard could not listen on {Scheme} port {_options.Port}: {ex.Message}", ex);
@@ -154,17 +181,7 @@ public sealed class DashboardHttpServer : IDisposable
         _listener = null;
         try
         {
-            List<SseClient> clients;
-            lock (_clientsSync)
-            {
-                clients = [.. _clients.Values];
-                _clients.Clear();
-            }
-            foreach (var client in clients)
-            {
-                try { client.Channel.Writer.TryComplete(); } catch (Exception) { }
-                try { client.Link.Cancel(); } catch (ObjectDisposedException) { }
-            }
+            var clients = TeardownClients();
             _cancellation?.Cancel();
             listener.Stop();
             listener.Close();
@@ -538,7 +555,8 @@ public sealed class DashboardHttpServer : IDisposable
         {
             var snapshot = await Safe(_options.SnapshotProvider, ct);
             client.Channel.Writer.TryWrite($"data: {JsonSerializer.Serialize(snapshot, JsonOpts)}\n\n");
-            await Task.WhenAny(client.WriterTask, Task.Delay(Timeout.Infinite, ct));
+            // WaitAsync instead of WhenAny+Task.Delay (CA2027 pattern, v2.5 audit).
+            await client.WriterTask.WaitAsync(ct);
         }
         catch (Exception) when (ct.IsCancellationRequested)
         {

@@ -93,6 +93,7 @@ public sealed class ProcessAttributionService : IDisposable
 {
     private readonly TimeSpan _pollInterval;
     private readonly ConcurrentDictionary<int, string?> _nameCache = new();
+    private readonly object _timerGate = new();
     private Timer? _timer;
     private ConnectionTableSnapshot _snapshot = ConnectionTableSnapshot.Empty;
     private bool _disposed;
@@ -112,17 +113,23 @@ public sealed class ProcessAttributionService : IDisposable
     /// <summary>Starts polling. Idempotent. No-op off Windows (snapshot stays empty).</summary>
     public void Start()
     {
-        if (_disposed || _timer is not null) return;
-        if (!OperatingSystem.IsWindows()) return;
-        Refresh();
-        _timer = new Timer(_ => Refresh(), null, _pollInterval, _pollInterval);
+        lock (_timerGate)
+        {
+            if (_disposed || _timer is not null) return;
+            if (!OperatingSystem.IsWindows()) return;
+            Refresh();
+            _timer = new Timer(_ => Refresh(), null, _pollInterval, _pollInterval);
+        }
     }
 
     /// <summary>Stops polling. Idempotent.</summary>
     public void Stop()
     {
-        _timer?.Dispose();
-        _timer = null;
+        lock (_timerGate)
+        {
+            _timer?.Dispose();
+            _timer = null;
+        }
     }
 
     /// <summary>Tries to attribute a packet to a process.</summary>

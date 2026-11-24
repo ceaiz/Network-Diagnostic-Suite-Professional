@@ -125,6 +125,13 @@ public sealed class HttpProbeService : IHttpProbeService
                 status, reason, bytes, tlsVersion, certSubject, certIssuer, certExpires, headers,
                 success ? null : $"HTTP status {(int)response.StatusCode} {response.ReasonPhrase}", started);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // v2.5 audit fix: caller cancellation is not a failed probe —
+            // HttpClient.Timeout also surfaces as TaskCanceledException, so
+            // only the caller's own token distinguishes the two.
+            throw;
+        }
         catch (Exception ex) when (ex is HttpRequestException or SocketException or AuthenticationException or IOException
             or TaskCanceledException or UriFormatException or InvalidOperationException or TimeoutException)
         {
@@ -162,6 +169,10 @@ public sealed class HttpProbeService : IHttpProbeService
                 ssl.SslProtocol.ToString(), chain,
                 cert is null ? "The server did not present a certificate."
                     : expires <= DateTimeOffset.UtcNow ? "The certificate is expired." : null);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw; // caller cancellation is not a certificate failure (v2.5 audit)
         }
         catch (Exception ex) when (ex is SocketException or AuthenticationException or IOException
             or TaskCanceledException or ArgumentException or TimeoutException or InvalidOperationException)
@@ -250,6 +261,10 @@ public sealed class BandwidthTestService : IBandwidthTestService
             upMbps = totalBytes * 8d / upSec / 1_000_000d;
             upBytes = totalBytes;
             return new BandwidthResultModel(downMbps, upMbps, downSec, upSec, downBytes, upBytes, stability, Endpoint, null, started);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw; // caller cancellation is not a failed bandwidth test (v2.5 audit)
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidOperationException)
         {

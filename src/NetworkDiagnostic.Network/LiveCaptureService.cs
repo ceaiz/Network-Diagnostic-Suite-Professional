@@ -9,14 +9,39 @@ using LinkLayers = PacketDotNet.LinkLayers;
 namespace NetworkDiagnostic.Network;
 
 /// <summary>
+/// Why a live-capture start (or a running capture) failed. The UI maps each
+/// kind to a plain localized message; the technical detail travels separately
+/// in <see cref="LiveCaptureService.LastErrorDetail"/> for the diagnostics log.
+/// </summary>
+public enum CaptureFailureKind
+{
+    /// <summary>No failure.</summary>
+    None,
+    /// <summary>No pcap driver (Npcap/libpcap) is installed or running.</summary>
+    DriverMissing,
+    /// <summary>The pcap driver reported no capture devices.</summary>
+    NoDevices,
+    /// <summary>The requested interface matched no capture device.</summary>
+    InterfaceNotFound,
+    /// <summary>The requested interface value cannot be used (not an IP, not a device).</summary>
+    InvalidInterface,
+    /// <summary>The raw-socket fallback needs an elevated (administrator) process.</summary>
+    ElevationRequired,
+    /// <summary>Capture is not supported on this platform.</summary>
+    UnsupportedPlatform,
+    /// <summary>Any other backend failure; see the detail text.</summary>
+    BackendError,
+}
+
+/// <summary>
 /// Streaming live-capture engine for the Traffic Inspector. Mirrors
 /// <see cref="PacketCaptureService"/>'s backend strategy — SharpPcap first,
 /// Windows raw-socket (SIO_RCVALL, LINKTYPE_RAW) fallback — but instead of
 /// writing a file it decodes every frame, attributes it to a process, and
 /// feeds <see cref="Buffer"/> and <see cref="Aggregator"/>. Capture problems
-/// never throw: they set <see cref="LastError"/> and leave
-/// <see cref="IsRunning"/> false. The per-packet path only decodes, matches
-/// against the in-memory attribution snapshot, and updates in-memory stores.
+/// never throw: they set <see cref="FailureKind"/>/<see cref="LastErrorDetail"/>
+/// and leave <see cref="IsRunning"/> false. The per-packet path only decodes,
+/// matches against the in-memory attribution snapshot, and updates in-memory stores.
 /// </summary>
 public sealed class LiveCaptureService : IDisposable
 {
@@ -31,8 +56,24 @@ public sealed class LiveCaptureService : IDisposable
     /// <summary>True while a capture backend is running.</summary>
     public bool IsRunning { get; private set; }
 
-    /// <summary>Last capture error, or null when the last start succeeded.</summary>
+    /// <summary>Last capture error (technical detail), or null when the last start succeeded.
+    /// Kept for the diagnostics log; the UI displays <see cref="FailureKind"/> instead.</summary>
     public string? LastError { get; private set; }
+
+    /// <summary>Technical detail of the last failure (exception text, backend
+    /// responses) for the diagnostics log. May be identical to <see cref="LastError"/>.</summary>
+    public string? LastErrorDetail { get; private set; }
+
+    /// <summary>Classified reason the last start/capture failed; None on success.</summary>
+    public CaptureFailureKind FailureKind { get; private set; } = CaptureFailureKind.None;
+
+    /// <summary>The interface value capture actually bound to (after any
+    /// auto-selection), or null when not running.</summary>
+    public string? ActiveInterface { get; private set; }
+
+    /// <summary>True when the requested interface was unusable and the active
+    /// adapter was auto-selected instead of failing the start.</summary>
+    public bool InterfaceAutoSelected { get; private set; }
 
     /// <summary>"SharpPcap", "RawSocket", or "None".</summary>
     public string? BackendUsed { get; private set; }
@@ -49,6 +90,10 @@ public sealed class LiveCaptureService : IDisposable
     /// <summary>
     /// Starts capture on the interface identified by an IP, a pcap device
     /// name, or a substring of the device name/description. Idempotent while running.
+    /// When the requested value is not an IP address and neither backend can
+    /// use it (e.g. the user typed a host name such as "soft98.ir" into the
+    /// Interface field), the active adapter is auto-selected and the start is
+    /// retried once with its address instead of failing outright.
     /// </summary>
     public async Task StartAsync(string interfaceIpOrName, CancellationToken ct = default)
     {
@@ -56,10 +101,19 @@ public sealed class LiveCaptureService : IDisposable
         lock (_gate)
         {
             if (IsRunning) return;
-            if (_disposed) return;
+            if (_disposed)
+            {
+                FailureKind = CaptureFailureKind.BackendError;
+                LastError = LastErrorDetail = "the capture service has been disposed";
+                return;
+            }
         }
 
         LastError = null;
+        LastErrorDetail = null;
+        FailureKind = CaptureFailureKind.None;
+        InterfaceAutoSelected = false;
+        ActiveInterface = null;
         BackendUsed = PacketCaptureService.BackendNone;
         RefreshLocalAddresses();
         Attribution.Start();
@@ -67,25 +121,41 @@ public sealed class LiveCaptureService : IDisposable
         var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         lock (_gate) { _cts = cts; }
 
-        // Backend 1: SharpPcap.
-        var sharpError = TryStartSharpPcap(interfaceIpOrName, cts);
-        if (sharpError is null)
+        var failure = TryStartOn(interfaceIpOrName, cts, out var backend);
+        if (failure is null)
         {
-            BackendUsed = PacketCaptureService.BackendSharpPcap;
+            BackendUsed = backend;
+            ActiveInterface = interfaceIpOrName;
             lock (_gate) { IsRunning = true; }
             return;
         }
 
-        // Backend 2: Windows raw socket.
-        var rawError = TryStartRawSocket(interfaceIpOrName, cts);
-        if (rawError is null)
+        // Auto-select retry: only meaningful when the requested value is not
+        // itself an IP address (a wrong-but-parseable IP is a real error).
+        if (!IPAddress.TryParse(interfaceIpOrName.Trim(), out _))
         {
-            BackendUsed = PacketCaptureService.BackendRawSocket;
-            lock (_gate) { IsRunning = true; }
-            return;
+            var auto = ResolveDefaultInterface();
+            if (!string.Equals(auto, interfaceIpOrName.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                var retryCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var retryFailure = TryStartOn(auto, retryCts, out var retryBackend);
+                if (retryFailure is null)
+                {
+                    cts.Dispose();
+                    lock (_gate) { _cts = retryCts; }
+                    BackendUsed = retryBackend;
+                    ActiveInterface = auto;
+                    InterfaceAutoSelected = true;
+                    lock (_gate) { IsRunning = true; }
+                    return;
+                }
+                retryCts.Dispose();
+                failure = retryFailure;
+            }
         }
 
-        LastError = $"Live capture failed. SharpPcap: {sharpError}. Raw socket: {rawError}.";
+        FailureKind = failure.Value.Kind;
+        LastError = LastErrorDetail = failure.Value.Detail;
         Attribution.Stop();
         cts.Dispose();
         lock (_gate)
@@ -94,6 +164,63 @@ public sealed class LiveCaptureService : IDisposable
             IsRunning = false;
         }
         await Task.CompletedTask.ConfigureAwait(false);
+    }
+
+    private readonly record struct CaptureFailure(CaptureFailureKind Kind, string Detail);
+
+    /// <summary>Tries SharpPcap, then the raw-socket fallback, on one interface value.</summary>
+    private CaptureFailure? TryStartOn(string interfaceIpOrName, CancellationTokenSource cts, out string backend)
+    {
+        backend = PacketCaptureService.BackendNone;
+        var sharpError = TryStartSharpPcap(interfaceIpOrName, cts);
+        if (sharpError is null)
+        {
+            backend = PacketCaptureService.BackendSharpPcap;
+            return null;
+        }
+
+        var rawError = TryStartRawSocket(interfaceIpOrName, cts);
+        if (rawError is null)
+        {
+            backend = PacketCaptureService.BackendRawSocket;
+            return null;
+        }
+
+        // Prefer the raw-socket failure kind when it is the actionable one
+        // (invalid value, elevation, platform); otherwise report SharpPcap's.
+        var kind = rawError.Value.Kind is CaptureFailureKind.InvalidInterface
+            or CaptureFailureKind.ElevationRequired or CaptureFailureKind.UnsupportedPlatform
+            ? rawError.Value.Kind
+            : sharpError.Value.Kind;
+        return new CaptureFailure(kind,
+            $"SharpPcap: {sharpError.Value.Detail} Raw socket: {rawError.Value.Detail}");
+    }
+
+    /// <summary>
+    /// The default capture interface: the first up, non-loopback IPv4 address,
+    /// or loopback when no such interface exists. Used when the user's
+    /// Interface field is empty or unusable.
+    /// </summary>
+    public static string ResolveDefaultInterface()
+    {
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up ||
+                    ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (ua.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                        return ua.Address.ToString();
+                }
+            }
+        }
+        catch (NetworkInformationException)
+        {
+            // Fall through to loopback: capture on loopback still works via SharpPcap.
+        }
+        return IPAddress.Loopback.ToString();
     }
 
     /// <summary>Stops capture and attribution polling. Idempotent.</summary>
@@ -109,6 +236,7 @@ public sealed class LiveCaptureService : IDisposable
             _cts = null;
             _captureTask = null;
             IsRunning = false;
+            ActiveInterface = null;
         }
 
         try { cts?.Cancel(); } catch (ObjectDisposedException) { /* already gone */ }
@@ -127,12 +255,12 @@ public sealed class LiveCaptureService : IDisposable
         cts?.Dispose();
     }
 
-    private string? TryStartSharpPcap(string interfaceIpOrName, CancellationTokenSource cts)
+    private CaptureFailure? TryStartSharpPcap(string interfaceIpOrName, CancellationTokenSource cts)
     {
         try
         {
-            var device = SelectPcapDevice(interfaceIpOrName, out var error);
-            if (device is null) return error;
+            var device = SelectPcapDevice(interfaceIpOrName, out var error, out var kind);
+            if (device is null) return new CaptureFailure(kind, error);
             device.Open(new DeviceConfiguration { Mode = DeviceModes.Promiscuous, ReadTimeout = 500 });
             _device = device;
             _captureTask = Task.Run(() => PcapLoop(device, cts.Token), CancellationToken.None);
@@ -142,7 +270,7 @@ public sealed class LiveCaptureService : IDisposable
         {
             try { _device?.Close(); } catch (Exception) { /* best effort */ }
             _device = null;
-            return $"{ex.GetType().Name}: {ex.Message}";
+            return new CaptureFailure(CaptureFailureKind.BackendError, $"{ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -158,28 +286,52 @@ public sealed class LiveCaptureService : IDisposable
             }
             catch (Exception ex)
             {
-                LastError = $"{ex.GetType().Name}: {ex.Message}";
+                // The backend died mid-capture: the service must not keep
+                // reporting IsRunning with a dead loop behind it (v2.5 audit).
+                if (!ct.IsCancellationRequested)
+                {
+                    FailureKind = CaptureFailureKind.BackendError;
+                    LastError = LastErrorDetail = $"{ex.GetType().Name}: {ex.Message}";
+                    lock (_gate) { IsRunning = false; }
+                }
                 return;
             }
             if (status != GetPacketStatus.PacketRead) continue;
             var raw = capture.GetPacket();
             if (raw?.Data is null || raw.Data.Length == 0) continue;
-            var kind = raw.LinkLayerType == LinkLayers.Raw ? LinkFrameKind.RawIp : LinkFrameKind.Ethernet;
+            var kind = MapLinkKind(raw.LinkLayerType);
             var timestamp = DateTimeOffset.FromUnixTimeSeconds((long)raw.Timeval.Seconds)
                 .AddMicroseconds((long)raw.Timeval.MicroSeconds);
             HandleFrame(raw.Data, kind, timestamp);
         }
     }
 
-    private string? TryStartRawSocket(string interfaceIpOrName, CancellationTokenSource cts)
+    /// <summary>
+    /// Maps a pcap link type to a decoder frame kind. Drivers report raw IP
+    /// under two different values — LINKTYPE_RAW (101, <see cref="LinkLayers.Raw"/>)
+    /// and DLT_RAW (12, <see cref="LinkLayers.RawLegacy"/>) — and both must be
+    /// honoured; v2.4.0 checked only 101, so DLT_RAW frames were parsed as
+    /// Ethernet and rendered as MAC-like hex strings of the IP header.
+    /// DLT_NULL/DLT_LOOP carry a 4-byte family header before the IP packet.
+    /// </summary>
+    public static LinkFrameKind MapLinkKind(LinkLayers link) => link switch
+    {
+        LinkLayers.Raw or LinkLayers.RawLegacy => LinkFrameKind.RawIp,
+        LinkLayers.Null or LinkLayers.Loop => LinkFrameKind.NullHeader,
+        _ => LinkFrameKind.Ethernet,
+    };
+
+    private CaptureFailure? TryStartRawSocket(string interfaceIpOrName, CancellationTokenSource cts)
     {
         if (!OperatingSystem.IsWindows())
         {
-            return $"the raw-socket fallback requires Windows; this host runs {System.Runtime.InteropServices.RuntimeInformation.OSDescription}";
+            return new CaptureFailure(CaptureFailureKind.UnsupportedPlatform,
+                $"the raw-socket fallback requires Windows; this host runs {System.Runtime.InteropServices.RuntimeInformation.OSDescription}");
         }
         if (!IPAddress.TryParse(interfaceIpOrName.Trim(), out var bindAddress))
         {
-            return $"the raw-socket fallback needs a local interface IP address, but '{interfaceIpOrName}' is not an IP address";
+            return new CaptureFailure(CaptureFailureKind.InvalidInterface,
+                $"the raw-socket fallback needs a local interface IP address, but '{interfaceIpOrName}' is not an IP address");
         }
         try
         {
@@ -191,7 +343,7 @@ public sealed class LiveCaptureService : IDisposable
         }
         catch (Exception ex)
         {
-            return $"{ex.GetType().Name}: {ex.Message}";
+            return new CaptureFailure(CaptureFailureKind.BackendError, $"{ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -208,7 +360,6 @@ public sealed class LiveCaptureService : IDisposable
             _socket = socket;
             socket.Bind(new IPEndPoint(bindAddress, 0));
             socket.IOControl(IOControlCode.ReceiveAll, BitConverter.GetBytes(1), null);
-            socket.ReceiveTimeout = 500;
             var buffer = new byte[65535];
             while (!ct.IsCancellationRequested)
             {
@@ -237,8 +388,15 @@ public sealed class LiveCaptureService : IDisposable
         }
         catch (Exception ex)
         {
-            LastError = $"{ex.GetType().Name}: {ex.Message} (raw sockets usually require an elevated/admin process)";
-            lock (_gate) { IsRunning = false; }
+            if (!ct.IsCancellationRequested)
+            {
+                FailureKind = ex is SocketException { SocketErrorCode: SocketError.AccessDenied }
+                    ? CaptureFailureKind.ElevationRequired
+                    : CaptureFailureKind.BackendError;
+                LastError = LastErrorDetail =
+                    $"{ex.GetType().Name}: {ex.Message} (raw sockets usually require an elevated/admin process)";
+                lock (_gate) { IsRunning = false; }
+            }
         }
         finally
         {
@@ -283,7 +441,7 @@ public sealed class LiveCaptureService : IDisposable
         _localAddresses = set;
     }
 
-    private static ILiveDevice? SelectPcapDevice(string interfaceIpOrName, out string error)
+    private static ILiveDevice? SelectPcapDevice(string interfaceIpOrName, out string error, out CaptureFailureKind kind)
     {
         CaptureDeviceList devices;
         try
@@ -292,17 +450,20 @@ public sealed class LiveCaptureService : IDisposable
         }
         catch (Exception ex)
         {
+            kind = CaptureFailureKind.DriverMissing;
             error = $"no pcap driver available ({ex.GetType().Name}: {ex.Message}); install Npcap on Windows or libpcap on Linux/macOS";
             return null;
         }
 
         if (devices is null || devices.Count == 0)
         {
+            kind = CaptureFailureKind.NoDevices;
             error = "no capture devices found — the Npcap/libpcap driver may not be installed or running";
             return null;
         }
 
         var wanted = interfaceIpOrName.Trim();
+        kind = CaptureFailureKind.None;
         if (wanted.Length == 0)
         {
             error = string.Empty;
@@ -326,6 +487,7 @@ public sealed class LiveCaptureService : IDisposable
             }
         }
 
+        kind = CaptureFailureKind.InterfaceNotFound;
         error = $"no capture device matches '{wanted}' ({devices.Count} device(s) available)";
         return null;
     }

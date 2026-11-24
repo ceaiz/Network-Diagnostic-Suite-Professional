@@ -856,7 +856,7 @@
     <sys:String x:Key="Str.Traffic.Title">بازرس زندهٔ ترافیک</sys:String>
     <sys:String x:Key="Str.Traffic.Interface">رابط:</sys:String>
     <sys:String x:Key="Str.Traffic.InterfaceToolTip">IP رابط یا نام دستگاه ضبط؛ برای استفاده از اولین دستگاه خالی بگذارید.</sys:String>
-    <sys:String x:Key="Str.Traffic.PauseToolTip">فقط فهرست بسته‌ها را متوقف می‌کند؛ ضبط ادامه می‌یابد.</sys:String>
+    <sys:String x:Key="Str.Traffic.PauseToolTip">نمایش (فهرست، شمارنده‌ها و نمودارها) را متوقف می‌کند؛ ضبط در پس‌زمینه ادامه می‌یابد.</sys:String>
     <sys:String x:Key="Str.Traffic.Col.Time">زمان</sys:String>
     <sys:String x:Key="Str.Traffic.Col.Source">مبدأ</sys:String>
     <sys:String x:Key="Str.Traffic.Col.Destination">مقصد</sys:String>
@@ -895,4 +895,25 @@
     <sys:String x:Key="Str.Vm.Traffic.OutSeries">خروجی</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.UnitBytesPerSec">بایت بر ثانیه</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.UnitBytes">بایت</sys:String>
+    <sys:String x:Key="Str.Traffic.FilterProtocol">پروتکل:</sys:String>
+    <sys:String x:Key="Str.Traffic.FilterProcess">فرایند:</sys:String>
+    <sys:String x:Key="Str.Traffic.FilterAddress">IP شامل:</sys:String>
+    <sys:String x:Key="Str.Traffic.AllProtocols">همهٔ پروتکل‌ها</sys:String>
+    <sys:String x:Key="Str.Traffic.AllProcesses">همهٔ فرایندها</sys:String>
+    <sys:String x:Key="Str.Traffic.ExportCsv">خروجی CSV</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.FilterSummary">{0} از {1} بسته با فیلترها مطابقت دارند.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.AutoSelectedNote">مقدار رابط قابل استفاده نبود، بنابراین آداپتور فعال ({0}) به‌صورت خودکار انتخاب شد.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrDriverMissing">ضبط زنده شروع نشد: درایور ضبط (Npcap) نصب نیست. Npcap را نصب کنید و دوباره تلاش کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrNoDevices">ضبط زنده شروع نشد: هیچ دستگاه ضبطی یافت نشد. بررسی کنید Npcap نصب و در حال اجرا باشد.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrInterface">ضبط زنده شروع نشد: رابط قابل استفاده نبود و هیچ آداپتور سالمی یافت نشد.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrElevation">ضبط زنده شروع نشد: مسیر ضبط جایگزین به دسترسی مدیر نیاز دارد. برنامه را به‌صورت مدیر اجرا کنید یا Npcap را نصب کنید.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrPlatform">ضبط زنده روی این سیستم پشتیبانی نمی‌شود.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrGeneric">ضبط زنده شروع نشد.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoErrNetwork">پایگاه دادهٔ GeoIP دانلود نشد — اتصال اینترنت را بررسی کنید. مقصدها بدون کشور/سازمان نمایش داده می‌شوند.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoErrHttp">سرور دانلود پایگاه دادهٔ GeoIP را رد کرد. مقصدها بدون کشور/سازمان نمایش داده می‌شوند.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoErrNotFound">پایگاه دادهٔ GeoIP در حال حاضر برای دانلود در دسترس نیست. مقصدها بدون کشور/سازمان نمایش داده می‌شوند.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoErrIo">پایگاه دادهٔ GeoIP روی این رایانه ذخیره نشد. مقصدها بدون کشور/سازمان نمایش داده می‌شوند.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoErrGeneric">پایگاه دادهٔ GeoIP در دسترس نیست. مقصدها بدون کشور/سازمان نمایش داده می‌شوند.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.CsvExported">{0} بسته به Exports/{1} خروجی گرفته شد.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.CsvFailed">خروجی CSV ناموفق بود.</sys:String>
 </ResourceDictionary>

@@ -336,7 +336,7 @@ public sealed class TelegramStatusServiceTests
     {
         var handler = new ScriptedHandler();
         using var http = new HttpClient(handler);
-        var service = new TelegramStatusService(new FakeSettings(), () => "STATUS-TEXT", http);
+        using var service = new TelegramStatusService(new FakeSettings(), () => "STATUS-TEXT", http);
         var replies = await service.PollOnceAsync();
         Assert.Equal(1, replies);
         Assert.Single(handler.SentBodies);

@@ -236,7 +236,13 @@ public sealed class WebDashboardService
         if (server is not null && server.IsRunning)
         {
             try { await server.BroadcastAsync(); }
-            catch (Exception) { /* a failed broadcast must never surface to the UI */ }
+            catch (Exception ex)
+            {
+                // A failed broadcast must never surface to the UI — but it is
+                // recorded (v2.5 audit: no fully silent catches).
+                _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                    $"Dashboard broadcast failed: {ex.GetType().Name}: {ex.Message}");
+            }
         }
     }
 

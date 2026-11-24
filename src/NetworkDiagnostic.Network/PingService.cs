@@ -53,16 +53,28 @@ public sealed class PingService : IPingService
         }
     }
 
+    // v2.5 audit fix: `using var ping` + WaitAsync disposed the Ping on
+    // timeout while SendPingAsync was still in flight (its late completion
+    // then faulted unobserved). The Ping is now disposed on the success
+    // path, and on every abandon path only when the send actually finishes
+    // (which also observes its exception).
+    private static void DisposePingWhenSendCompletes(Task sendTask, System.Net.NetworkInformation.Ping ping) =>
+        _ = sendTask.ContinueWith(static (_, state) => ((System.Net.NetworkInformation.Ping)state!).Dispose(),
+            ping, TaskScheduler.Default);
+
     public async Task<bool> IsReachableAsync(string target, int timeoutMs, CancellationToken ct = default)
     {
+        var ping = new System.Net.NetworkInformation.Ping();
+        var sendTask = ping.SendPingAsync(target, Math.Clamp(timeoutMs, 100, 10000), new byte[32]);
         try
         {
-            using var ping = new System.Net.NetworkInformation.Ping();
-            var reply = await ping.SendPingAsync(target, Math.Clamp(timeoutMs, 100, 10000), new byte[32]).WaitAsync(TimeSpan.FromMilliseconds(timeoutMs + 250), ct);
+            var reply = await sendTask.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs + 250), ct);
+            ping.Dispose();
             return reply.Status == IPStatus.Success;
         }
         catch (Exception ex) when (ex is PingException or TimeoutException or OperationCanceledException or SocketException)
         {
+            DisposePingWhenSendCompletes(sendTask, ping);
             return false;
         }
     }
@@ -70,25 +82,29 @@ public sealed class PingService : IPingService
     private static async Task<PingPacket> SendSingleAsync(string target, int sequence, int timeoutMs, CancellationToken ct)
     {
         var started = DateTimeOffset.UtcNow;
+        var ping = new System.Net.NetworkInformation.Ping();
+        var sendTask = ping.SendPingAsync(target, timeoutMs, new byte[32], new PingOptions(64, true));
         try
         {
-            using var ping = new System.Net.NetworkInformation.Ping();
-            var reply = await ping.SendPingAsync(target, timeoutMs, new byte[32], new PingOptions(64, true))
-                .WaitAsync(TimeSpan.FromMilliseconds(timeoutMs + 250), ct);
+            var reply = await sendTask.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs + 250), ct);
+            ping.Dispose();
             var success = reply.Status == IPStatus.Success;
             return new PingPacket(sequence, success, success ? reply.RoundtripTime : null,
                 reply.Address?.ToString(), reply.Status.ToString(), started);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            DisposePingWhenSendCompletes(sendTask, ping);
             return new PingPacket(sequence, false, null, null, "TimedOut", started);
         }
         catch (TimeoutException)
         {
+            DisposePingWhenSendCompletes(sendTask, ping);
             return new PingPacket(sequence, false, null, null, "TimedOut", started);
         }
         catch (Exception ex) when (ex is PingException or SocketException or InvalidOperationException)
         {
+            DisposePingWhenSendCompletes(sendTask, ping);
             return new PingPacket(sequence, false, null, null, $"{ex.GetType().Name}: {ex.Message}", started);
         }
     }

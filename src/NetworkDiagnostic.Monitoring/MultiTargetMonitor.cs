@@ -120,6 +120,9 @@ public sealed class MultiTargetMonitor
             OutageCorrelator.Reset();
             Tracker.Configure(latencyWarningMs, mutedTargetGroups, alertsSuppressed);
             Tracker.RegisterTargets(usable);
+            // v2.5 audit fix: dispose the previous loop's CTS before
+            // replacing it (a self-completed loop + no StopAsync leaked it).
+            try { _cts?.Dispose(); } catch (ObjectDisposedException) { }
             _cts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
             loop = _loop = RunLoopAsync(usable, Math.Clamp(intervalSeconds, 1, 3600), _cts.Token);
             _ = loop.ContinueWith(static t =>

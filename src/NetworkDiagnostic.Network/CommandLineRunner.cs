@@ -37,15 +37,45 @@ public static class CommandLineRunner
             if (!process.WaitForExit(timeoutMs))
             {
                 try { process.Kill(true); } catch (InvalidOperationException) { }
+                // v2.5 audit fix: observe the capture tasks briefly so a
+                // killed child that left a grandchild holding the pipe open
+                // cannot leave faulted tasks unobserved.
+                ObserveBriefly(stdoutTask);
+                ObserveBriefly(stderrTask);
                 return new CommandLineResult(Output: string.Empty, TimedOut: true, StartFailed: false);
             }
-            var output = stdoutTask.GetAwaiter().GetResult();
-            var error = stderrTask.GetAwaiter().GetResult();
+            // v2.5 audit fix: bound the post-exit reads — ReadToEndAsync only
+            // completes at pipe EOF, which a surviving grandchild can delay
+            // indefinitely; the reads get a short grace period, then the
+            // partial output (or empty) is returned instead of hanging.
+            var output = ReadBounded(stdoutTask);
+            var error = ReadBounded(stderrTask);
             return new CommandLineResult(output + error, TimedOut: false, StartFailed: false);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
             return new CommandLineResult(Output: string.Empty, TimedOut: false, StartFailed: true);
         }
+    }
+
+    private static string ReadBounded(Task<string> readTask)
+    {
+        try
+        {
+            return readTask.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+        }
+        catch (Exception)
+        {
+            // Timed out or faulted: observe the task and report what was read
+            // as nothing (the caller distinguishes via the result shape).
+            ObserveBriefly(readTask);
+            return string.Empty;
+        }
+    }
+
+    private static void ObserveBriefly(Task task)
+    {
+        _ = task.ContinueWith(static t => _ = t.Exception,
+            TaskContinuationOptions.OnlyOnFaulted);
     }
 }

@@ -856,7 +856,7 @@ Scanning features are deliberately bounded to the local /24 subnet and safe conc
     <sys:String x:Key="Str.Traffic.Title">Live Traffic Inspector</sys:String>
     <sys:String x:Key="Str.Traffic.Interface">Interface:</sys:String>
     <sys:String x:Key="Str.Traffic.InterfaceToolTip">Interface IP or capture-device name; leave empty to use the first device.</sys:String>
-    <sys:String x:Key="Str.Traffic.PauseToolTip">Freezes the packet list only; capture keeps running.</sys:String>
+    <sys:String x:Key="Str.Traffic.PauseToolTip">Freezes the display (list, counters and charts); capture keeps running in the background.</sys:String>
     <sys:String x:Key="Str.Traffic.Col.Time">Time</sys:String>
     <sys:String x:Key="Str.Traffic.Col.Source">Source</sys:String>
     <sys:String x:Key="Str.Traffic.Col.Destination">Destination</sys:String>
@@ -895,4 +895,25 @@ Scanning features are deliberately bounded to the local /24 subnet and safe conc
     <sys:String x:Key="Str.Vm.Traffic.OutSeries">Outbound</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.UnitBytesPerSec">bytes/s</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.UnitBytes">bytes</sys:String>
+    <sys:String x:Key="Str.Traffic.FilterProtocol">Protocol:</sys:String>
+    <sys:String x:Key="Str.Traffic.FilterProcess">Process:</sys:String>
+    <sys:String x:Key="Str.Traffic.FilterAddress">IP contains:</sys:String>
+    <sys:String x:Key="Str.Traffic.AllProtocols">All protocols</sys:String>
+    <sys:String x:Key="Str.Traffic.AllProcesses">All processes</sys:String>
+    <sys:String x:Key="Str.Traffic.ExportCsv">Export CSV</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.FilterSummary">{0} of {1} packets match the filters.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.AutoSelectedNote">The interface value was not usable, so the active adapter ({0}) was selected automatically.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrDriverMissing">Live capture could not start: the capture driver (Npcap) is not installed. Install Npcap and try again.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrNoDevices">Live capture could not start: no capture devices were found. Check that Npcap is installed and running.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrInterface">Live capture could not start: the interface could not be used and no working adapter was found.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrElevation">Live capture could not start: the fallback capture path needs administrator rights. Run the app as administrator, or install Npcap.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrPlatform">Live capture is not supported on this system.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrGeneric">Live capture could not be started.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoErrNetwork">GeoIP database could not be downloaded — check the internet connection. Destinations show without country/organization.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoErrHttp">GeoIP database download was refused by the server. Destinations show without country/organization.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoErrNotFound">The GeoIP database is not available for download right now. Destinations show without country/organization.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoErrIo">The GeoIP database could not be saved on this PC. Destinations show without country/organization.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.GeoErrGeneric">GeoIP database is unavailable. Destinations show without country/organization.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.CsvExported">Exported {0} packet(s) to Exports/{1}.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.CsvFailed">The CSV export failed.</sys:String>
 </ResourceDictionary>

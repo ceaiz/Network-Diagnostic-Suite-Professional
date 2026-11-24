@@ -6,6 +6,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -31,7 +32,21 @@
                            Foreground="{DynamicResource Brush.TextSecondary}"/>
             </StackPanel>
         </Border>
-        <Grid Grid.Row="2">
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,10" VerticalAlignment="Center">
+            <TextBlock Text="{DynamicResource Str.Traffic.FilterProtocol}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox ItemsSource="{Binding ProtocolFilterOptions}" SelectedIndex="{Binding SelectedProtocolFilterIndex}"
+                      Width="130" VerticalAlignment="Center" AutomationProperties.Name="Filter by protocol"/>
+            <TextBlock Text="{DynamicResource Str.Traffic.FilterProcess}" VerticalAlignment="Center" Margin="14,0,6,0"/>
+            <ComboBox ItemsSource="{Binding ProcessFilterOptions}" SelectedItem="{Binding SelectedProcessFilter}"
+                      Width="170" VerticalAlignment="Center" AutomationProperties.Name="Filter by process"/>
+            <TextBlock Text="{DynamicResource Str.Traffic.FilterAddress}" VerticalAlignment="Center" Margin="14,0,6,0"/>
+            <TextBox Text="{Binding AddressFilterText, UpdateSourceTrigger=PropertyChanged}" Width="150"
+                     VerticalContentAlignment="Center" AutomationProperties.Name="Filter by IP address text"/>
+            <Button Command="{Binding ExportCsvCommand}" Content="{DynamicResource Str.Traffic.ExportCsv}" Margin="14,0,0,0"/>
+            <TextBlock Text="{Binding FilterSummary}" VerticalAlignment="Center" Margin="12,0,0,0"
+                       Foreground="{DynamicResource Brush.TextSecondary}"/>
+        </StackPanel>
+        <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="380"/>
@@ -104,7 +119,7 @@
                 </StackPanel>
             </ScrollViewer>
         </Grid>
-        <TextBlock Grid.Row="3" Text="{DynamicResource Str.Traffic.GeoIpCredit}" FontSize="11" Margin="0,8,0,0"
+        <TextBlock Grid.Row="4" Text="{DynamicResource Str.Traffic.GeoIpCredit}" FontSize="11" Margin="0,8,0,0"
                    Foreground="{DynamicResource Brush.TextSecondary}"/>
     </Grid>
 </UserControl>

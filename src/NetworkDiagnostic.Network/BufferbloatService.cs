@@ -136,7 +136,9 @@ public sealed class BufferbloatService : IDisposable
             {
                 if (await ProbeLatencyAsync(latencyUrl, ct) is { } ms) samples.Add(ms);
             }
-            try { await loadTask; } catch (Exception) { /* the load leg's own failure shows up as missing samples */ }
+            try { await loadTask; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception) { /* the load leg's own failure shows up as missing samples */ }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception)

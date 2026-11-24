@@ -66,6 +66,11 @@ public sealed class Database : IDatabase
     {
         lock (_initSync)
         {
+            // v2.5 audit fix: a faulted initialization used to be cached
+            // forever — every later caller rethrew the same (possibly
+            // transient) failure for the life of the process. A faulted
+            // task is dropped so the next call retries initialization.
+            if (_initTask is { IsFaulted: true }) _initTask = null;
             return _initTask ??= Task.Run(InitializeCoreAsync);
         }
     }
