@@ -17,7 +17,9 @@ Honest, verifiable limitations — the application never claims more than it mea
   line, which overrides the project file's `false`), so Windows decompresses the bundle on
   every cold launch. Removing that workflow flag (at the price of a larger exe) is the
   recommended follow-up; it has not been applied because workflow files are outside the
-  app's change surface. **Measured for 2.4.0** with the workflow's exact publish command:
+  app's change surface (still pending at 2.5.0 packaging — the change was requested
+  through the GitHub web UI ahead of the 2.5.0 tag; whichever workflow state is on
+  main at tag time is what the 2.5.0 installer is built with). **Measured for 2.4.0** with the workflow's exact publish command:
   the compressed single-file exe is **109,084,902 bytes** vs **271,496,612 bytes**
   uncompressed (2.5×). Because NSIS applies its own solid LZMA compression to the
   payload, the setup *download* is nearly the same either way — the flag's real cost is
@@ -249,7 +251,13 @@ Honest, verifiable limitations — the application never claims more than it mea
   register the service** — registration still requires running the bundled
   `install-service.ps1` from an elevated PowerShell, which the installer's finish
   page states; the uninstaller only best-effort stops/deletes a registered
-  service of that name, so deregister with the script first. DPAPI CurrentUser
+  service of that name (since 2.5.0 it waits, bounded at ~20 s, for the
+  service to actually stop before deleting its files), so deregister with
+  the script first. One cosmetic installer wart: the finish page's "show the
+  Windows Service setup instructions" checkbox (unchecked by default) points
+  at `Service\README-SERVICE.txt`, which exists only when the optional
+  Service component was installed; with the component deselected, ticking
+  that box would try to open a missing file. DPAPI CurrentUser
   secrets (bot token, passwords) are unreadable under a different service account
   (e.g. LocalSystem): run the service under the same user account as the GUI for
   settings parity, and note session-0 has no UI/tray/widget.
@@ -273,9 +281,20 @@ Honest, verifiable limitations — the application never claims more than it mea
   at 2 Hz, with chart data sampled at 1 Hz — under extreme load the display is the
   recent window, not a complete record; use a .pcap capture for completeness.
   Pipeline throughput was measured in the packaging sandbox (≈47,800 packets/s
-  through decode + attribution + aggregation; chart-data snapshots under 0.3 ms),
-  but **WPF rendering smoothness on Windows was not measured** — no Windows host is
-  available in the packaging environment.
+  through decode + attribution + aggregation; chart-data snapshots under 0.3 ms).
+  **WPF rendering on Windows is measured since 2.5.0** — not in the sandbox (no
+  WPF runtime exists there), but on the Windows CI runner by the
+  GuiPerformanceTests project: a synthetic 20,000-packet flood through the real
+  buffer + aggregator, simulated display ticks (snapshot → filter → rows →
+  aggregator reads), and repeated renders of the four Inspector charts inside a
+  real window, with the measured averages/p95 written to the CI test results
+  (TRX). Those are CI-runner numbers on shared hardware — a floor, not a
+  guarantee for any specific PC — and no frame-rate number is claimed beyond
+  what that run records. **Decoder note (fixed in 2.5.0):** before 2.5.0, raw-IP
+  frames from the fallback path (and from SharpPcap devices reporting the
+  legacy DLT_RAW link type) were parsed as Ethernet frames, so the list showed
+  IP-header bytes as addresses and every protocol as "Other"; the frame type
+  is now tracked per capture source and recognised defensively in the decoder.
 - **Plugins run arbitrary code as the current user.** The manifest system is a convenience,
   not a sandbox: the double opt-in (app switch + per-manifest `enabled`) and the no-shell,
   timeout-and-output-capped runner limit accidents, not malice. Only enable manifests you
@@ -295,7 +314,7 @@ Honest, verifiable limitations — the application never claims more than it mea
   too, so Persian mode covers the pages' labels, headers and buttons. Since 2.2.0
   the floating mini widget and the main view models' status/toast text use the
   dictionaries, and since 2.3.0 (**834 keys per dictionary**, parity- and
-  placeholder-verified; **877 since 2.4.0**, +43 for the Traffic Inspector) so do the Tools view model's tool-output surface (the
+  placeholder-verified; **877 since 2.4.0**, +43 for the Traffic Inspector; **898 since 2.5.0**, +21 for the Traffic error/filter/export strings) so do the Tools view model's tool-output surface (the
   template-built lines of its ~168 `Append(...)` sites) and tool catalogue, the
   Dashboard/History/Reports/Timeline/About/Analytics runtime strings, Topology
   node details, Diagnostics stage/result text, and the gateway-target warnings.

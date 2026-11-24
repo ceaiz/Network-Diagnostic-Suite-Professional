@@ -13,6 +13,10 @@ public enum LinkFrameKind
 
     /// <summary>Bare IP packet with no link-layer header (LINKTYPE_RAW).</summary>
     RawIp,
+
+    /// <summary>DLT_NULL / DLT_LOOP framing: a 4-byte address-family header
+    /// (little-endian on the platforms that produce it) followed by a bare IP packet.</summary>
+    NullHeader,
 }
 
 /// <summary>Application/transport classification of a decoded packet.</summary>
@@ -90,13 +94,50 @@ public static class PacketDecoder
         ArgumentNullException.ThrowIfNull(isLocalAddress);
         try
         {
-            return kind == LinkFrameKind.Ethernet ? DecodeEthernet(frame, timestamp, isLocalAddress) : DecodeRawIp(frame, timestamp, isLocalAddress);
+            return kind switch
+            {
+                LinkFrameKind.Ethernet => DecodeEthernet(frame, timestamp, isLocalAddress),
+                LinkFrameKind.NullHeader => frame.Length > 4
+                    ? DecodeIp(frame[4..], timestamp, frame.Length, [], isLocalAddress)
+                    : null,
+                _ => DecodeRawIp(frame, timestamp, isLocalAddress),
+            };
         }
         catch (Exception)
         {
             // Malformed input must never fault the capture thread.
             return null;
         }
+    }
+
+    /// <summary>
+    /// Detects a bare IP packet in a buffer a driver labelled as Ethernet.
+    /// Some capture drivers report a raw-IP link type (DLT_RAW) that does not
+    /// survive the trip through the capture library's link-type enum, so the
+    /// frame arrives framed as "Ethernet" while actually starting with the IP
+    /// header (the v2.4.0 bug: destinations rendered as "45-00-00-28-…").
+    /// The check is deliberately strict — the IP total length must account
+    /// for the whole buffer — so a genuine Ethernet frame with an unknown
+    /// EtherType cannot be misread as IP by accident.
+    /// </summary>
+    private static bool LooksLikeRawIp(ReadOnlySpan<byte> frame)
+    {
+        if (frame.Length < 20) return false;
+        var version = frame[0] >> 4;
+        if (version == 4)
+        {
+            var ihl = (frame[0] & 0x0F) * 4;
+            if (ihl < 20 || frame.Length < ihl) return false;
+            var totalLength = BinaryPrimitives.ReadUInt16BigEndian(frame.Slice(2, 2));
+            return totalLength == frame.Length;
+        }
+        if (version == 6)
+        {
+            if (frame.Length < 40) return false;
+            var payloadLength = BinaryPrimitives.ReadUInt16BigEndian(frame.Slice(4, 2));
+            return 40 + payloadLength == frame.Length;
+        }
+        return false;
     }
 
     private static DecodedPacket? DecodeEthernet(ReadOnlySpan<byte> frame, DateTimeOffset ts, Func<IPAddress, bool> isLocal)
@@ -112,6 +153,21 @@ public static class PacketDecoder
             if (frame.Length < 18) return null;
             etherType = BinaryPrimitives.ReadUInt16BigEndian(frame.Slice(16, 2));
             offset = 18;
+        }
+
+        if (etherType is not (0x0800 or 0x86DD or 0x0806))
+        {
+            // Unknown EtherType: the driver may have mislabelled a raw-IP
+            // frame as Ethernet (see LooksLikeRawIp). Only fall back when
+            // the whole buffer is a self-consistent IP packet.
+            if (LooksLikeRawIp(frame))
+            {
+                var sniffed = new List<PacketField>
+                {
+                    new("Link.Detected", "RawIp (driver reported Ethernet framing)"),
+                };
+                return DecodeIp(frame, ts, frame.Length, sniffed, isLocal);
+            }
         }
 
         var details = new List<PacketField>
@@ -216,6 +272,48 @@ public static class PacketDecoder
         if (payloadLength > 0 && payloadLength <= payload.Length)
         {
             payload = payload[..payloadLength];
+        }
+
+        // Walk the extension-header chain (hop-by-hop, routing, fragment,
+        // AH, destination options) so the transport header is found even
+        // when the first next-header is not TCP/UDP/ICMPv6. Each header is
+        // bounds-checked; a malformed chain degrades to "Other".
+        var walked = 0;
+        while (nextHeader is 0 or 43 or 44 or 51 or 60)
+        {
+            if (walked++ >= 8 || payload.Length < 2) break;
+            if (nextHeader == 44) // Fragment: header is fixed 8 bytes.
+            {
+                if (payload.Length < 8) break;
+                var fragOffset = (BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(2, 2)) >> 3) & 0x1FFF;
+                var following = payload[0];
+                payload = payload[8..];
+                if (fragOffset != 0)
+                {
+                    // Non-first fragment: no transport header to decode.
+                    details.Add(new PacketField("Ip.FragmentOffset", fragOffset.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                    return new DecodedPacket(ts, src.ToString(), dst.ToString(), null, null, TrafficProtocol.Other, frameLength, SafeIsLocal(isLocal, src), details, src, dst);
+                }
+                nextHeader = following;
+                continue;
+            }
+            if (nextHeader == 51) // AH: length is in 4-byte units minus 2.
+            {
+                var ahBytes = (payload[1] + 2) * 4;
+                if (payload.Length < ahBytes) break;
+                nextHeader = payload[0];
+                payload = payload[ahBytes..];
+                continue;
+            }
+            // Hop-by-hop / routing / destination options: length in 8-byte units plus one.
+            var extBytes = (payload[1] + 1) * 8;
+            if (payload.Length < extBytes) break;
+            nextHeader = payload[0];
+            payload = payload[extBytes..];
+        }
+        if (walked > 0)
+        {
+            details.Add(new PacketField("Ip.ExtensionHeaders", walked.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
         return FinishTransport(nextHeader, payload, ts, frameLength, details, src, dst, isLocal);
     }

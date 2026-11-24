@@ -222,6 +222,11 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
         }
         if (generation != _outputGeneration) return; // output was cleared since these lines were queued
         foreach (var line in lines) Output.Add(line);
+        // v2.5 audit fix: cap the visible output — a long port sweep or IP
+        // scan used to grow the collection (and the page's text) without
+        // bound for the whole run. Oldest lines are dropped past the cap.
+        const int maxOutputLines = 2000;
+        while (Output.Count > maxOutputLines) Output.RemoveAt(0);
     }
 
     private void ClearOutput()
@@ -260,15 +265,18 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
                 case ToolKind.IpScanner: await RunIpScannerAsync(s, ct); break;
                 case ToolKind.SubnetCalculator: RunSubnetCalculator(); break;
                 case ToolKind.Whois: await RunWhoisAsync(ct); break;
-                case ToolKind.ArpTable: RunArpTable(); break;
-                case ToolKind.RouteTable: RunRouteTable(); break;
-                case ToolKind.NetworkInterfaces: RunInterfaces(); break;
+                // v2.5 audit fix: the synchronous inventory tools ran on the
+                // UI thread (CollectLocal shells out / queries WMI); they only
+                // touch Append (dispatcher-safe), so run them on the pool.
+                case ToolKind.ArpTable: await Task.Run(RunArpTable, ct); break;
+                case ToolKind.RouteTable: await Task.Run(RunRouteTable, ct); break;
+                case ToolKind.NetworkInterfaces: await Task.Run(RunInterfaces, ct); break;
                 case ToolKind.PublicIpInfo: await RunPublicIpAsync(ct); break;
                 case ToolKind.MacLookup: RunMacLookup(); break;
                 case ToolKind.HttpHeaders: await RunHttpHeadersAsync(s, ct); break;
                 case ToolKind.SslCertificate: await RunSslAsync(s, ct); break;
                 case ToolKind.SpeedTest: await RunSpeedTestAsync(s, ct); break;
-                case ToolKind.WiFiAnalyzer: RunWiFiAnalyzer(); break;
+                case ToolKind.WiFiAnalyzer: await Task.Run(RunWiFiAnalyzer, ct); break;
                 case ToolKind.WakeOnLan: await RunWakeOnLanAsync(ct); break;
                 case ToolKind.NtpCheck: await RunNtpCheckAsync(ct); break;
                 case ToolKind.NatCheck: await RunNatCheckAsync(ct); break;
@@ -278,7 +286,7 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
                 case ToolKind.PacketCapture: await RunPacketCaptureAsync(ct); break;
                 case ToolKind.Plugins: await RunPluginsAsync(ct); break;
                 case ToolKind.Bufferbloat: await RunBufferbloatAsync(s, ct); break;
-                case ToolKind.DnsApply: RunDnsApply(); break;
+                case ToolKind.DnsApply: await Task.Run(RunDnsApply, ct); break;
                 default: throw new InvalidOperationException(LocalizationService.Get("Str.Vm.Tools.UnknownTool", "Unknown tool."));
             }
             StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.Finished", "{0} finished."), tool.Name);

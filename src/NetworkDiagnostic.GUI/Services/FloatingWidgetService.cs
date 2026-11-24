@@ -12,12 +12,13 @@ namespace NetworkDiagnostic.GUI.Services;
 /// multi-target monitor's snapshots (target health rollup). Show/Hide are
 /// idempotent; the Settings toggle and startup path drive it.
 /// </summary>
-public sealed class FloatingWidgetService
+public sealed class FloatingWidgetService : IDisposable
 {
     private readonly MonitoringViewModel _monitoring;
     private readonly MultiTargetMonitor _multiTarget;
     private readonly DispatcherTimer _timer;
     private MiniWidgetWindow? _window;
+    private bool _disposed;
 
     /// <summary>Raised when the user clicks the widget: bring the main window forward.</summary>
     public event EventHandler? ShowMainWindowRequested;
@@ -38,10 +39,29 @@ public sealed class FloatingWidgetService
         {
             _window = new MiniWidgetWindow();
             _window.Activated2 += (_, _) => ShowMainWindowRequested?.Invoke(this, EventArgs.Empty);
+            // v2.5 audit fix: when the window hides itself (its own close
+            // affordance), stop the refresh timer too — previously the 2 s
+            // timer kept refreshing a hidden window for the whole session.
+            _window.Hidden += (_, _) => Hide();
         }
         Refresh();
         _window.Show();
         _timer.Start();
+    }
+
+    /// <summary>Stops the refresh timer and closes the widget window (v2.5
+    /// audit fix: the service previously had no disposal path at all).</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _timer.Stop();
+        if (_window is not null)
+        {
+            _window.Close();
+            _window = null;
+        }
+        GC.SuppressFinalize(this);
     }
 
     public void Hide()

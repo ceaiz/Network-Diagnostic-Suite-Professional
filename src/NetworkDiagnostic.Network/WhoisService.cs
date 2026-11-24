@@ -41,6 +41,10 @@ public sealed class WhoisService
             var (registrarText, actualServer) = await QueryServerAsync(referral, domain, timeoutMs, ct);
             return Build(domain, actualServer, registrarText, ianaText);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw; // caller cancellation is not a failed lookup (v2.5 audit)
+        }
         catch (Exception ex) when (ex is SocketException or IOException or TimeoutException
             or TaskCanceledException or InvalidOperationException)
         {

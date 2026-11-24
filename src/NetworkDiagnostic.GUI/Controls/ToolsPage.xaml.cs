@@ -13,6 +13,7 @@ public partial class ToolsPage : UserControl
     private readonly DispatcherTimer _autoScroll = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private bool _pending;
     private bool _subscribed;
+    private int _renderedLineCount;
 
     public ToolsPage()
     {
@@ -43,6 +44,7 @@ public partial class ToolsPage : UserControl
         // instead of waiting for the next line.
         if (_viewModel.Output.Count > 0)
             OutputBox.Text = string.Join(Environment.NewLine, _viewModel.Output);
+        _renderedLineCount = _viewModel.Output.Count;
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -65,9 +67,28 @@ public partial class ToolsPage : UserControl
 
     private void OnOutputChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        // Rebuilding the text for every line is fine for bounded tool outputs and keeps
-        // the TextBox in sync without a converter/binding round-trip.
-        OutputBox.Text = string.Join(Environment.NewLine, _viewModel.Output);
+        // v2.5 audit fix: appends at the end (the normal flush path) extend
+        // the existing text instead of re-joining the whole output on every
+        // flush (that was O(n^2) over a run). Any other change — a clear, or
+        // the view model's 2,000-line cap dropping the oldest lines — falls
+        // back to a full rebuild, which the cap keeps bounded.
+        if (e.Action == NotifyCollectionChangedAction.Add && e.NewItems is not null &&
+            e.NewStartingIndex == _renderedLineCount)
+        {
+            var builder = new StringBuilder(OutputBox.Text);
+            foreach (var item in e.NewItems)
+            {
+                if (builder.Length > 0) builder.Append(Environment.NewLine);
+                builder.Append(item);
+            }
+            OutputBox.Text = builder.ToString();
+            _renderedLineCount += e.NewItems.Count;
+        }
+        else
+        {
+            OutputBox.Text = string.Join(Environment.NewLine, _viewModel.Output);
+            _renderedLineCount = _viewModel.Output.Count;
+        }
         if (!_autoScroll.IsEnabled) _autoScroll.Start();
         _pending = true;
     }

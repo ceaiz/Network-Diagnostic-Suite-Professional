@@ -11,7 +11,7 @@ namespace NetworkDiagnostic.Network;
 /// and DNS-over-TLS (RFC 7858, TCP/853 with length-prefixed wire messages).
 /// Both reuse <see cref="DnsService"/>'s internal wire codec (same assembly)
 /// and return the existing <see cref="DnsAnswer"/> shape the benchmark consumes.</summary>
-public sealed class EncryptedDnsResolver
+public sealed class EncryptedDnsResolver : IDisposable
 {
     private static readonly Dictionary<string, ushort> TypeCodes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -30,6 +30,20 @@ public sealed class EncryptedDnsResolver
         _ownsHttp = http is null;
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         _dotStreamFactory = dotStreamFactory;
+    }
+
+    private bool _disposed;
+
+    /// <summary>Disposes the internally created <see cref="HttpClient"/> when
+    /// this resolver created it (v2.5 audit fix: the ownership flag existed
+    /// but nothing ever disposed the client). An injected client stays the
+    /// caller's responsibility.</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (_ownsHttp) _http.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     public async Task<DnsAnswer> QueryDohAsync(KnownDnsResolver resolver, string name, string recordType = "A", int timeoutMs = 2500, CancellationToken ct = default)

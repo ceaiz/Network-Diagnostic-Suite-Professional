@@ -357,18 +357,27 @@ public partial class TopologyView : UserControl
 
     public event EventHandler<TopologyNode>? NodeSelected;
 
-    /// <summary>Renders the current canvas to a PNG file at the given path (no dialog).</summary>
+    /// <summary>Renders the current canvas to a PNG file at the given path (no dialog).
+    /// v2.5 audit fix: failures are surfaced exactly like the dialog export
+    /// path instead of escaping through the page's dispatcher callback.</summary>
     public void ExportTo(string filePath)
     {
-        Surface.UpdateLayout();
-        var width = (int)Math.Max(Surface.ActualWidth, 640);
-        var height = (int)Math.Max(Surface.ActualHeight, 420);
-        var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        rtb.Render(Surface);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(rtb));
-        using var stream = File.Create(filePath);
-        encoder.Save(stream);
-        HintText.Text = "Saved: " + Path.GetFileName(filePath);
+        try
+        {
+            Surface.UpdateLayout();
+            var width = (int)Math.Max(Surface.ActualWidth, 640);
+            var height = (int)Math.Max(Surface.ActualHeight, 420);
+            var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(Surface);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(rtb));
+            using var stream = File.Create(filePath);
+            encoder.Save(stream);
+            HintText.Text = "Saved: " + Path.GetFileName(filePath);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Export failed: {ex.Message}", "Export error", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 }

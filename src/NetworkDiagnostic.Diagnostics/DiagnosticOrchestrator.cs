@@ -81,15 +81,44 @@ public sealed class DiagnosticOrchestrator
     /// <summary>Raised on the calling context for every stage start/finish/failure.</summary>
     public event EventHandler<DiagnosticStageUpdate>? StageProgress;
 
-    private void Report(string stage, DiagnosticStageState state, string detail, double durationMs = 0) =>
-        StageProgress?.Invoke(this, new DiagnosticStageUpdate(stage, state, detail, durationMs));
+    private void Report(string stage, DiagnosticStageState state, string detail, double durationMs = 0)
+    {
+        // v2.5 audit fix: a throwing progress subscriber must not abort the
+        // run (the engines fault-isolate their event raisers the same way).
+        try { StageProgress?.Invoke(this, new DiagnosticStageUpdate(stage, state, detail, durationMs)); }
+        catch (Exception ex) { _logger.LogWarning(ex, "StageProgress subscriber threw for stage '{Stage}'", stage); }
+    }
 
     public async Task<DiagnosticRunOutcome> RunAsync(DiagnosticRunOptions options, CancellationToken ct = default)
     {
         var warnings = new List<string>();
         var sessionId = await _sessions.CreateSessionAsync(options.SessionName, "diagnostic", $"Target: {options.Target}");
         _logger.LogInformation("Diagnostic session {SessionId} started (target {Target})", sessionId, options.Target);
+        var completed = false;
+        try
+        {
+            var outcome = await RunStagesAsync(sessionId, options, warnings, ct);
+            await _sessions.CompleteSessionAsync(sessionId, outcome.QualityScore, $"Target: {options.Target}");
+            completed = true;
+            return outcome;
+        }
+        finally
+        {
+            if (!completed)
+            {
+                // v2.5 audit fix: a cancelled or faulted run used to leave
+                // its session row open forever (EndedAt == null) — only the
+                // stage operations were fault-isolated, not the saves and
+                // completion between them. Close the session on every exit
+                // path; a failure here must not mask the run's own outcome.
+                try { await _sessions.CompleteSessionAsync(sessionId, null, $"Target: {options.Target} (run ended early)"); }
+                catch (Exception ex) { _logger.LogWarning(ex, "Failed to close diagnostic session {SessionId} on the early-exit path", sessionId); }
+            }
+        }
+    }
 
+    private async Task<DiagnosticRunOutcome> RunStagesAsync(long sessionId, DiagnosticRunOptions options, List<string> warnings, CancellationToken ct)
+    {
         NetworkInventory? inventory = null;
         if (options.RunInventory)
         {
@@ -116,9 +145,10 @@ public sealed class DiagnosticOrchestrator
             var watch = Stopwatch.StartNew();
             Report("Ping", DiagnosticStageState.Running, $"Pinging {options.Target} ({options.PingCount} packets)…");
             var gateway = inventory?.DefaultGateway;
+            PingResult? gatewayPing = null;
             if (gateway is not null && gateway != options.Target)
             {
-                var gatewayPing = await SafeAsync($"Gateway ping ({gateway})",
+                gatewayPing = await SafeAsync($"Gateway ping ({gateway})",
                     () => _ping.PingAsync(gateway, Math.Min(options.PingCount, 4), options.PingTimeoutMs, options.PingIntervalMs, ct), warnings);
                 if (gatewayPing is not null) { pings.Add(gatewayPing); await _writer.SavePingAsync(sessionId, gatewayPing); }
             }
@@ -129,8 +159,12 @@ public sealed class DiagnosticOrchestrator
                 pings.Add(targetPing);
                 await _writer.SavePingAsync(sessionId, targetPing);
                 var st = targetPing.Statistics;
+                // v2.5 audit fix: this used pings[0] as "gateway avg", but
+                // when the gateway ping was skipped/failed pings[0] IS the
+                // target ping — the report misattributed the target's
+                // average to the gateway.
                 Report("Ping", DiagnosticStageState.Completed,
-                    $"Target avg {st.AverageMs?.ToString("F1", CultureInfo.InvariantCulture) ?? "-"} ms, loss {st.PacketLossPercent:F0}% · gateway avg {pings[0].Statistics.AverageMs?.ToString("F1", CultureInfo.InvariantCulture) ?? "-"} ms", watch.Elapsed.TotalMilliseconds);
+                    $"Target avg {st.AverageMs?.ToString("F1", CultureInfo.InvariantCulture) ?? "-"} ms, loss {st.PacketLossPercent:F0}% · gateway avg {gatewayPing?.Statistics.AverageMs?.ToString("F1", CultureInfo.InvariantCulture) ?? "n/a"} ms", watch.Elapsed.TotalMilliseconds);
             }
             else Report("Ping", DiagnosticStageState.Failed, "Ping stage returned no result", watch.Elapsed.TotalMilliseconds);
         }
@@ -157,7 +191,7 @@ public sealed class DiagnosticOrchestrator
             // with the plain-UDP resolvers above.
             var encryptedWatch = Stopwatch.StartNew();
             Report("DNS over HTTPS/TLS", DiagnosticStageState.Running, "Querying encrypted resolvers (DoH/DoT)…");
-            var encrypted = new EncryptedDnsResolver();
+            using var encrypted = new EncryptedDnsResolver();
             var encryptedResults = new List<DnsAnswer>();
             foreach (var resolver in KnownDnsResolvers.All)
             {
@@ -317,7 +351,8 @@ public sealed class DiagnosticOrchestrator
         var (score, components) = new Core.Scoring.QualityScorer().Score(input, options.Weights);
         var findings = _analytics.Analyze(input);
 
-        await _sessions.CompleteSessionAsync(sessionId, score, $"Target: {options.Target}");
+        // Session completion itself happens in RunAsync (v2.5 audit fix:
+        // it is the single completion point, with an early-exit fallback).
         foreach (var finding in findings.Where(f => f.Severity >= EventSeverity.Warning))
             await _events.RecordAsync(new NetworkEvent(DateTimeOffset.UtcNow, EventCategory.Diagnostic,
                 finding.Severity, options.Target, finding.Title, finding.Evidence, sessionId));

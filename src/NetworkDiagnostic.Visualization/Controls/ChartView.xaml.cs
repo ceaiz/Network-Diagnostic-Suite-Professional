@@ -163,20 +163,38 @@ public partial class ChartView : UserControl
             if (series.Points.Count == 0) continue;
             var color = Palette[s % Palette.Length];
 
-            // Decimate very large datasets; keep min/max per bucket so spikes stay visible.
+            // Decimate very large datasets; keep min/max per bucket so spikes
+            // stay visible. v2.5 audit fix: this is a single index pass —
+            // the old Skip/Take + OrderBy version was O(n²) and did not
+            // actually emit the bucket min/max its comment promised.
             var step = Math.Max(1, series.Points.Count / 4000);
-            var coordinates = new List<Coordinates>(series.Points.Count / step + 2);
+            var coordinates = new List<Coordinates>(series.Points.Count / step * 2 + 2);
             for (var i = 0; i < series.Points.Count; i += step)
             {
-                var j = Math.Min(i + step - 1, series.Points.Count - 1);
-                var peak = series.Points.Skip(i).Take(j - i + 1).ToList();
-                var representative = kind == ChartKind.Bar
-                    ? peak[0]
-                    : peak.OrderBy(p => Math.Abs(p.Value - series.Points[i].Value)).First();
-                coordinates.Add(new Coordinates(ToAxis(representative.Time), representative.Value));
+                var end = Math.Min(i + step, series.Points.Count);
+                if (kind == ChartKind.Bar)
+                {
+                    var first = series.Points[i];
+                    coordinates.Add(new Coordinates(ToAxis(first.Time), first.Value));
+                    continue;
+                }
+                var minIndex = i;
+                var maxIndex = i;
+                for (var k = i + 1; k < end; k++)
+                {
+                    if (series.Points[k].Value < series.Points[minIndex].Value) minIndex = k;
+                    if (series.Points[k].Value > series.Points[maxIndex].Value) maxIndex = k;
+                }
+                // Emit in index order so the polyline stays monotonic in X.
+                var firstIndex = Math.Min(minIndex, maxIndex);
+                var secondIndex = Math.Max(minIndex, maxIndex);
+                coordinates.Add(new Coordinates(ToAxis(series.Points[firstIndex].Time), series.Points[firstIndex].Value));
+                if (secondIndex != firstIndex)
+                    coordinates.Add(new Coordinates(ToAxis(series.Points[secondIndex].Time), series.Points[secondIndex].Value));
             }
-            if ((series.Points.Count - 1) % step != 0)
-                coordinates.Add(new Coordinates(ToAxis(series.Points[^1].Time), series.Points[^1].Value));
+            var lastPoint = series.Points[^1];
+            if (coordinates.Count == 0 || coordinates[^1].X != ToAxis(lastPoint.Time))
+                coordinates.Add(new Coordinates(ToAxis(lastPoint.Time), lastPoint.Value));
 
             if (kind == ChartKind.Bar)
             {
@@ -253,13 +271,26 @@ public partial class ChartView : UserControl
             }
 
             // Nearest-point lookup across all series, in pixel space.
+            // v2.5 audit fix: points are time-ordered, so binary-search each
+            // series for the mouse X and only test the two neighbours —
+            // the old code scanned every point of every series per mouse move.
             TimePoint? best = null;
             string? bestLabel = null;
             double bestDistance = 24 * 24; // 24 px snap radius
             foreach (var series in _series)
             {
-                foreach (var point in series.Points)
+                var points = series.Points;
+                if (points.Count == 0) continue;
+                var lo = 0;
+                var hi = points.Count - 1;
+                while (lo < hi)
                 {
+                    var mid = lo + (hi - lo) / 2;
+                    if (ToAxis(points[mid].Time) < coordinates.X) lo = mid + 1; else hi = mid;
+                }
+                for (var k = Math.Max(0, lo - 1); k <= Math.Min(points.Count - 1, lo); k++)
+                {
+                    var point = points[k];
                     var pointPixel = PlotControl.Plot.GetPixel(new Coordinates(ToAxis(point.Time), point.Value));
                     var dx = pointPixel.X - pixel.X;
                     var dy = pointPixel.Y - pixel.Y;

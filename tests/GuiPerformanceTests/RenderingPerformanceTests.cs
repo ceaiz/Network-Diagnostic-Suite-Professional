@@ -1,0 +1,231 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Windows;
+using System.Windows.Threading;
+using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Options;
+using NetworkDiagnostic.Core.Services;
+using NetworkDiagnostic.GUI.Services;
+using NetworkDiagnostic.GUI.ViewModels;
+using NetworkDiagnostic.Network;
+using NetworkDiagnostic.Visualization.Controls;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace GuiPerformanceTests;
+
+/// <summary>
+/// v2.5.0 Phase 3: the first REAL Windows rendering measurement of the
+/// Traffic Inspector pipeline. In v2.4.0 only the sandbox-side data
+/// pipeline was measured (~47,800 pkt/s synthetic flood, 0.27 ms snapshot
+/// round); WPF frame rendering on Windows was never measured. These tests
+/// run on the Windows CI job (the project is net10.0-windows and is not
+/// part of the Linux job's project list), drive the Inspector's actual
+/// per-tick work under a synthetic packet flood — buffer snapshot, filter,
+/// row materialization, aggregator snapshots, and ChartView renders of the
+/// four Inspector charts inside a real window — and write the measured
+/// numbers to the test output (captured in the CI TRX artifact). Budgets
+/// are deliberately generous sanity gates for shared CI hardware; the
+/// numbers, not the gates, are the deliverable.
+/// </summary>
+public sealed class RenderingPerformanceTests
+{
+    private readonly ITestOutputHelper _output;
+
+    public RenderingPerformanceTests(ITestOutputHelper output) => _output = output;
+
+    private sealed class StubNotifier : IUiNotifier
+    {
+        public event Action<string>? StatusRequested { add { } remove { } }
+        public event Action<string, string>? ToastRequested { add { } remove { } }
+        public void SetStatus(string message) { }
+        public void ShowToast(string message, string severity) { }
+    }
+
+    private sealed class StubSettings : ISettingsService
+    {
+        public AppSettings Current { get; } = new();
+        public string SettingsFilePath => Path.Combine(Path.GetTempPath(), "ndsp-perf-settings.json");
+        public event EventHandler<AppSettings>? SettingsChanged { add { } remove { } }
+        public AppSettings Load() => Current;
+        public (bool Valid, string Error) Save(AppSettings settings) => (true, "");
+        public AppSettings Reset() => Current;
+    }
+
+    private static void RunOnSta(Action action)
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try { action(); }
+            catch (Exception ex) { failure = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (failure is not null) throw failure;
+    }
+
+    private static DecodedPacket SyntheticPacket(int i, DateTimeOffset now)
+    {
+        var source = IPAddress.Parse($"192.168.1.{10 + i % 40}");
+        var destination = IPAddress.Parse($"93.184.216.{1 + i % 50}");
+        var protocol = (i % 10) switch
+        {
+            0 => TrafficProtocol.Dns,
+            1 => TrafficProtocol.Http,
+            2 => TrafficProtocol.Udp,
+            3 => TrafficProtocol.Tcp,
+            _ => TrafficProtocol.Https
+        };
+        return new DecodedPacket(now.AddMilliseconds(i), source.ToString(), destination.ToString(),
+            40000 + i % 2000, protocol == TrafficProtocol.Dns ? 53 : 443, protocol, 200 + i % 1200,
+            IsOutbound: true, [], source, destination);
+    }
+
+    private static (double Avg, double P95, double Max) Stats(List<double> samples)
+    {
+        samples.Sort();
+        var avg = samples.Average();
+        var p95 = samples[Math.Min(samples.Count - 1, (int)Math.Ceiling(samples.Count * 0.95) - 1)];
+        return (avg, p95, samples[^1]);
+    }
+
+    [Fact]
+    public void InspectorPipeline_UnderSyntheticFlood_MeasuresTickCost()
+    {
+        RunOnSta(() =>
+        {
+            using var capture = new LiveCaptureService();
+            using var viewModel = new TrafficInspectorViewModel(
+                capture, new StubNotifier(), new AppDiagnosticsLog(), new StubSettings());
+            Assert.NotNull(viewModel);
+
+            var now = DateTimeOffset.UtcNow;
+            const int flood = 20_000;
+            var packets = Enumerable.Range(0, flood).Select(i => SyntheticPacket(i, now)).ToArray();
+
+            // Ingest: the engine's per-packet work (ring buffer + aggregator).
+            var ingestWatch = Stopwatch.StartNew();
+            foreach (var packet in packets)
+            {
+                capture.Buffer.Add(packet);
+                capture.Aggregator.Observe(packet, packet.Protocol == TrafficProtocol.Dns ? "dnsmasq" : "chrome");
+            }
+            ingestWatch.Stop();
+            var packetsPerSecond = flood / Math.Max(ingestWatch.Elapsed.TotalSeconds, 0.001);
+            _output.WriteLine($"INGEST: {flood} packets in {ingestWatch.Elapsed.TotalMilliseconds:F1} ms = {packetsPerSecond:F0} pkt/s");
+
+            // Per-tick display work (what RefreshPackets + the chart snapshot
+            // reads do every 500 ms / 1 s): snapshot 2000, filter, build the
+            // visible 500 rows, read every aggregator snapshot.
+            var tickSamples = new List<double>();
+            for (var tick = 0; tick < 30; tick++)
+            {
+                var watch = Stopwatch.StartNew();
+                var snapshot = capture.Buffer.Snapshot(2000);
+                var rows = new List<PacketRow>(500);
+                foreach (var packet in snapshot)
+                {
+                    var name = packet.Protocol == TrafficProtocol.Dns ? "dnsmasq" : "chrome";
+                    if (!PacketListFilter.Matches(packet, name, TrafficProtocol.Https, null, "93.184")) continue;
+                    if (rows.Count < 500) rows.Add(new PacketRow(packet, name));
+                }
+                var throughput = capture.Aggregator.ThroughputSeries(60);
+                var processes = capture.Aggregator.ProcessTraffic();
+                var share = capture.Aggregator.ProtocolShare();
+                var tops = capture.Aggregator.TopDestinations(10);
+                watch.Stop();
+                Assert.NotEmpty(throughput);
+                Assert.NotEmpty(processes);
+                Assert.NotEmpty(share);
+                Assert.NotEmpty(tops);
+                tickSamples.Add(watch.Elapsed.TotalMilliseconds);
+            }
+            var (avg, p95, max) = Stats(tickSamples);
+            _output.WriteLine($"TICK (snapshot+filter+rows+aggregator reads): avg {avg:F2} ms, p95 {p95:F2} ms, max {max:F2} ms over {tickSamples.Count} ticks");
+            Assert.True(packetsPerSecond > 20_000, $"Ingest too slow: {packetsPerSecond:F0} pkt/s");
+            Assert.True(p95 < 100, $"Tick p95 too slow: {p95:F2} ms");
+        });
+    }
+
+    [Fact]
+    public void InspectorCharts_RenderCost_UnderFloodData()
+    {
+        RunOnSta(() =>
+        {
+            var app = Application.Current ?? new Application();
+            Assert.NotNull(app);
+            var throughputChart = new ChartView();
+            var processChart = new ChartView();
+            var protocolChart = new ChartView();
+            var destinationChart = new ChartView();
+            var panel = new System.Windows.Controls.StackPanel();
+            panel.Children.Add(throughputChart);
+            panel.Children.Add(processChart);
+            panel.Children.Add(protocolChart);
+            panel.Children.Add(destinationChart);
+            var window = new Window
+            {
+                Content = panel,
+                Width = 1000,
+                Height = 800,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false
+            };
+            window.Show();
+            PumpDispatcher();
+
+            var baseTime = DateTimeOffset.UtcNow.AddMinutes(-1);
+            List<TimeSeries> ThroughputData(int shift) =>
+            [
+                new TimeSeries("Inbound", Enumerable.Range(0, 60).Select(i =>
+                    new TimePoint(baseTime.AddSeconds(i), 20_000 + (i + shift) % 7 * 3_000)).ToList()),
+                new TimeSeries("Outbound", Enumerable.Range(0, 60).Select(i =>
+                    new TimePoint(baseTime.AddSeconds(i), 8_000 + (i + shift) % 5 * 2_000)).ToList())
+            ];
+            List<TimeSeries> ProcessData(int shift) =>
+                Enumerable.Range(0, 5).Select(p => new TimeSeries($"proc{p}", Enumerable.Range(0, 60).Select(i =>
+                    new TimePoint(baseTime.AddSeconds(i), 1_000 * (p + 1) + (i + shift) % 4 * 500)).ToList())).ToList();
+            List<(string Label, double Value)> ProtocolData() =>
+                [("Https", 5_200_000), ("Dns", 320_000), ("Http", 840_000), ("Tcp", 410_000), ("Udp", 150_000)];
+            List<(string Label, double Value)> DestinationData() =>
+                Enumerable.Range(0, 10).Select(i => ($"93.184.216.{i + 1}", (double)(1_000_000 - i * 70_000))).ToList();
+
+            // Warm-up render (first render pays one-time costs: fonts, plot init).
+            RenderAll(0);
+            PumpDispatcher();
+
+            var samples = new List<double>();
+            for (var iteration = 1; iteration <= 30; iteration++)
+            {
+                var watch = Stopwatch.StartNew();
+                RenderAll(iteration);
+                PumpDispatcher();
+                watch.Stop();
+                samples.Add(watch.Elapsed.TotalMilliseconds);
+            }
+            window.Close();
+            var (avg, p95, max) = Stats(samples);
+            _output.WriteLine($"CHART RENDER (4 Inspector charts, 60-point series, per 1 s tick): avg {avg:F2} ms, p95 {p95:F2} ms, max {max:F2} ms over {samples.Count} renders");
+            Assert.True(p95 < 250, $"Chart render p95 too slow: {p95:F2} ms");
+
+            void RenderAll(int shift)
+            {
+                throughputChart.SetTimeSeries("Throughput (bytes/s)", "bytes/s", ThroughputData(shift));
+                processChart.SetTimeSeries("Per-process traffic (bytes/s)", "bytes/s", ProcessData(shift));
+                protocolChart.SetPie("Protocol share (bytes)", ProtocolData());
+                destinationChart.SetBars("Top destinations (bytes)", "bytes", DestinationData());
+            }
+        });
+    }
+
+    private static void PumpDispatcher()
+    {
+        var frame = new DispatcherFrame();
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background,
+            new Action(() => frame.Continue = false));
+        Dispatcher.PushFrame(frame);
+    }
+}

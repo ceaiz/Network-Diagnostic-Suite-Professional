@@ -52,9 +52,16 @@ public sealed class TrafficAggregator
     /// <summary>Bucket name for packets with no process attribution.</summary>
     public const string UnknownProcess = "Unknown";
 
+    /// <summary>Per-second buckets are retained for this many seconds (the
+    /// largest window <see cref="ThroughputSeries"/> can serve); older buckets
+    /// are pruned as new packets arrive so a long capture cannot grow the
+    /// dictionary without bound (v2.5 audit fix).</summary>
+    private const int PerSecondRetentionSeconds = 3600;
+
     private readonly Func<DateTimeOffset> _clock;
     private readonly object _gate = new();
     private readonly Dictionary<long, (long In, long Out)> _perSecond = [];
+    private long _latestSecond = long.MinValue;
     private readonly Dictionary<string, (long In, long Out, long Packets)> _perProcess = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<TrafficProtocol, (long Bytes, long Packets)> _perProtocol = [];
     private readonly Dictionary<string, (IPAddress? Ip, long Bytes, long Packets)> _perDestination = new(StringComparer.Ordinal);
@@ -74,6 +81,21 @@ public sealed class TrafficAggregator
 
         lock (_gate)
         {
+            if (second > _latestSecond)
+            {
+                _latestSecond = second;
+                if (_perSecond.Count > PerSecondRetentionSeconds)
+                {
+                    var cutoff = _latestSecond - PerSecondRetentionSeconds;
+                    var stale = new List<long>();
+                    foreach (var key in _perSecond.Keys)
+                    {
+                        if (key < cutoff) stale.Add(key);
+                    }
+                    foreach (var key in stale) _perSecond.Remove(key);
+                }
+            }
+
             _perSecond.TryGetValue(second, out var bucket);
             if (packet.IsOutbound) bucket.Out += packet.Length;
             else bucket.In += packet.Length;
@@ -178,6 +200,7 @@ public sealed class TrafficAggregator
         lock (_gate)
         {
             _perSecond.Clear();
+            _latestSecond = long.MinValue;
             _perProcess.Clear();
             _perProtocol.Clear();
             _perDestination.Clear();
@@ -192,6 +215,11 @@ public sealed class TrafficAggregator
 /// </summary>
 public sealed class DestinationEnricher
 {
+    /// <summary>Upper bound for the reverse-DNS cache. When the cap is hit the
+    /// cache is cleared (lookups are idempotent and cheap to redo) so a long
+    /// capture over many destinations cannot grow it without bound (v2.5 audit fix).</summary>
+    private const int DnsCacheCapacity = 4096;
+
     private readonly LocalGeoIpDatabase? _geoIp;
     private readonly Func<IPAddress, CancellationToken, Task<string?>>? _reverseDnsOverride;
     private readonly ConcurrentDictionary<string, string?> _dnsCache = new(StringComparer.Ordinal);
@@ -241,6 +269,7 @@ public sealed class DestinationEnricher
         {
             result = null;
         }
+        if (_dnsCache.Count >= DnsCacheCapacity) _dnsCache.Clear();
         _dnsCache[key] = result;
         return result;
     }

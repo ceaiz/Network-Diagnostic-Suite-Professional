@@ -13,7 +13,7 @@ using NetworkDiagnostic.Infrastructure.Repositories;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
 
-public partial class TopologyViewModel : ObservableObject
+public partial class TopologyViewModel : ObservableObject, IDisposable
 {
     private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
     private readonly INetworkInventoryService _inventory;
@@ -28,6 +28,9 @@ public partial class TopologyViewModel : ObservableObject
     private readonly DispatcherTimer _rediscoveryTimer;
     private TopologyGraph? _graph;
     private bool _probing;
+    private bool _disposed;
+    private CancellationTokenSource? _probeCancellation;
+    private int _probeFailureCount;
 
     public TopologyViewModel(INetworkInventoryService inventory, ILanDiscoveryService lan,
         ITopologyService topology, IPingService ping, ISettingsService settings, IUiNotifier notifier,
@@ -38,7 +41,7 @@ public partial class TopologyViewModel : ObservableObject
         StatusText = LocalizationService.Get("Str.Vm.Topology.RefreshPrompt",
             "Click Refresh to discover local devices (maximum 254 IPv4 candidates).");
         _liveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        _liveTimer.Tick += async (_, _) => await ProbeNodesAsync();
+        _liveTimer.Tick += OnLiveTimerTick;
         // Live re-discovery (v2.1.0): while live mode is on, a full LAN scan
         // repeats on the configured interval so devices that join or leave
         // appear/disappear, not just change colour.
@@ -46,7 +49,39 @@ public partial class TopologyViewModel : ObservableObject
         {
             Interval = TimeSpan.FromSeconds(Math.Clamp(settings.Current.TopologyRediscoverySeconds, 30, 3600))
         };
-        _rediscoveryTimer.Tick += async (_, _) => { if (IsLive && !IsBusy) await RefreshAsync(CancellationToken.None); };
+        _rediscoveryTimer.Tick += OnRediscoveryTimerTick;
+    }
+
+    // v2.5 audit fix: named handlers (the anonymous async lambdas could not
+    // be unsubscribed, and this view model was not disposable at all).
+    private async void OnLiveTimerTick(object? sender, EventArgs e)
+    {
+        try { await ProbeNodesAsync(); }
+        catch (Exception ex) { LogProbeFailure(ex); }
+    }
+
+    private async void OnRediscoveryTimerTick(object? sender, EventArgs e)
+    {
+        try { if (IsLive && !IsBusy) await RefreshAsync(CancellationToken.None); }
+        catch (Exception ex)
+        {
+            _diagnostics?.Add(DiagnosticsCategories.Topology,
+                $"Topology re-discovery faulted: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Stops both timers, unsubscribes their handlers and cancels
+    /// any in-flight probe cycle (v2.5 audit fix).</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _liveTimer.Stop();
+        _rediscoveryTimer.Stop();
+        _liveTimer.Tick -= OnLiveTimerTick;
+        _rediscoveryTimer.Tick -= OnRediscoveryTimerTick;
+        _probeCancellation?.Cancel();
+        GC.SuppressFinalize(this);
     }
 
     [ObservableProperty] private bool _isBusy;
@@ -103,6 +138,7 @@ public partial class TopologyViewModel : ObservableObject
         {
             _liveTimer.Stop();
             _rediscoveryTimer.Stop();
+            _probeCancellation?.Cancel();
             IsLive = false;
             StatusText = LocalizationService.Get("Str.Vm.Topology.LiveStopped", "Live node status stopped.");
         }
@@ -126,20 +162,30 @@ public partial class TopologyViewModel : ObservableObject
 
     private async Task ProbeNodesAsync()
     {
-        if (_probing || _graph is null) return;
+        if (_probing || _graph is null || _disposed) return;
         _probing = true;
+        var cts = new CancellationTokenSource();
+        _probeCancellation = cts;
         try
         {
             var timeout = Math.Max(_settings.Current.PingTimeoutMs, 800);
             // Probe first, update the UI once: a single batched dispatcher hop per
             // cycle instead of one synchronous Invoke per node. (The per-node
             // "Probing …" status line goes away; the final summary line is kept.)
-            var results = new List<(TopologyNode Node, double? Ms)>();
-            foreach (var node in _graph.Nodes.Where(n => n.Kind != "Local"))
-            {
-                var ms = await PingLatencyAsync(node.IpAddress, timeout);
-                results.Add((node, ms));
-            }
+            // v2.5 audit fix: bounded parallelism (16 concurrent pings)
+            // instead of sequential probing — a full /24 at >=800 ms per dead
+            // host took minutes, so the 5 s live cycle could never keep up.
+            var nodes = _graph.Nodes.Where(n => n.Kind != "Local").ToList();
+            var probed = new (TopologyNode Node, double? Ms)[nodes.Count];
+            await Parallel.ForEachAsync(
+                Enumerable.Range(0, nodes.Count),
+                new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = cts.Token },
+                async (index, _) =>
+                {
+                    probed[index] = (nodes[index], await PingLatencyAsync(nodes[index].IpAddress, timeout));
+                });
+            var results = probed.ToList();
+            if (cts.IsCancellationRequested || _disposed) return;
             _ = App.Current.Dispatcher.InvokeAsync(() =>
             {
                 // Write live values back into the graph (v2.1.0) so node
@@ -170,11 +216,34 @@ public partial class TopologyViewModel : ObservableObject
                     "Live status updated at {0} — colors reflect the latest probe."), DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture));
             });
         }
-        catch (Exception)
+        catch (OperationCanceledException)
         {
-            // A failed background probe must never surface as an unhandled error.
+            // Live mode stopped or the view model was disposed mid-cycle.
         }
-        finally { _probing = false; }
+        catch (Exception ex)
+        {
+            // A failed background probe must never surface as an unhandled
+            // error — but it is no longer fully silent either (v2.5 audit):
+            // the failure goes to the diagnostics log, throttled.
+            LogProbeFailure(ex);
+        }
+        finally
+        {
+            _probing = false;
+            if (ReferenceEquals(_probeCancellation, cts)) _probeCancellation = null;
+            cts.Dispose();
+        }
+    }
+
+    private void LogProbeFailure(Exception ex)
+    {
+        // Throttled: log the first failure and every 20th after it, so a
+        // persistently broken probe path stays visible without flooding.
+        if (Interlocked.Increment(ref _probeFailureCount) % 20 == 1)
+        {
+            _diagnostics?.Add(DiagnosticsCategories.Topology,
+                $"Topology probe cycle failed: {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     private async Task<double?> PingLatencyAsync(string address, int timeoutMs)

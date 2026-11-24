@@ -178,6 +178,11 @@ public sealed class MonitoringEngine
             _activeGateway = gateway;
             _pendingSamples.Clear();
             _oldestPendingSample = DateTimeOffset.MinValue;
+            // v2.5 audit fix: a previous loop that completed on its own
+            // (StopAsync never called) left its CTS behind; dispose it
+            // before replacing. The guard above proves no loop is running,
+            // so nothing can still be using the old token.
+            try { _cts?.Dispose(); } catch (ObjectDisposedException) { }
             _cts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
             loop = _loop = RunLoopAsync(gateway, Math.Clamp(intervalSeconds, 1, 3600), latencyWarningMs,
                 lossWarningPercent, jitterWarningMs, sessionId, _cts.Token,
@@ -223,6 +228,7 @@ public sealed class MonitoringEngine
             cts = _cts; loop = _loop;
             _paused = false;
         }
+        var drained = loop is null || loop.IsCompleted;
         if (cts is not null)
         {
             cts.Cancel();
@@ -239,6 +245,7 @@ public sealed class MonitoringEngine
                 }
                 catch (OperationCanceledException) { }
                 catch (ObjectDisposedException) { }
+                drained = loop.IsCompleted;
             }
         }
         lock (_sync)
@@ -247,7 +254,20 @@ public sealed class MonitoringEngine
             _loop = null;
         }
         // The linked CTS is owned by this engine: dispose it once the loop has drained.
-        try { cts?.Dispose(); } catch (ObjectDisposedException) { }
+        // v2.5 audit fix: if the loop is STILL running past the budget, do not
+        // dispose the CTS under it (its token is live); dispose it from the
+        // loop's completion continuation instead.
+        if (drained)
+        {
+            try { cts?.Dispose(); } catch (ObjectDisposedException) { }
+        }
+        else if (cts is not null && loop is not null)
+        {
+            _ = loop.ContinueWith(static (_, state) =>
+            {
+                try { ((CancellationTokenSource)state!).Dispose(); } catch (ObjectDisposedException) { }
+            }, cts, TaskScheduler.Default);
+        }
         StateChanged?.Invoke(this, MonitoringState.Stopped);
     }
 
@@ -399,7 +419,7 @@ public sealed class MonitoringEngine
             // any exit path — closes the session. A failure here is surfaced like
             // any other fault and leaves the session open for startup recovery
             // (ISessionStore.CloseOpenSessionsAsync) on the next launch.
-            try { await CloseActiveSessionAsync(); }
+            try { await CloseActiveSessionAsync(sessionId); }
             catch (Exception ex) { RaiseFault(ex); }
         }
     }
@@ -414,13 +434,18 @@ public sealed class MonitoringEngine
     /// DNS: …; HTTP: …") — a superset of the creation notes — so session export
     /// can attribute the per-sample measurements to their real targets.
     /// </summary>
-    private async Task CloseActiveSessionAsync()
+    private async Task CloseActiveSessionAsync(long expectedSessionId)
     {
         long sessionId;
         string? gateway;
         ProbeTargets targets;
         lock (_sync)
         {
+            // v2.5 audit fix: close only the session THIS loop was started
+            // for. After a stop-timeout + restart, _activeSessionId belongs
+            // to the new session; the old loop exiting late must not
+            // complete the new session while it is still running.
+            if (_activeSessionId != expectedSessionId) return;
             sessionId = _activeSessionId;
             _activeSessionId = 0;
             gateway = _activeGateway;

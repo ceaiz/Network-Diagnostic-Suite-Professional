@@ -115,14 +115,24 @@ public sealed class TelegramStatusService : IDisposable
     /// <summary>True while the polling loop is running.</summary>
     public bool IsRunning => _loop is { IsCompleted: false };
 
+    private readonly object _startStopSync = new();
+
     public void Start()
     {
-        if (IsRunning) return;
-        // v2.2.0: clear any webhook that would make getUpdates fail with 409.
-        // Fire-and-forget: failure is recorded in LastError/diagnostics, never thrown.
-        _ = DeleteWebhookOnStartAsync();
-        _cts = new CancellationTokenSource();
-        _loop = Task.Run(() => RunLoopAsync(_cts.Token));
+        // v2.5 audit fix: Start used to be a check-then-create with no lock —
+        // the service Worker calls it from both its main loop and the
+        // settings-changed handler, so two near-simultaneous calls could
+        // start two polling loops (the first CTS overwritten, uncancellable,
+        // both loops mutating _offset). Guard start/stop with one lock.
+        lock (_startStopSync)
+        {
+            if (IsRunning) return;
+            // v2.2.0: clear any webhook that would make getUpdates fail with 409.
+            // Fire-and-forget: failure is recorded in LastError/diagnostics, never thrown.
+            _ = DeleteWebhookOnStartAsync();
+            _cts = new CancellationTokenSource();
+            _loop = Task.Run(() => RunLoopAsync(_cts.Token));
+        }
     }
 
     private async Task DeleteWebhookOnStartAsync()
@@ -160,15 +170,22 @@ public sealed class TelegramStatusService : IDisposable
 
     public async Task StopAsync()
     {
-        _cts?.Cancel();
-        if (_loop is not null)
+        CancellationTokenSource? cts;
+        Task? loop;
+        lock (_startStopSync)
         {
-            try { await _loop.WaitAsync(TimeSpan.FromSeconds(5)); }
+            cts = _cts;
+            loop = _loop;
+            _cts = null;
+            _loop = null;
+        }
+        cts?.Cancel();
+        if (loop is not null)
+        {
+            try { await loop.WaitAsync(TimeSpan.FromSeconds(5)); }
             catch (Exception) { /* stopping must never throw */ }
         }
-        _cts?.Dispose();
-        _cts = null;
-        _loop = null;
+        cts?.Dispose();
     }
 
     private async Task RunLoopAsync(CancellationToken ct)

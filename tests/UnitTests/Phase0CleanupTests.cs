@@ -104,17 +104,19 @@ public sealed class Phase0CleanupTests
     [Fact]
     public void GeoIpService_dispose_is_idempotent()
     {
+        // Smoke test with an explicit assertion: double disposal must not throw.
         var service = new GeoIpService();
-        service.Dispose();
-        service.Dispose();
+        var ex = Record.Exception(() => { service.Dispose(); service.Dispose(); });
+        Assert.Null(ex);
     }
 
     [Fact]
     public void NetworkInventoryService_dispose_is_idempotent()
     {
+        // Smoke test with an explicit assertion: double disposal must not throw.
         var service = new NetworkInventoryService();
-        service.Dispose();
-        service.Dispose();
+        var ex = Record.Exception(() => { service.Dispose(); service.Dispose(); });
+        Assert.Null(ex);
     }
 
     // ── DnsCache expired-entry eviction (unbounded growth) ─────────────────

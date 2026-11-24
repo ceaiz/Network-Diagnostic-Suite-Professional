@@ -5,6 +5,29 @@ using System.Net;
 namespace NetworkDiagnostic.Network;
 
 /// <summary>
+/// Why a GeoIP database download failed. The UI maps each kind to a plain
+/// localized message; the technical detail travels in
+/// <see cref="GeoIpDatabaseUpdater.LastError"/> for the diagnostics log.
+/// </summary>
+public enum GeoIpDownloadFailureKind
+{
+    /// <summary>No failure.</summary>
+    None,
+    /// <summary>The download host could not be reached (DNS/connectivity/HTTP transport).</summary>
+    NetworkError,
+    /// <summary>The server answered with a non-success HTTP status.</summary>
+    HttpError,
+    /// <summary>No database file exists for the current or recent months (all 404).</summary>
+    DatabaseNotFound,
+    /// <summary>The download was cancelled (e.g. app shutdown).</summary>
+    Cancelled,
+    /// <summary>A local file/IO failure while storing the database.</summary>
+    IoError,
+    /// <summary>Any other failure; see the detail text.</summary>
+    Unknown,
+}
+
+/// <summary>
 /// Downloads the DB-IP free lite databases (CC BY 4.0) at runtime, because
 /// the .mmdb binaries cannot ship in the repo or the snapshot. This fetches
 /// a static database file only — no user traffic data is ever sent.
@@ -32,13 +55,18 @@ public sealed class GeoIpDatabaseUpdater
     /// <summary>Why the last <see cref="EnsureDatabasesAsync"/> call failed, or null on success.</summary>
     public string? LastError { get; private set; }
 
+    /// <summary>Classified reason the last download failed; None on success.</summary>
+    public GeoIpDownloadFailureKind FailureKind { get; private set; } = GeoIpDownloadFailureKind.None;
+
     /// <summary>Ensures fresh country + ASN databases exist in <paramref name="directory"/>.</summary>
     public async Task<bool> EnsureDatabasesAsync(string directory, CancellationToken ct = default)
     {
         LastError = null;
+        FailureKind = GeoIpDownloadFailureKind.None;
         if (string.IsNullOrWhiteSpace(directory))
         {
             LastError = "database directory is null or empty";
+            FailureKind = GeoIpDownloadFailureKind.IoError;
             return false;
         }
 
@@ -63,6 +91,9 @@ public sealed class GeoIpDatabaseUpdater
         catch (Exception ex)
         {
             LastError = $"{ex.GetType().Name}: {ex.Message}";
+            FailureKind = ex is IOException or UnauthorizedAccessException
+                ? GeoIpDownloadFailureKind.IoError
+                : GeoIpDownloadFailureKind.Unknown;
             return false;
         }
     }
@@ -96,6 +127,7 @@ public sealed class GeoIpDatabaseUpdater
                 if (!response.IsSuccessStatusCode)
                 {
                     LastError = $"download of {url} failed with HTTP {(int)response.StatusCode}";
+                    FailureKind = GeoIpDownloadFailureKind.HttpError;
                     return false;
                 }
 
@@ -121,16 +153,24 @@ public sealed class GeoIpDatabaseUpdater
             catch (OperationCanceledException)
             {
                 LastError = "download cancelled";
+                FailureKind = GeoIpDownloadFailureKind.Cancelled;
                 return false;
             }
             catch (Exception ex)
             {
                 LastError = $"{ex.GetType().Name}: {ex.Message}";
+                FailureKind = ex switch
+                {
+                    HttpRequestException => GeoIpDownloadFailureKind.NetworkError,
+                    IOException or UnauthorizedAccessException => GeoIpDownloadFailureKind.IoError,
+                    _ => GeoIpDownloadFailureKind.Unknown,
+                };
                 return false;
             }
         }
 
         LastError = $"no dbip-{kind}-lite database found for the current month or the 3 previous months";
+        FailureKind = GeoIpDownloadFailureKind.DatabaseNotFound;
         return false;
     }
 }

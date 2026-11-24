@@ -165,7 +165,7 @@ public sealed class SilentFailureSweepTests
         var handler = new ScriptedHandler();
         using var http = new HttpClient(handler);
         var diagnostics = new AppDiagnosticsLog();
-        var service = new TelegramStatusService(new FakeSettings(),
+        using var service = new TelegramStatusService(new FakeSettings(),
             () => throw new InvalidOperationException("provider boom"), http,
             diagnostics: diagnostics);
 

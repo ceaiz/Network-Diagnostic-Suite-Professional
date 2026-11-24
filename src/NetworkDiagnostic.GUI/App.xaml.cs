@@ -295,8 +295,11 @@ public partial class App : Application
                 else if (HeadlessMode.ParseCli(e.Args) is { } cli)
                     exitCode = await _services.GetRequiredService<CliRunner>().RunAsync(cli.Command, cli.Target);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                // v2.5 audit: the headless run's failure still exits 1, but
+                // the reason is recorded instead of swallowed.
+                try { _services.GetRequiredService<AppDiagnosticsLog>().Add(DiagnosticsCategories.Service, "Headless run failed: " + ex.Message); } catch (Exception) { }
                 exitCode = 1;
             }
             Shutdown(exitCode);
@@ -455,9 +458,12 @@ public partial class App : Application
                     $"Update available: {result.LatestTag}\n{result.ReleaseUrl}", "Informational");
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Update checks must never interfere with the running app.
+            // Update checks must never interfere with the running app — but
+            // the failure is recorded (v2.5 audit: no fully silent catches).
+            _services?.GetService<AppDiagnosticsLog>()?.Add(DiagnosticsCategories.Notifications,
+                $"Update check failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -501,8 +507,13 @@ public partial class App : Application
             }
             catch (TimeoutException)
             {
+                // v2.5 audit fix: the old code re-awaited the cleanup task
+                // here, which could hang the shutdown forever if a stop call
+                // never completed. Log, observe late faults asynchronously,
+                // and proceed to Shutdown regardless.
                 logger?.LogWarning("Exit cleanup timed out after 5 s — continuing shutdown.");
-                await cleanup; // observe aggregate exceptions from either stop
+                _ = cleanup.ContinueWith(static t => _ = t.Exception,
+                    TaskContinuationOptions.OnlyOnFaulted);
             }
             // ── v2.3.0 (Task 2a) exit close ────────────────────────────────
             // StopMonitorSafeAsync above stops the engine, which now closes its

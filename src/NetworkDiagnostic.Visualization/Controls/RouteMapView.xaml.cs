@@ -44,13 +44,35 @@ public partial class RouteMapView : UserControl
         set => SetValue(HopsProperty, value);
     }
 
+    private bool _themeSubscribed;
+
     public RouteMapView()
     {
         InitializeComponent();
         Surface.SizeChanged += (_, _) => Redraw();
-        Loaded += (_, _) => Redraw();
-        PlotTheme.ThemeChanged += OnThemeChanged;
-        Unloaded += (_, _) => PlotTheme.ThemeChanged -= OnThemeChanged;
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    // v2.5 audit fix: the theme subscription used to be one-shot (subscribed
+    // in the constructor, removed on the first Unloaded, never restored), so
+    // a re-loaded map stopped following theme changes. Subscribe on Loaded,
+    // unsubscribe on Unloaded, guarded against double-subscription.
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_themeSubscribed)
+        {
+            _themeSubscribed = true;
+            PlotTheme.ThemeChanged += OnThemeChanged;
+        }
+        Redraw();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (!_themeSubscribed) return;
+        _themeSubscribed = false;
+        PlotTheme.ThemeChanged -= OnThemeChanged;
     }
 
     /// <summary>Sets the hops imperatively (parity with <see cref="TopologyView.SetGraph"/>).</summary>

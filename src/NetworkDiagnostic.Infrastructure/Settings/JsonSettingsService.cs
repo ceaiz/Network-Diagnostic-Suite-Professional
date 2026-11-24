@@ -186,7 +186,13 @@ public sealed class JsonSettingsService : ISettingsService
     private void AtomicWrite(AppSettings settings)
     {
         var json = SerializeForDisk(settings);
-        var temp = Path.Combine(_directory, $"{AppSettings.FileName}.tmp");
+        // v2.5 audit fix: the temp name was fixed ("settings.json.tmp"), but
+        // the GUI and the Windows Service intentionally share one settings
+        // file — concurrent saves from the two processes collided on the
+        // shared temp path and one writer got an IOException. A unique temp
+        // name per save keeps the atomic replace without the collision.
+        var temp = Path.Combine(_directory,
+            $"{AppSettings.FileName}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp");
         File.WriteAllText(temp, json);
         try
         {

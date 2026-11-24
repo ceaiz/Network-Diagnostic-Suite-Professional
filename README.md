@@ -4,16 +4,26 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 2.4.0** · Created by **Amir (ceaiz)** and **Muse** ·
+**Version 2.5.0** · Created by **Amir (ceaiz)** and **Muse** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
-> — 0 errors, 0 warnings) and passes the full test suite (`dotnet test -c Release` — **663 tests** on Windows CI:
-> 529 unit, 112 integration, 2 performance, 20 GUI asset tests; the Linux CI job runs the 643
-> non-GUI tests). The WPF GUI itself can only *run* on Windows 10/11.
+> — 0 errors, 0 warnings) and passes the full test suite (`dotnet test -c Release` — **698 tests** expected on Windows CI:
+> 562 unit, 112 integration, 2 performance, 20 GUI asset tests, 2 GUI performance/rendering tests (new, Windows-only);
+> the Linux CI job runs the 676 non-GUI tests). The WPF GUI itself can only *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 2.5.0
+
+Headline: the **Traffic Inspector is fixed and completed** — the garbled packet list some users saw (IP-header bytes shown as MAC-like addresses, every protocol "Other") is root-caused and fixed — on top of a second full-codebase audit.
+
+- **Decoder fix (confirmed bug)** — capture sources that deliver raw IP frames (the raw-socket fallback, and SharpPcap devices reporting the legacy DLT_RAW link type) were parsed as Ethernet frames, shifting every field by the 14-byte header that isn't there. The frame/link type is now tracked per capture source, the decoder additionally recognises a raw-IP frame even when a source mislabels it, IPv6 extension headers are walked, and byte-level fixtures — including the exact `45-00-00-28…` pattern from the field report — pin the behaviour. An invalid Interface value (e.g. a hostname typed by mistake) now auto-selects the active adapter instead of failing the capture start, and capture/GeoIP errors are separate, plain FA/EN messages (technical detail goes to the Diagnostics Log only).
+- **Inspector completion** — filters by process, by protocol and by source/destination text; pause now freezes the whole display coherently (capture continues in the background); the details pane gains the attributed process and GeoIP country/organization; the (filtered) packet list exports to CSV.
+- **Phase 0 audit, round 2** — every file re-audited, including all post-2.4 code: page→singleton event leaks, an app-exit path that could hang forever, an O(n²) chart decimation, sequential topology probing of a full /24, caller cancellation swallowed as "failed probe" results in four network services, an undisposed owned `HttpClient`, a monitoring race where a late-exiting loop could close the *new* session, a settings temp-file collision between the GUI and Service hosts, and more — each fixed with a regression test; the build stays at zero warnings.
+- **Windows rendering, measured for the first time** — a new GUI performance test project runs the Inspector pipeline and its four ScottPlot charts under a synthetic 20,000-packet flood on the Windows CI runner and records ingest rate and per-tick/render costs into the CI results (budgets are sanity gates; the numbers are reported in `docs/LIMITATIONS.md` / `docs/TESTING.md`). In the packaging sandbox the same pipeline measures ≈48k pkt/s ingest (2.4 figure) with sub-millisecond snapshot rounds.
+- **Housekeeping** — `Microsoft.Data.Sqlite` 11.0.0 (via Dependabot) is in; the dead `SnmpRateTracker` (built in 2.4, never wired to a consumer) is removed with its tests; the uninstaller now waits for the Windows Service to actually stop before deleting its files.
 
 ## What's new in 2.4.0
 

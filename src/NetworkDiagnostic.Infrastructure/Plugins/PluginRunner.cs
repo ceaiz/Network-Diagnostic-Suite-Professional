@@ -227,7 +227,12 @@ public sealed class PluginRunner
         catch (Exception ex)
         {
             KillTree(process);
-            return Finish(null, string.Empty, string.Empty, false,
+            // v2.5 audit fix: drain the capture tasks here too (the timeout
+            // branch already did) — returning without awaiting them let the
+            // process disposal fault them unobserved.
+            var (outText, _) = await AwaitCaptureAsync(stdoutTask);
+            var (errText, _) = await AwaitCaptureAsync(stderrTask);
+            return Finish(null, outText, errText, false,
                 $"Plugin '{manifest.Id}' failed while running: {ex.Message}");
         }
 
