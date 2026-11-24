@@ -62,8 +62,7 @@ jobs:
           --self-contained true
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true
-          -p:PublishReadyToRun=true
+                    -p:PublishReadyToRun=true
           --output $env:PUBLISH_DIR
 
       # Explicit verification: fail fast with a readable message instead of a
