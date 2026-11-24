@@ -6,7 +6,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <!-- Pinned to the patched build of the SQLite native library (GHSA-2m69-gcr7-jv3q). -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
     <!-- DPAPI for notification credentials at rest (Windows-only API, guarded by SecretProtection). -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
   </ItemGroup>
