@@ -402,6 +402,21 @@ Honest, verifiable limitations — the application never claims more than it mea
   2/2 performance tests**, and integration **56 passing + 27 environmental failures**
   (26 dashboard-HTTP cases blocked from binding loopback listeners + 1 SNMP live-agent
   case blocked from loopback UDP — the same environmental set as every prior release;
-  they pass on Windows CI). The 3 GUI performance tests are Windows-only and execute on
-  the release CI run; their exact measured lines are published from that run's
-  `gui-performance-results` artifact, not from here.
+  they pass on Windows CI). For 2.6.0 the full suite passed on Windows CI — both
+  jobs green on PR #30 (runs #120 and #121); the retained `test-results-windows`
+  artifact held only the 3-test GuiPerformanceTests TRX, so no exact single CI
+  test total is claimed. The 3 GUI performance tests are Windows-only; their
+  exact measured lines, from the `gui-performance-results` artifact of Windows
+  CI run #121 (PR #30, commit 17967fd), are:
+
+  ```
+  STARTUP INIT (in-process initialization, NOT cold start): 992.0 ms
+  CHART RENDER (4 Inspector charts, 60-point series, per 1 s tick): avg 16.65 ms, p95 27.25 ms, max 114.68 ms over 30 renders
+  INGEST: 20000 packets in 45.9 ms = 436157 pkt/s
+  TICK (snapshot+filter+rows+aggregator reads): avg 0.19 ms, p95 0.12 ms, max 3.40 ms over 30 ticks
+  ```
+
+  All 2.5-era budgets are met (ingest > 20k pkt/s, tick p95 < 100 ms, render
+  p95 < 250 ms). The STARTUP INIT figure is an in-process initialization proxy,
+  **not** a cold-start measurement — no cold-start number is claimed (see the
+  cold-start note under Platform).

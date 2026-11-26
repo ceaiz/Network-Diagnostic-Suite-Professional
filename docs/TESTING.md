@@ -8,14 +8,28 @@ and **integration 56 pass + 27 environmental failures** of the 83 cases the cons
 runner discovers — the 27 are exactly the 26 dashboard-HTTP cases (the sandbox
 blocks loopback TCP listeners) plus the SNMP v3 live-agent case (loopback UDP
 blocked, EPERM); both groups pass where loopback works, as they did on the 2.5.0
-Windows CI run (which discovered 112 integration cases under vstest). The full
-Windows CI totals for 2.6.0 — including the vstest-discovered integration count and
-the 3 Windows-only GUI performance tests — are produced by the release CI run and
-are not claimed here before it has run. The GUI performance tests compile locally
-but execute only on Windows CI (no WPF runtime in the sandbox); since 2.6.0 they
-also write their measured INGEST / TICK / CHART RENDER lines to
-`gui-performance.txt`, which CI uploads as a dedicated artifact so the exact
-numbers survive the run (in 2.5.0 they were lost inside a single retained TRX).
+Windows CI run (which discovered 112 integration cases under vstest). For 2.6.0
+the full suite passed on Windows CI — both jobs green on PR #30 (runs #120 and
+#121). The retained `test-results-windows` artifact held only the 3-test
+GuiPerformanceTests TRX, so an exact single CI test total was not preserved and
+none is claimed; the per-project local counts above stand as the verified
+figures. The GUI performance tests compile locally but execute only on Windows
+CI (no WPF runtime in the sandbox); since 2.6.0 they also write their measured
+lines to `gui-performance.txt`, which CI uploads as a dedicated
+`gui-performance-results` artifact so the exact numbers survive the run (in
+2.5.0 they were lost inside a single retained TRX). The exact lines measured on
+Windows CI run #121 (PR #30, commit 17967fd) are:
+
+```
+STARTUP INIT (in-process initialization, NOT cold start): 992.0 ms
+CHART RENDER (4 Inspector charts, 60-point series, per 1 s tick): avg 16.65 ms, p95 27.25 ms, max 114.68 ms over 30 renders
+INGEST: 20000 packets in 45.9 ms = 436157 pkt/s
+TICK (snapshot+filter+rows+aggregator reads): avg 0.19 ms, p95 0.12 ms, max 3.40 ms over 30 ticks
+```
+
+All 2.5-era budgets are met (ingest > 20k pkt/s, tick p95 < 100 ms, render
+p95 < 250 ms). The STARTUP INIT line measures in-process initialization only —
+explicitly **not** a cold-start measurement.
 
 | Project | Count | What is covered |
 | --- | --- | --- |
