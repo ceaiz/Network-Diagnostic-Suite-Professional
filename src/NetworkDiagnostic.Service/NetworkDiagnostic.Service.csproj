@@ -11,8 +11,8 @@
   <ItemGroup>
     <!-- Same Microsoft.Extensions.* 10.0.x line as the GUI csproj (10.0.0). The
          Host builder legitimately returns here: this project IS a host. -->
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup>
     <!-- Deployment files that must travel with the published service: the
