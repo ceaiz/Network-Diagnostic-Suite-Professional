@@ -13,7 +13,51 @@ the full suite passed on Windows CI — both jobs green on PR #30 (runs #120 and
 #121). The retained `test-results-windows` artifact held only the 3-test
 GuiPerformanceTests TRX, so an exact single CI test total was not preserved and
 none is claimed; the per-project local counts above stand as the verified
-figures. The GUI performance tests compile locally but execute only on Windows
+figures. ## v2.7.0 local verification (pre-release)
+
+Executed at v2.7.0 packaging time with the .NET 10 SDK, same method as above
+(standalone xUnit console runner): **build 0 warnings / 0 errors**, **unit 756/756
+pass**, **GUI asset 36/36 pass** (FA/EN dictionary parity at **958 keys** per
+dictionary), **performance 2/2 pass**, and **integration 59 pass + 27
+environmental failures** of 86 discovered — the 27 are the same sandbox
+loopback set as every prior release.
+
+On Windows CI the full suite passed for 2.7.0 — both jobs green on PR #31
+(run #127, commit 4ff08f4), with **884 tests and 0 failures** in the Windows
+Test-step log: unit 756/756, GUI asset 36/36, performance 2/2, GUI
+performance 4/4, integration 86/86. (The totals come from the per-assembly
+log lines: the uploaded `test-results-windows` TRX retains only the last
+project's results — the same pre-existing CI quirk noted for 2.6.0 above.)
+The first PR run (#126) failed exactly one test,
+`Samples_are_persisted_in_batches_and_flushed_on_stop`: a sleep-based timing
+test that asserted after a fixed delay and woke before the monitoring
+engine's second sample on the shared runner. The test now polls for the
+observable condition instead of sleeping a fixed interval; no production
+code changed, and run #127 passed in full.
+
+New 2.7.0 coverage: **timestamp policy**
+(8 deterministic tests under controlled timezones — UTC, UTC+3:30, UTC−5, DST
+parametrized — pinning the chart-axis local-time fix), **Inspector pipeline**
+(pipeline-latency tracker percentiles, snapshot sequence gating against stale
+overwrites, last-known-owner cache TTL, wildcard-listener matching, PID-reuse
+name cache, honest attribution classification), **target-host validation**
+(hostname/IPv4/IPv6 accept/reject matrix + duplicate handling) and the
+settings-grid read-only guards, **icon system** (every nav/tool icon is a
+well-formed vector path; no hex color literals in page XAML; theme dictionary
+key parity), **network health** (band mapping, live-input building from engine
+samples with multi-target fallback, end-to-end scoring through the real
+`QualityScorer`), **command palette + profiles** (action build/filter ranking,
+profile validation and create/rename/delete/switch transitions), and
+**retention** (batched session + event purges across the 500-row batch
+boundary, exact totals, records at the cutoff kept). One watch item: a single
+transient failure was observed once in the Inspector streaming tests during
+development and did not recur in five subsequent runs or on Windows CI run
+#127; the streaming p95 bound stands at < 100 ms. The GUI performance
+tests gained **CAPTURE-TO-DISPLAY** median/avg/p95/max lines for the release
+CI artifact; no local values exist (Windows-only suite) — the first measured
+values, from run #127, are quoted below.
+
+The GUI performance tests compile locally but execute only on Windows
 CI (no WPF runtime in the sandbox); since 2.6.0 they also write their measured
 lines to `gui-performance.txt`, which CI uploads as a dedicated
 `gui-performance-results` artifact so the exact numbers survive the run (in
@@ -30,6 +74,39 @@ TICK (snapshot+filter+rows+aggregator reads): avg 0.19 ms, p95 0.12 ms, max 3.40
 All 2.5-era budgets are met (ingest > 20k pkt/s, tick p95 < 100 ms, render
 p95 < 250 ms). The STARTUP INIT line measures in-process initialization only —
 explicitly **not** a cold-start measurement.
+
+For 2.7.0 the suite also emits the CAPTURE-TO-DISPLAY lines. The exact lines
+measured on Windows CI run #127 (PR #31, commit 4ff08f4) are:
+
+```
+CAPTURE-TO-DISPLAY (synthetic pipeline, newest packet per 500 ms consume): median 0.05 ms, avg 0.20 ms, p95 0.25 ms, max 5.98 ms over 50 samples
+CAPTURE-TO-DISPLAY (synthetic pipeline, full 2000-packet snapshot window): median 21.67 ms, avg 21.55 ms, p95 30.77 ms, max 31.82 ms over 2000 samples
+STARTUP INIT (in-process initialization, NOT cold start): 3141.9 ms
+CHART RENDER (4 Inspector charts, 60-point series, per 1 s tick): avg 30.43 ms, p95 34.93 ms, max 380.92 ms over 30 renders
+INGEST: 20000 packets in 55.1 ms = 362871 pkt/s
+TICK (snapshot+filter+rows+aggregator reads): avg 0.17 ms, p95 0.32 ms, max 0.52 ms over 30 ticks
+```
+
+All standing budgets are met by wide margins (ingest 362,871 pkt/s against
+> 20k pkt/s; tick p95 0.32 ms against < 100 ms; render p95 34.93 ms against
+< 250 ms), and capture-to-display is far below the 500 ms target on both
+measures (p95 0.25 ms for the newest-packet consume; p95 30.77 ms across the
+full 2000-packet snapshot window). Three honesty notes:
+
+- **Shared-runner variance on INGEST is large.** Run #126 of the same PR —
+  identical code except the de-flaked test — measured INGEST at 498,163
+  pkt/s. Runs #126 and #127 therefore bracket the 2.6.0 figure of 436,157
+  pkt/s, and no ingest regression or improvement is claimed from either
+  single run.
+- **STARTUP INIT is elevated against 2.6.0 in both 2.7.0 runs** (3,141.9 ms
+  on run #127 and 3,964.1 ms on run #126, against 992.0 ms on run #121).
+  This is recorded as an observed elevation of the in-process init proxy on
+  the CI runner and flagged as a **watch item** — it is not explained away,
+  and it remains an initialization proxy, not a cold-start measurement.
+- **The CHART RENDER workload changed in 2.7.0** (the render test now drives
+  the four Inspector charts under the 2.7.0 definition), so its avg/p95 are
+  not directly comparable with the 2.6.0 line above; the standing render
+  budget is met either way.
 
 | Project | Count | What is covered |
 | --- | --- | --- |

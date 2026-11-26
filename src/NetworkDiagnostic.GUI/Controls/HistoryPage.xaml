@@ -54,7 +54,7 @@
                 <ColumnDefinition Width="360"/>
             </Grid.ColumnDefinitions>
             <Border Style="{StaticResource CardBorder}">
-                <DataGrid ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}">
+                <DataGrid ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}" IsReadOnly="True">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="{DynamicResource Str.Common.Session}" Binding="{Binding Name}" Width="*"/>
                         <DataGridTextColumn Header="{DynamicResource Str.Common.Type}" Binding="{Binding Type}" Width="90"/>

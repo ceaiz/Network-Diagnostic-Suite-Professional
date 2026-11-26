@@ -87,7 +87,6 @@ services.AddSingleton<NtpService>();
 services.AddSingleton<IAnalyticsEngine>(sp => new AnalyticsEngine(
     new ServiceHistoryTrendAdapter(sp.GetRequiredService<HistoryTrendRepository>())));
 services.AddSingleton<IQualityScorer, QualityScorer>();
-services.AddSingleton<ITopologyService, TopologyService>();
 services.AddSingleton<DiagnosticOrchestrator>();
 services.AddSingleton<MonitoringEngine>();
 services.AddSingleton<ReportService>();

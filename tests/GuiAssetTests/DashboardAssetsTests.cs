@@ -266,8 +266,8 @@ public sealed class StringsDictionaryParityTests
             {
                 "Str.Tools.Catalog.", "Str.Tools.Label.", "Str.Vm.Tools.Out.",
                 "Str.Vm.Dashboard.", "Str.Vm.History.", "Str.Vm.Reports.",
-                "Str.Vm.Timeline.", "Str.Vm.About.", "Str.Vm.Analytics.",
-                "Str.Vm.Topology.Detail", "Str.Vm.Monitoring.Gateway",
+                "Str.Vm.Timeline.", "Str.Vm.About.",
+                "Str.Vm.Monitoring.Gateway",
                 "Str.Vm.Monitoring.HttpSeriesLabel",
             })
                 Assert.True(keys.Any(k => k.StartsWith(prefix, StringComparison.Ordinal)),

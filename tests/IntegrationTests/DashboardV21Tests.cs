@@ -29,7 +29,6 @@ public sealed class DashboardV21Tests
             ReadOnlyToken = "sharetoken",
             Html = "<html>dashboard-test</html>",
             SnapshotProvider = _ => Task.FromResult<object?>(new { hello = "world" }),
-            TopologyProvider = _ => Task.FromResult<object?>(new { nodes = Array.Empty<object>() }),
             StartMonitoring = _ => Task.FromResult<(bool, string?)>((true, null)),
             WebAppManifest = "{\"name\":\"NetDiag\"}",
             ServiceWorkerScript = "self.addEventListener('fetch',()=>{});",

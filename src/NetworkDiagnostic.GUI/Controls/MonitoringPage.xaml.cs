@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Visualization.Controls;
 
@@ -47,6 +48,8 @@ public partial class MonitoringPage : UserControl
         SubscribeChartKindChanges();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _refreshTimer.Tick += OnRefreshTimerTick;
+        ApplyRefreshInterval();
+        SubscribeSettingsChanged();
         // Samples may have arrived while the page was not loaded; render them on the
         // first tick instead of waiting for the next sample.
         _dirty = true;
@@ -58,10 +61,44 @@ public partial class MonitoringPage : UserControl
         if (!_subscribed) return;
         _subscribed = false;
         UnsubscribeChartKindChanges();
+        UnsubscribeSettingsChanged();
         _refreshTimer.Stop();
         _refreshTimer.Tick -= OnRefreshTimerTick;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _dirty = false;
+    }
+
+    // v2.7.0 (Phase 2): low-resource mode — the chart re-render timer runs
+    // at 3× its normal 500 ms interval (1500 ms) via LowResourcePolicy.
+    // Only the repaint cadence slows: samples keep arriving per engine
+    // interval and the series buffers keep every sample, so the charts
+    // show the same data, just refreshed less often. Applied on load and
+    // live on settings save (SettingsChanged), unsubscribed on unload
+    // alongside the page's other singleton subscriptions.
+    private static readonly TimeSpan ChartRefreshNormal = TimeSpan.FromMilliseconds(500);
+
+    private void ApplyRefreshInterval()
+    {
+        try
+        {
+            var lowResource = App.GetService<ISettingsService>().Current.LowResourceMode;
+            _refreshTimer.Interval = LowResourcePolicy.ScaleRefreshInterval(ChartRefreshNormal, lowResource);
+        }
+        catch (InvalidOperationException) { /* settings unavailable: keep the normal interval */ }
+    }
+
+    private void OnSettingsChangedForRefreshRate(object? sender, AppSettings settings) => ApplyRefreshInterval();
+
+    private void SubscribeSettingsChanged()
+    {
+        try { App.GetService<ISettingsService>().SettingsChanged += OnSettingsChangedForRefreshRate; }
+        catch (InvalidOperationException) { /* settings unavailable at design time */ }
+    }
+
+    private void UnsubscribeSettingsChanged()
+    {
+        try { App.GetService<ISettingsService>().SettingsChanged -= OnSettingsChangedForRefreshRate; }
+        catch (InvalidOperationException) { /* settings unavailable at design time */ }
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e) => _dirty = true;

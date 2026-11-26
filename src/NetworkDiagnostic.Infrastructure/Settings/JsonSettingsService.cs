@@ -143,6 +143,16 @@ public sealed class JsonSettingsService : ISettingsService
 
     private static void ProtectSecrets(AppSettings settings)
     {
+        ProtectSecretsCore(settings);
+        // v2.7.0 (§2.5): settings-profile snapshots are full AppSettings
+        // copies — their credentials get exactly the same at-rest
+        // protection as the live settings, never plaintext.
+        foreach (var profile in settings.SettingsProfiles ?? [])
+            if (profile?.Settings is not null) ProtectSecretsCore(profile.Settings);
+    }
+
+    private static void ProtectSecretsCore(AppSettings settings)
+    {
         if (settings.Notifications is { } n)
         {
             // v2.0.0: webhook URLs embed a token for Discord/Slack endpoints — protect like a password.
@@ -160,10 +170,17 @@ public sealed class JsonSettingsService : ISettingsService
 
     private void UnprotectSecrets(AppSettings settings)
     {
+        UnprotectSecretsCore(settings);
+        // v2.7.0 (§2.5): mirror of ProtectSecrets for profile snapshots.
+        foreach (var profile in settings.SettingsProfiles ?? [])
+            if (profile?.Settings is not null) UnprotectSecretsCore(profile.Settings);
+    }
+
+    private void UnprotectSecretsCore(AppSettings settings)
+    {
         if (settings.Notifications is { } n)
         {
-            _loadedLegacySecrets =
-                SecretProtection.IsLegacyPlaintext(n.WebhookUrl);
+            if (SecretProtection.IsLegacyPlaintext(n.WebhookUrl)) _loadedLegacySecrets = true;
             n.WebhookUrl = SecretProtection.Unprotect(n.WebhookUrl);
         }
         foreach (var device in settings.SnmpDevices)

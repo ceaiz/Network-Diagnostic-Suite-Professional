@@ -75,7 +75,7 @@ public partial class RouteMapView : UserControl
         PlotTheme.ThemeChanged -= OnThemeChanged;
     }
 
-    /// <summary>Sets the hops imperatively (parity with <see cref="TopologyView.SetGraph"/>).</summary>
+    /// <summary>Sets the hops imperatively.</summary>
     public void SetHops(IReadOnlyList<RouteMapPoint> hops) => Hops = hops;
 
     private static void OnHopsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>

@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using NetworkDiagnostic.Core.Time;
 using ScottPlot;
 
 namespace NetworkDiagnostic.Visualization.Controls;
@@ -45,12 +46,52 @@ public partial class ChartView : UserControl
     private double? _pendingYMin;
     private double? _pendingYMax;
 
+    private bool _themeSubscribed;
+
     public ChartView()
     {
         InitializeComponent();
         KindCombo.SelectedIndex = 0;
         PlotControl.MouseMove += OnMouseMove;
         PlotControl.MouseLeave += (_, _) => CursorText.Text = string.Empty;
+        // v2.7.0 (Phase 2, Chunk E1): charts never followed the theme before
+        // this — PlotTheme.Style was never called and nothing subscribed to
+        // PlotTheme.ThemeChanged here, so axes/grid/legend kept the palette
+        // of whichever theme the process started in. Same Loaded/Unloaded
+        // subscription pattern as RouteMapView (v2.5 audit fix).
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_themeSubscribed)
+        {
+            _themeSubscribed = true;
+            PlotTheme.ThemeChanged += OnThemeChanged;
+        }
+        PlotTheme.Style(PlotControl.Plot);
+        PlotControl.Refresh();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (!_themeSubscribed) return;
+        _themeSubscribed = false;
+        PlotTheme.ThemeChanged -= OnThemeChanged;
+    }
+
+    private void OnThemeChanged(object? sender, string theme)
+    {
+        // Re-render with the new palette when there is data; an empty plot
+        // only needs its (transparent) surface restyled.
+        if (_series.Count > 0 || _bars.Count > 0 || _pie.Count > 0 || _gauge is not null)
+            RenderNow(null, null);
+        else
+        {
+            PlotTheme.Style(PlotControl.Plot);
+            PlotControl.Refresh();
+        }
     }
 
     /// <summary>Renders timestamped series on a real time axis with the selected chart kind.</summary>
@@ -113,6 +154,7 @@ public partial class ChartView : UserControl
         _pie = [];
         _gauge = null;
         PlotControl.Plot.Clear();
+        PlotTheme.Style(PlotControl.Plot);
         PlotControl.Refresh();
         UpdateEmptyState();
     }
@@ -148,6 +190,11 @@ public partial class ChartView : UserControl
         else if (_series.Count > 0) RenderTimeSeries(plot, yMin, yMax);
         else if (_bars.Count > 0) RenderBars(plot, yMin, yMax);
         else if (_pie.Count > 0) RenderPie(plot);
+        // Theme palette (axes/grid/legend) is applied AFTER the plottables:
+        // RenderPie switches the plot to frameless/hidden-grid, and Style
+        // must not resurrect chrome the renderers deliberately turned off —
+        // it only recolours axes text, grid lines and the legend.
+        PlotTheme.Style(plot);
         plot.Axes.AutoScale();
         PlotControl.Refresh();
         UpdateEmptyState();
@@ -355,9 +402,11 @@ public partial class ChartView : UserControl
                     }
                 }
             }
+            // Same single policy conversion as the axis (ToAxis), so the
+            // tooltip and the axis always show the same local wall time.
             CursorText.Text = best is null
                 ? string.Empty
-                : $"{best.Time.ToLocalTime():HH:mm:ss} · {bestLabel}: {best.Value:F2}";
+                : $"{TimestampPolicy.ToLocalWallClock(best.Time):HH:mm:ss} · {bestLabel}: {best.Value:F2}";
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -433,6 +482,14 @@ public partial class ChartView : UserControl
 
     public event EventHandler<string>? Exported;
 
-    /// <summary>Converts a timestamp to the ScottPlot datetime axis value (OADate of the UTC instant).</summary>
-    private static double ToAxis(DateTimeOffset time) => time.UtcDateTime.ToOADate();
+    /// <summary>
+    /// Converts a timestamp to the ScottPlot datetime axis value. The axis
+    /// (DateTimeTicksBottom) labels axis values as naive wall-clock times, so
+    /// the value must be the OADate of the LOCAL wall clock — plotting the UTC
+    /// clock made the axis disagree with the Windows system clock (and with
+    /// this control's own tooltip, which shows local time) by the local UTC
+    /// offset. v2.7.0 Phase 0.1: delegate to the single policy conversion in
+    /// <see cref="TimestampPolicy"/>.
+    /// </summary>
+    private static double ToAxis(DateTimeOffset time) => TimestampPolicy.ToAxisValue(time);
 }

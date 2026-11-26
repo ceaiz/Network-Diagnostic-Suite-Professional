@@ -128,11 +128,8 @@ public partial class DashboardViewModel : ObservableObject
             var uptime = _refreshCount == 0 ? 0 : _internetUpCount * 100.0 / _refreshCount;
             TopCards.Add(new StatItem(LocalizationService.Get("Str.Vm.Dashboard.CardUptime", "UPTIME"), $"{uptime:F0}%", uptime >= 99 ? "Good" : uptime >= 90 ? "Warning" : "Critical",
                 string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Dashboard.InternetReachableIn", "Internet reachable in {0}/{1} dashboard snapshots"), _internetUpCount, _refreshCount)));
-            // Widget order (v2.1.0): the user's saved headline-card order wins
-            // over the canonical build order; unknown cards keep their place.
-            var orderedTop = Core.Utils.WidgetOrder.Apply(TopCards.ToList(), c => c.Title, _settings.Current.DashboardWidgetOrder);
-            TopCards.Clear();
-            foreach (var card in orderedTop) TopCards.Add(card);
+            // Fixed card order (v2.7.0): the build order above is the one
+            // canonical layout — dashboard rearrangement was removed.
             HasData = true;
 
             Stats.Clear();
@@ -164,10 +161,6 @@ public partial class DashboardViewModel : ObservableObject
             Stats.Add(new StatItem(LocalizationService.Get("Str.Vm.Dashboard.CardNetworkQuality", "NETWORK QUALITY"), $"{score}/100", score >= 75 ? "Good" : score >= 50 ? "Warning" : "Critical",
                 LocalizationService.Get("Str.Vm.Dashboard.QualityDetail", "Configurable weighted score")));
             Stats.Add(new StatItem(LocalizationService.Get("Str.Vm.Dashboard.CardMonitoringTargets", "MONITORING TARGETS"), LocalizationService.Get("Str.Vm.Dashboard.TargetsValue", "1.1.1.1 + gateway"), "Info", LocalizationService.Get("Str.Vm.Dashboard.TargetsDetail", "Start live monitoring for continuous checks")));
-            var orderedStats = Core.Utils.WidgetOrder.Apply(Stats.ToList(), c => c.Title, _settings.Current.DashboardWidgetOrder);
-            Stats.Clear();
-            foreach (var card in orderedStats) Stats.Add(card);
-
             if (RecentEvents.Count == 0)
             {
                 var recent = await _events.QueryAsync(from: DateTimeOffset.Now.AddDays(-7), to: null, severity: null, category: null, searchText: null, limit: 8);
@@ -183,31 +176,6 @@ public partial class DashboardViewModel : ObservableObject
             EmptyMessage = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Dashboard.SnapshotFailed", "Snapshot failed: {0}"), ex.Message);
         }
         finally { IsBusy = false; }
-    }
-
-    /// <summary>Moves one headline widget one step left/right (v2.1.0) and
-    /// persists the new order to settings (DashboardWidgetOrder).</summary>
-    [RelayCommand]
-    private void MoveCardLeft(string? title) => MoveCard(title, -1);
-
-    [RelayCommand]
-    private void MoveCardRight(string? title) => MoveCard(title, +1);
-
-    private void MoveCard(string? title, int delta)
-    {
-        if (string.IsNullOrWhiteSpace(title)) return;
-        var index = -1;
-        for (var i = 0; i < TopCards.Count; i++)
-            if (string.Equals(TopCards[i].Title, title, StringComparison.OrdinalIgnoreCase)) { index = i; break; }
-        var target = index + delta;
-        if (index < 0 || target < 0 || target >= TopCards.Count) return;
-        TopCards.Move(index, target);
-        try
-        {
-            _settings.Current.DashboardWidgetOrder = [.. TopCards.Select(c => c.Title)];
-            _settings.Save(_settings.Current);
-        }
-        catch (Exception) { /* persisting the order is best-effort */ }
     }
 }
 

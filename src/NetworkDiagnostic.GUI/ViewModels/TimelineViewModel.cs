@@ -49,7 +49,10 @@ public partial class TimelineViewModel : ObservableObject
                 string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim(), 500);
             Events.Clear();
             foreach (var e in results)
-                Events.Add(new TimelineEvent(e.Timestamp.ToLocalTime(), e.CategoryName, e.SeverityName, e.Target, e.Message, e.Evidence, e.SessionId));
+                // v2.7.0 Phase 0.1 (timestamp policy): keep the unambiguous
+                // instant in the record; local conversion happens only where
+                // it is rendered (TimeText / export), never at load time.
+                Events.Add(new TimelineEvent(e.Timestamp, e.CategoryName, e.SeverityName, e.Target, e.Message, e.Evidence, e.SessionId));
             StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Timeline.EventsCount", "{0} event(s)."), Events.Count);
         }
         catch (Exception ex)
@@ -71,7 +74,7 @@ public partial class TimelineViewModel : ObservableObject
                 $"events_{DateTime.Now:yyyyMMdd_HHmmss}.json");
             var payload = Events.Select(e => new
             {
-                time = e.Timestamp.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture),
+                time = e.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture),
                 e.Category, e.Severity, e.Target, e.Message, e.Evidence, e.SessionId
             });
             await System.IO.File.WriteAllTextAsync(file,
@@ -90,7 +93,7 @@ public partial class TimelineViewModel : ObservableObject
 
 public sealed record TimelineEvent(DateTimeOffset Timestamp, string Category, string Severity, string Target, string Message, string Evidence, long? SessionId)
 {
-    public string TimeText => Timestamp.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture);
+    public string TimeText => Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture);
     public string SeverityColor => Severity switch
     {
         "Critical" => "#E26666",

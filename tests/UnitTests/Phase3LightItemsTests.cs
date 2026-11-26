@@ -15,8 +15,8 @@ public sealed class Phase3LightItemsTests
     [
         new(GlobalSearchResultKind.Target, "Gateway", "192.168.1.1 Home", 2),
         new(GlobalSearchResultKind.Target, "Cloudflare", "1.1.1.1 DNS", 2),
-        new(GlobalSearchResultKind.LanDevice, "192.168.1.20", "printer.local AA:BB", 3),
-        new(GlobalSearchResultKind.HistoryEvent, "1.1.1.1", "Latency Warning spike", 7)
+        new(GlobalSearchResultKind.LanDevice, "192.168.1.20", "printer.local AA:BB", 5),
+        new(GlobalSearchResultKind.HistoryEvent, "1.1.1.1", "Latency Warning spike", 5)
     ];
 
     [Fact]

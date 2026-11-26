@@ -6,9 +6,7 @@
     <sys:String x:Key="Str.Nav.Dashboard">Dashboard</sys:String>
     <sys:String x:Key="Str.Nav.Diagnostics">Diagnostics</sys:String>
     <sys:String x:Key="Str.Nav.LiveMonitoring">Live Monitoring</sys:String>
-    <sys:String x:Key="Str.Nav.Topology">Topology</sys:String>
     <sys:String x:Key="Str.Nav.Tools">Tools</sys:String>
-    <sys:String x:Key="Str.Nav.Analytics">Analytics</sys:String>
     <sys:String x:Key="Str.Nav.EventTimeline">Event Timeline</sys:String>
     <sys:String x:Key="Str.Nav.History">History</sys:String>
     <sys:String x:Key="Str.Nav.Reports">Reports</sys:String>
@@ -34,6 +32,15 @@
     <sys:String x:Key="Str.QuickRun">Quick run (Ctrl+K) — type to filter, Enter to open, Esc to close</sys:String>
     <sys:String x:Key="Str.SidebarFooter">Local diagnostics only · bounded scans</sys:String>
     <sys:String x:Key="Str.ThemeToggle">Toggle light/dark theme</sys:String>
+    <sys:String x:Key="Str.Health.Title">Network health</sys:String>
+    <sys:String x:Key="Str.Health.Excellent">Excellent</sys:String>
+    <sys:String x:Key="Str.Health.Good">Good</sys:String>
+    <sys:String x:Key="Str.Health.Degraded">Degraded</sys:String>
+    <sys:String x:Key="Str.Health.Poor">Poor</sys:String>
+    <sys:String x:Key="Str.Health.NoData">No data</sys:String>
+    <sys:String x:Key="Str.Health.Profile">Profile:</sys:String>
+    <sys:String x:Key="Str.Health.Profile.Default">Default</sys:String>
+    <sys:String x:Key="Str.Health.LowResource">Low-resource mode</sys:String>
     <sys:String x:Key="Str.CollapseSidebar">Collapse / expand sidebar</sys:String>
     <sys:String x:Key="Str.Common.Score">Score</sys:String>
     <sys:String x:Key="Str.Common.Findings">FINDINGS</sys:String>
@@ -67,15 +74,7 @@
     <sys:String x:Key="Str.About.OpenGitHub">Open GitHub page</sys:String>
     <sys:String x:Key="Str.About.DownloadUpdate">Download &amp; verify update</sys:String>
     <sys:String x:Key="Str.About.InstallUpdate">Install update</sys:String>
-    <sys:String x:Key="Str.Analytics.Title">Network Analytics</sys:String>
-    <sys:String x:Key="Str.Analytics.AnalyzeLatest">Analyze latest session</sys:String>
-    <sys:String x:Key="Str.Analytics.QualityScore">NETWORK QUALITY SCORE</sys:String>
-    <sys:String x:Key="Str.Analytics.ScoreComponents">SCORE COMPONENTS</sys:String>
-    <sys:String x:Key="Str.Analytics.Component">Component</sys:String>
-    <sys:String x:Key="Str.Analytics.Weight">Weight</sys:String>
     <sys:String x:Key="Str.Dashboard.RefreshToolTip">Refresh the dashboard snapshot</sys:String>
-    <sys:String x:Key="Str.Dashboard.MoveLeft">Move widget left</sys:String>
-    <sys:String x:Key="Str.Dashboard.MoveRight">Move widget right</sys:String>
     <sys:String x:Key="Str.Dashboard.LatencySnapshots">LATENCY (MS) — DASHBOARD SNAPSHOTS</sys:String>
     <sys:String x:Key="Str.Diagnostics.Target">Target</sys:String>
     <sys:String x:Key="Str.Diagnostics.HostOrIp">Host name or IP address</sys:String>
@@ -140,11 +139,6 @@
     <sys:String x:Key="Str.Tools.ExportOutput">Export output</sys:String>
     <sys:String x:Key="Str.Tools.ExportToolTip">Saves the output as TXT + JSON into a new Exports/Test_…/Network folder</sys:String>
     <sys:String x:Key="Str.Tools.RouteMap">Map (traceroute route map)</sys:String>
-    <sys:String x:Key="Str.Topology.Title">Network Topology</sys:String>
-    <sys:String x:Key="Str.Topology.RefreshDiscovery">Refresh discovery</sys:String>
-    <sys:String x:Key="Str.Topology.LiveToolTip">Ping every node every 5 seconds and color it green (online) or gray (offline).</sys:String>
-    <sys:String x:Key="Str.Topology.ExportToolTip">Save the topology as JSON and the map as PNG</sys:String>
-    <sys:String x:Key="Str.Topology.DiscoveredDevices">DISCOVERED DEVICES</sys:String>
     <sys:String x:Key="Str.Settings.ResetDefaults">Reset to defaults</sys:String>
     <sys:String x:Key="Str.Settings.ResetToolTip">Restore all settings to their default values.</sys:String>
     <sys:String x:Key="Str.Settings.DiagnosticsDefaults">Diagnostics defaults</sys:String>
@@ -197,6 +191,7 @@
     <sys:String x:Key="Str.Settings.AppBehaviour">Application behaviour</sys:String>
     <sys:String x:Key="Str.Settings.CloseToTray">Close button minimizes to the system tray (background monitoring keeps running; exit from the tray menu → Exit)</sys:String>
     <sys:String x:Key="Str.Settings.CheckUpdates">Check GitHub Releases for a newer version at startup</sys:String>
+    <sys:String x:Key="Str.Settings.LowResourceMode">Low-resource mode: refresh charts and lists more slowly (monitoring, capture and data are unchanged)</sys:String>
     <sys:String x:Key="Str.Settings.Appearance">Appearance and language (v2.0.0)</sys:String>
     <sys:String x:Key="Str.Settings.Theme">Theme:</sys:String>
     <sys:String x:Key="Str.Settings.GuiLanguage">GUI language:</sys:String>
@@ -204,7 +199,6 @@
     <sys:String x:Key="Str.Settings.GeoIp">GeoIP endpoint template (optional, {ip} placeholder — empty = built-in provider; used by the traceroute route map)</sys:String>
     <sys:String x:Key="Str.Settings.DashboardAutoRefresh">Dashboard auto-refresh (30 s) starts enabled</sys:String>
     <sys:String x:Key="Str.Settings.FloatingWidget">Show the floating mini widget (current ping/status, always on top) at startup</sys:String>
-    <sys:String x:Key="Str.Settings.TopologyRediscovery">Live topology re-discovery (s, 30–3600):</sys:String>
     <sys:String x:Key="Str.Settings.WebDashboard">Web dashboard (local + optional LAN)</sys:String>
     <sys:String x:Key="Str.Settings.WebDashboardAuto">Start the web dashboard automatically with the app</sys:String>
     <sys:String x:Key="Str.Settings.WebDashboardToken">Require an access token for the dashboard API (recommended; the app opens the browser with the token included)</sys:String>
@@ -256,7 +250,7 @@
     <sys:String x:Key="Str.Settings.BackupDatabase">Backup database</sys:String>
     <sys:String x:Key="Str.Settings.Purge">Purge sessions older than…</sys:String>
     <sys:String x:Key="Str.Settings.AutoDelete">Auto-delete history older than</sys:String>
-    <sys:String x:Key="Str.Settings.RetentionSuffix">days at startup (0 = keep everything)</sys:String>
+    <sys:String x:Key="Str.Settings.RetentionSuffix">days — checked at startup and every few hours while the app runs; only records older than this are deleted (0 = keep everything)</sys:String>
     <sys:String x:Key="Str.Settings.ExportSettings">Export settings…</sys:String>
     <sys:String x:Key="Str.Settings.ImportSettings">Import settings…</sys:String>
     <sys:String x:Key="Str.Settings.SupportBundle">Collect support bundle</sys:String>
@@ -265,9 +259,6 @@
     <sys:String x:Key="Str.Common.Error">Error</sys:String>
     <sys:String x:Key="Str.Monitoring.StartMultiTarget">Start targets</sys:String>
     <sys:String x:Key="Str.Monitoring.StopMultiTarget">Stop targets</sys:String>
-    <sys:String x:Key="Str.Topology.SaveSnapshot">Save snapshot</sys:String>
-    <sys:String x:Key="Str.Topology.CompareSnapshot">Compare with current</sys:String>
-    <sys:String x:Key="Str.Topology.SnapshotDiff">SNAPSHOT COMPARISON</sys:String>
     <sys:String x:Key="Str.Settings.WebDashboardHttps">Use HTTPS for the web dashboard (self-signed certificate)</sys:String>
     <sys:String x:Key="Str.Settings.WebDashboardHttpsHint">HTTPS needs a one-time elevated netsh certificate binding; if the dashboard fails to start, the toast shows the exact commands to run once from an elevated prompt.</sys:String>
     <sys:String x:Key="Str.Settings.DeviceWatch">Watch the LAN for new devices (periodic scan; alerts on join/leave)</sys:String>
@@ -297,6 +288,8 @@
     <sys:String x:Key="Str.Vm.Settings.Saved">Settings saved.</sys:String>
     <sys:String x:Key="Str.Vm.Settings.InvalidTcpPort">Cannot save: TCP target '{0}' has port {1}, outside 1–65535. Fix the port and save again.</sys:String>
     <sys:String x:Key="Str.Vm.Settings.DroppedBlankHosts"> {0} target row(s) with an empty Host were dropped.</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.InvalidTargetHost">Cannot save: target '{0}' has an invalid Host '{1}' ({2}). Fix the host (a hostname, IPv4 or IPv6 address) and save again.</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.DuplicateTargets"> {0} duplicate target row(s) were skipped (same host, kind and port as an earlier row).</sys:String>
     <sys:String x:Key="Str.Vm.Settings.MultiTargetLiveApply"> Multi-target monitoring is running: the new multi-target settings are applied to the live session (it restarts with the new targets).</sys:String>
     <sys:String x:Key="Str.Vm.Settings.TestSent">Test notification sent via {0}.</sys:String>
     <sys:String x:Key="Str.Vm.Settings.TestSentStatus">Test notification sent.</sys:String>
@@ -316,25 +309,7 @@
     <sys:String x:Key="Str.Vm.DiagLog.RunningAt">running at {0}</sys:String>
     <sys:String x:Key="Str.Vm.DiagLog.NotRunning">not running</sys:String>
     <sys:String x:Key="Str.Vm.DiagLog.NoEntries">No diagnostics entries yet.</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.Saved">Topology snapshot saved ({0} node(s)).</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.SaveFailed">Could not save the topology snapshot: {0}</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.NoGraph">Discover the network first, then save a snapshot.</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.NoSnapshot">No saved topology snapshot to compare against.</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.NoChanges">No changes since the saved snapshot.</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DiffSummary">Compared with the snapshot saved at {0}: {1} added, {2} removed, {3} changed.</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.CompareFailed">Topology comparison failed: {0}</sys:String>
     <sys:String x:Key="Str.Settings.WatchInterval">Watch interval (s):</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.RefreshPrompt">Click Refresh to discover local devices (maximum 254 IPv4 candidates).</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.Collecting">Collecting inventory and scanning the local subnet…</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.Built">Topology built: {0} node(s), {1} link(s). Drag nodes, zoom with the wheel; green = ok, yellow = slow, red = down/critical.</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DiscoveryFailed">Discovery failed: {0}</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DiscoveryFailedToast">Topology discovery failed: {0}</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.LiveStopped">Live node status stopped.</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DiscoverFirst">Run a discovery first, then enable live status.</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.LiveRunning">Live node status running — every node is pinged every 5 seconds, and the LAN is re-discovered every {0} seconds.</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.LiveUpdated">Live status updated at {0} — colors reflect the latest probe.</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.ExportFirst">Discover the network first, then export.</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.Exported">Topology exported: {0}</sys:String>
     <sys:String x:Key="Str.DiagLog.Time">Time</sys:String>
     <sys:String x:Key="Str.DiagLog.Category">Category</sys:String>
     <sys:String x:Key="Str.DiagLog.Message">Message</sys:String>
@@ -762,12 +737,6 @@ This cannot be undone.</sys:String>
     <sys:String x:Key="Str.Vm.About.LaunchFailedToast">Could not launch the installer (file missing or blocked).</sys:String>
     <sys:String x:Key="Str.Vm.About.CheckingUpdates">Checking GitHub Releases…</sys:String>
     <sys:String x:Key="Str.Vm.About.OpenBrowserFailed">Could not open the browser: {0}</sys:String>
-    <sys:String x:Key="Str.Vm.Analytics.InitialStatus">Analytics run against the most recent session.</sys:String>
-    <sys:String x:Key="Str.Vm.Analytics.NoSessions">No sessions yet — run a diagnostic first.</sys:String>
-    <sys:String x:Key="Str.Vm.Analytics.StabilityWithData">Stability (monitoring window): {0:F0}/100 across {1} samples.</sys:String>
-    <sys:String x:Key="Str.Vm.Analytics.StabilityNoData">Stability is computed when monitoring data is available.</sys:String>
-    <sys:String x:Key="Str.Vm.Analytics.AnalyzedSession">Analyzed session '{0}'.</sys:String>
-    <sys:String x:Key="Str.Vm.Analytics.Failed">Analytics failed: {0}</sys:String>
     <sys:String x:Key="Str.Vm.Diagnostics.StatusQueued">QUEUED</sys:String>
     <sys:String x:Key="Str.Vm.Diagnostics.StatusRunning">RUNNING</sys:String>
     <sys:String x:Key="Str.Vm.Diagnostics.StatusDone">DONE</sys:String>
@@ -782,20 +751,6 @@ This cannot be undone.</sys:String>
     <sys:String x:Key="Str.Vm.Diagnostics.ResultSummary">Score {0}/100 · {1} finding(s) · {2} warning(s)</sys:String>
     <sys:String x:Key="Str.Vm.Diagnostics.RunCancelledLine">[{0}] Run cancelled by the user.</sys:String>
     <sys:String x:Key="Str.Vm.Diagnostics.RunFailedWarning">Run failed: {0}</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.NodeSummary">{0,-10} {1,-16} {2} {3}</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.Online">online</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.Offline">offline</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.StorageUnavailable">snapshot storage is unavailable</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DetailIp">IP: {0}</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DetailType">Type: {0}</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DetailStatus">Status: {0}</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DetailOnlineMeasured">online (measured)</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DetailOfflineUnverified">offline / not verified</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DetailHealth">Health: {0}</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DetailMac">MAC: {0}</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DetailVendor">Vendor: {0}</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DetailUnknownVendor">unknown</sys:String>
-    <sys:String x:Key="Str.Vm.Topology.DetailLatency">Latency: {0:F1} ms</sys:String>
     <sys:String x:Key="Str.Vm.Monitoring.IntervalHintRange">Interval in seconds (1–3600).</sys:String>
     <sys:String x:Key="Str.Vm.Monitoring.IntervalHintNumbersOnly">Numbers only.</sys:String>
     <sys:String x:Key="Str.Vm.Monitoring.IntervalHintRangeValue">Value must be between 1 and 3600.</sys:String>
@@ -811,7 +766,6 @@ This cannot be undone.</sys:String>
 • Real measurements only — no fabricated data in production mode
 • Unified interactive charts (Line / Area / Bar) with zoom and tooltips
 • 17 real network tools in one hub (ping, traceroute, DNS, WHOIS, SSL, speed test, WiFi analyzer…)
-• Interactive topology with live per-node status and export
 • Structured exports: every run gets its own Exports/Test_…/ folder (JSON · TXT · XLSX)
 • Local web dashboard with live Server-Sent-Events updates — no page reloads
 • System-tray integration with background monitoring and update checks
@@ -981,4 +935,44 @@ Scanning features are deliberately bounded to the local /24 subnet and safe conc
     <sys:String x:Key="Str.Search.Go">Search</sys:String>
     <sys:String x:Key="Str.Search.Placeholder">Search targets, LAN devices and history events…</sys:String>
     <sys:String x:Key="Str.History.SpeedChartTitle">Speed test history (Mbps)</sys:String>
+    <sys:String x:Key="Str.Nav.SystemStatus">System Status</sys:String>
+    <sys:String x:Key="Str.Palette.ToggleTheme">Toggle theme (dark / light)</sys:String>
+    <sys:String x:Key="Str.Palette.SwitchLanguage">Switch language (English / Persian)</sys:String>
+    <sys:String x:Key="Str.Palette.StartMonitoring">Start monitoring</sys:String>
+    <sys:String x:Key="Str.Palette.StopMonitoring">Stop monitoring</sys:String>
+    <sys:String x:Key="Str.Palette.ToolPrefix">Tool: {0}</sys:String>
+    <sys:String x:Key="Str.Palette.CategoryPages">Pages</sys:String>
+    <sys:String x:Key="Str.Palette.CategoryCommands">Commands</sys:String>
+    <sys:String x:Key="Str.Palette.CategoryTools">Tools</sys:String>
+    <sys:String x:Key="Str.Status.Unavailable">Unavailable</sys:String>
+    <sys:String x:Key="Str.Status.AppVersion">Application version</sys:String>
+    <sys:String x:Key="Str.Status.OsVersion">Operating system</sys:String>
+    <sys:String x:Key="Str.Status.Npcap">Npcap (capture driver)</sys:String>
+    <sys:String x:Key="Str.Status.NpcapVersion">Capture driver version</sys:String>
+    <sys:String x:Key="Str.Status.NpcapAvailable">Installed — {0} capture device(s) available</sys:String>
+    <sys:String x:Key="Str.Status.NpcapMissing">Not installed or not running</sys:String>
+    <sys:String x:Key="Str.Status.GeoIp">GeoIP databases</sys:String>
+    <sys:String x:Key="Str.Status.GeoIpReady">Databases ready</sys:String>
+    <sys:String x:Key="Str.Status.GeoIpMissing">Not downloaded yet</sys:String>
+    <sys:String x:Key="Str.Status.GeoIpLastRefresh">GeoIP last refresh</sys:String>
+    <sys:String x:Key="Str.Status.Database">Database</sys:String>
+    <sys:String x:Key="Str.Status.DatabaseAvailable">Available</sys:String>
+    <sys:String x:Key="Str.Status.DatabaseSize">Database size</sys:String>
+    <sys:String x:Key="Str.Status.RecentErrors">Recent diagnostics</sys:String>
+    <sys:String x:Key="Str.Settings.SettingsProfiles">Settings profiles</sys:String>
+    <sys:String x:Key="Str.Settings.SettingsProfilesHint">A settings profile saves ALL current settings under a name (for example Home or University). Switching applies the saved settings right away, including to a running multi-target session.</sys:String>
+    <sys:String x:Key="Str.Settings.ProfileCreate">Create</sys:String>
+    <sys:String x:Key="Str.Settings.ProfileSwitch">Switch</sys:String>
+    <sys:String x:Key="Str.Settings.ProfileRename">Rename</sys:String>
+    <sys:String x:Key="Str.Settings.ProfileDelete">Delete</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.ProfileActive">Active profile: {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.ProfileNameRequired">Enter a name for the new profile first.</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.ProfileDuplicate">A profile named '{0}' already exists.</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.ProfileCreated">Profile '{0}' created from the current settings.</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.ProfileRenamed">Profile renamed to '{0}'.</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.ProfileDeleted">Profile '{0}' deleted.</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.ProfileDeletedActive">Profile '{0}' deleted. It was the active profile, so the active profile is now Default; your current settings were not changed.</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.ProfileSwitched">Switched to profile '{0}'.</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.ProfileSelectFirst">Select a profile in the list first.</sys:String>
+    <sys:String x:Key="Str.Vm.Settings.ProfileNotFound">Profile '{0}' no longer exists.</sys:String>
 </ResourceDictionary>

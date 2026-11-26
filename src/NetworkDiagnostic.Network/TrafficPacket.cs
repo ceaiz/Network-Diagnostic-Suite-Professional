@@ -78,6 +78,13 @@ public sealed record PacketField(string Name, string Value);
 /// kind (RawIp), not the reported one.</param>
 /// <param name="ProcessName">Attributed process name, when the capture service
 /// resolved one; null when unattributed or not set.</param>
+/// <param name="MonotonicCaptureTicks">Monotonic capture stamp
+/// (<see cref="System.Diagnostics.Stopwatch.GetTimestamp"/> ticks) taken by
+/// the capture service when the frame arrived, for capture-to-display
+/// latency measurement (v2.7.0). Zero when the packet was not produced by
+/// the live capture path (tests, offline files, synthetic rows). Unlike
+/// <see cref="DateTimeOffset"/> timestamps this never jumps with wall-clock
+/// adjustments, so latency deltas computed from it are exact.</param>
 public sealed record DecodedPacket(
     DateTimeOffset Timestamp,
     string SourceAddress,
@@ -93,7 +100,8 @@ public sealed record DecodedPacket(
     AppProtocolInfo? AppInfo = null,
     ReadOnlyMemory<byte> RawFrame = default,
     LinkFrameKind LinkKind = LinkFrameKind.Ethernet,
-    string? ProcessName = null)
+    string? ProcessName = null,
+    long MonotonicCaptureTicks = 0)
 {
     /// <summary>
     /// Upper bound on retained raw frame bytes per packet. Memory bound for the

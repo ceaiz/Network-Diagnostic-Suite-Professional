@@ -10,8 +10,7 @@ namespace NetworkDiagnostic.Core.Services;
 ///
 /// v1.7.0: nav/brand icons are inline SVG (the old icon-font glyphs rendered as
 /// empty boxes on Android and other non-Windows browsers); charts have hover tooltips and
-/// a 10 min / 1 h / 6 h window selector; the topology view has a live SVG map with status
-/// colors plus the table as a detail view; Live Monitoring can start/stop the engine via
+/// a 10 min / 1 h / 6 h window selector; Live Monitoring can start/stop the engine via
 /// POST /api/monitoring/start|stop; a banner shows when the SSE feed drops.
 /// </summary>
 public static class DashboardAssets
@@ -78,7 +77,6 @@ th{color:var(--text2); font-size:11px; text-transform:uppercase; letter-spacing:
 tr.sel td{background:#1B2C41}
 .table-scroll{overflow-x:auto; border-radius:12px}
 .table-scroll table{min-width:560px}
-.dot-node{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}
 a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
 .muted{color:var(--text2)}
 .toolbar{display:flex; gap:10px; align-items:center; margin-bottom:14px; flex-wrap:wrap}
@@ -100,14 +98,6 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
 .sse-banner{display:flex; gap:10px; align-items:center; background:#3A2A12; border:1px solid #7A5A1E; color:#F5D9A0; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:13px; flex-wrap:wrap}
 .sse-banner[hidden]{display:none}
 .sse-banner .btn{background:#7A5A1E; color:#fff; padding:5px 12px; font-size:12px}
-.topo-legend{display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--text2); margin-bottom:8px}
-.topo-legend .sw{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px}
-.topo-legend .sw.line{width:18px; height:0; border-top:2px solid #5B9BD5; border-radius:0; vertical-align:3px}
-.topo-legend .sw.line.dashed{border-top-style:dashed; border-top-color:#8A93A6}
-.topo-detail{font-size:12.5px; margin-top:10px; padding:10px 12px; background:#131C29; border:1px solid var(--card-border); border-radius:8px; white-space:pre-line}
-.tnode{cursor:pointer}
-.tnode:focus{outline:none}
-.tnode:focus-visible circle, .tnode.sel circle{stroke:#fff; stroke-width:2.5}
 @media (max-width:880px){
   .app{flex-direction:column}
   .sidebar{width:100%; flex-direction:row; align-items:center; overflow-x:auto; padding:10px}
@@ -137,7 +127,6 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
     <nav class="nav" id="nav">
       <button data-view="dashboard" class="active"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg></span>Dashboard</button>
       <button data-view="monitoring"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>Live Monitoring</button>
-      <button data-view="topology"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.5 7.5l2.5 7.5M15.5 7.5l-2.5 7.5M9 6h6"/></svg></span>Topology</button>
       <button data-view="about"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span>About</button>
     </nav>
     <div class="conn"><span class="lamp" id="lamp"></span><span id="connText" aria-live="polite">connecting…</span></div>
@@ -180,16 +169,6 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
       <div class="chart"><h3>HTTP response (HEAD) (ms)</h3><canvas id="c-http"></canvas></div>
       <h2 style="margin-top:20px">Events</h2>
       <div class="list" id="eventList"></div>
-    </section>
-    <section class="view" id="view-topology">
-      <h2>Topology</h2>
-      <p class="hint muted" style="margin-bottom:10px">Discovered devices, refreshed automatically. Run a discovery in the Windows app to populate the map.</p>
-      <div class="chart"><h3>Network map</h3>
-        <div class="topo-legend"><span><span class="sw" style="background:#2E9E5C"></span>This device</span><span><span class="sw" style="background:#E07B39"></span>Gateway</span><span><span class="sw" style="background:#37B26C"></span>Online</span><span><span class="sw" style="background:#6B7688"></span>Offline</span><span><span class="sw line"></span>Verified link</span><span><span class="sw line dashed"></span>Unverified link</span></div>
-        <div id="topoMap"></div>
-        <div class="topo-detail muted" id="topoDetail">Select a device on the map to see its details.</div>
-      </div>
-      <div class="table-scroll" id="topoTable"></div>
     </section>
     <section class="view" id="view-about">
       <h2>About</h2>
@@ -258,7 +237,6 @@ document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click"
   document.querySelectorAll("#nav button").forEach(x => x.classList.remove("active"));
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   b.classList.add("active"); $("view-" + b.dataset.view).classList.add("active");
-  if (b.dataset.view === "topology") loadTopology();
 }));
 document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
   windowMinutes = parseInt(b.dataset.mins, 10) || 10;
@@ -513,72 +491,8 @@ setInterval(() => {
   }
 }, 5000);
 
-// --- Topology: live SVG map (status colors, click for details) + table ------------
+// HTML escaping for server-supplied strings rendered into the page (event feed).
 function esc(s){ return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
-let lastTopo = null;
-let selectedNodeId = null;
-function nodeColor(n){
-  if(n.kind === "Local") return "#2E9E5C";
-  if(n.kind === "Gateway") return n.status === "online" ? "#E07B39" : "#6B7688";
-  return n.status === "online" ? "#37B26C" : "#6B7688";
-}
-function selectNode(id){
-  selectedNodeId = id;
-  const n = lastTopo && lastTopo.nodes ? lastTopo.nodes.find(x => String(x.id) === String(id)) : null;
-  document.querySelectorAll("#topoMap .tnode").forEach(g => g.classList.toggle("sel", String(g.dataset.id) === String(id)));
-  document.querySelectorAll("#topoTable tr[data-id]").forEach(tr => tr.classList.toggle("sel", String(tr.dataset.id) === String(id)));
-  if(!n){ $("topoDetail").textContent = t("Select a device on the map to see its details."); return; }
-  $("topoDetail").textContent = n.label + "\n" + tf("IP: {0} · Type: {1}", n.ip || "—", t(n.kind)) +
-    "\n" + tf("Status: {0}", n.status === "online" ? t("online") : t("offline")) +
-    (n.latencyMs != null ? tf(" · Latency: {0} ms", n.latencyMs.toFixed(1)) : "");
-}
-async function loadTopology(){
-  try{
-    const res = await fetch(api("/api/topology"));
-    const data = await res.json();
-    if(!data.nodes || !data.nodes.length){
-      lastTopo = data;
-      $("topoMap").innerHTML = '<div class="row muted" style="padding:12px">' + t("No topology discovered yet. Open the Topology page in the Windows app and press “Refresh discovery”.") + '</div>';
-      $("topoTable").innerHTML = "";
-      $("topoDetail").textContent = t("Select a device on the map to see its details.");
-      return;
-    }
-    lastTopo = data;
-    const W = Math.min(920, Math.max(560, $("topoMap").clientWidth || 720)), H = Math.max(340, W*0.55);
-    const px = n => Math.min(Math.max((n.x*0.84+0.08)*W, 18), W-18);
-    const py = n => Math.min(Math.max((n.y*0.78+0.1)*H, 20), H-36);
-    const byId = {};
-    data.nodes.forEach(n => byId[n.id] = n);
-    let svg = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto" role="group" aria-label="' + t("Network topology map") + '">';
-    for(const e of data.edges){
-      const a = byId[e.from], b = byId[e.to];
-      if(!a||!b) continue;
-      svg += '<line x1="'+px(a)+'" y1="'+py(a)+'" x2="'+px(b)+'" y2="'+py(b)+'" stroke="'+(e.verified?"#5B9BD5":"#8A93A6")+'" stroke-width="'+(e.verified?2:1.2)+'" '+(e.verified?"":'stroke-dasharray="5,4"')+'><title>'+esc(a.label)+' — '+esc(b.label)+(e.verified?t(" (verified)"):t(" (unverified)"))+'</title></line>';
-    }
-    for(const n of data.nodes){
-      const r = (n.kind==="Local"||n.kind==="Gateway"?15:11);
-      const title = n.label + " · " + (n.ip || "") + " · " + t(n.kind) + " · " + (n.status==="online"?t("online"):t("offline")) +
-        (n.latencyMs!=null ? " · " + n.latencyMs.toFixed(1) + " ms" : "");
-      svg += '<g class="tnode'+(String(n.id)===String(selectedNodeId)?" sel":"")+'" tabindex="0" role="button" data-id="'+esc(n.id)+'" aria-label="'+esc(title)+'">' +
-        '<title>'+esc(title)+'</title>' +
-        '<circle cx="'+px(n)+'" cy="'+py(n)+'" r="'+r+'" fill="'+nodeColor(n)+'" stroke="#ffffff55"/>' +
-        '<text x="'+px(n)+'" y="'+(py(n)+r+14)+'" fill="#D8E0EC" font-size="11" text-anchor="middle">'+esc(n.label)+'</text>' +
-        '<text x="'+px(n)+'" y="'+(py(n)+r+27)+'" fill="#93A5BC" font-size="10" text-anchor="middle">'+esc(n.ip || "")+'</text>' +
-        '</g>';
-    }
-    svg += '</svg>';
-    $("topoMap").innerHTML = svg;
-    document.querySelectorAll("#topoMap .tnode").forEach(g => {
-      g.addEventListener("click", () => selectNode(g.dataset.id));
-      g.addEventListener("keydown", e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); selectNode(g.dataset.id); } });
-    });
-    if(selectedNodeId) selectNode(selectedNodeId);
-    $("topoTable").innerHTML = '<table><thead><tr><th>'+t("Device")+'</th><th>'+t("IP")+'</th><th>'+t("Type")+'</th><th>'+t("Status")+'</th><th>'+t("Latency")+'</th></tr></thead><tbody>'+
-      data.nodes.map(n=>'<tr data-id="'+esc(n.id)+'" class="'+(String(n.id)===String(selectedNodeId)?"sel":"")+'"><td>'+esc(n.label)+'</td><td>'+esc(n.ip)+'</td><td>'+esc(t(n.kind))+'</td><td><span class="dot-node" style="background:'+nodeColor(n)+'"></span>'+(n.status==="online"?t("online"):t("offline"))+'</td><td>'+(n.latencyMs!=null? n.latencyMs.toFixed(1)+" ms":"—")+'</td></tr>').join("")+'</tbody></table>';
-    document.querySelectorAll("#topoTable tr[data-id]").forEach(tr => tr.addEventListener("click", () => selectNode(tr.dataset.id)));
-  } catch(err){ $("topoMap").innerHTML = '<div class="row muted" style="padding:12px">' + t("Topology unavailable.") + '</div>'; }
-}
-setInterval(()=>{ if($("view-topology").classList.contains("active")) loadTopology(); }, 5000);
 
 async function bootstrap(){
   try{
@@ -669,8 +583,6 @@ self.addEventListener("fetch", e => {
         body{font-family:Tahoma,"Segoe UI",system-ui,sans-serif}
         th,td{text-align:right}
         .badge{margin-right:0;margin-left:8px}
-        .dot-node{margin-right:0;margin-left:7px}
-        .topo-legend .sw{margin-right:0;margin-left:5px}
         .brand h1,.card .k,th{letter-spacing:0}
         """;
 
@@ -703,17 +615,8 @@ self.addEventListener("fetch", e => {
           "No live data for {0} s — the feed may have stalled. Retrying automatically…": "{0} ثانیه است دادهٔ زنده‌ای نرسیده — ممکن است فید متوقف شده باشد. تلاش خودکار برای اتصال مجدد…",
           "No events yet.": "هنوز رویدادی ثبت نشده است.",
           "Version {0} · {1}": "نسخهٔ {0} · {1}",
-          "Select a device on the map to see its details.": "برای دیدن جزئیات، دستگاهی را روی نقشه انتخاب کنید.",
-          "IP: {0} · Type: {1}": "IP: {0} · نوع: {1}",
-          "Status: {0}": "وضعیت: {0}",
-          " · Latency: {0} ms": " · تأخیر: {0} میلی‌ثانیه",
           "online": "آنلاین",
           "offline": "آفلاین",
-          "No topology discovered yet. Open the Topology page in the Windows app and press “Refresh discovery”.": "هنوز توپولوژی‌ای کشف نشده است. صفحهٔ توپولوژی را در برنامهٔ ویندوز باز کنید و «تازه‌سازی کشف» را بزنید.",
-          "Topology unavailable.": "توپولوژی در دسترس نیست.",
-          "Network topology map": "نقشهٔ توپولوژی شبکه",
-          " (verified)": " (تأییدشده)",
-          " (unverified)": " (تأییدنشده)",
           "Device": "دستگاه",
           "IP": "IP",
           "Type": "نوع",
@@ -762,45 +665,6 @@ self.addEventListener("fetch", e => {
         html = html.Replace("<h1>NETWORK DIAGNOSTIC SUITE</h1>", "<h1>مجموعهٔ عیب‌یابی شبکه</h1>");
         html = html.Replace(">Dashboard</button>", ">داشبورد</button>");
         html = html.Replace(">Live Monitoring</button>", ">پایش زنده</button>");
-        html = html.Replace(">Topology</button>", ">توپولوژی</button>");
-        html = html.Replace(">About</button>", ">درباره</button>");
-        html = html.Replace("<span id=\"connText\" aria-live=\"polite\">connecting…</span>",
-            "<span id=\"connText\" aria-live=\"polite\">در حال اتصال…</span>");
-        html = html.Replace("<span id=\"sseBannerText\">Connection to the live feed was lost — retrying automatically…</span>",
-            "<span id=\"sseBannerText\">اتصال به دادهٔ زنده قطع شد — تلاش خودکار برای اتصال مجدد…</span>");
-        html = html.Replace("<button class=\"btn\" id=\"sseRetry\" type=\"button\">Retry now</button>",
-            "<button class=\"btn\" id=\"sseRetry\" type=\"button\">تلاش مجدد</button>");
-        html = html.Replace("<h2>Dashboard</h2>", "<h2>داشبورد</h2>");
-        html = html.Replace("<span class=\"hint\">Window:</span>", "<span class=\"hint\">بازه:</span>");
-        html = html.Replace(">10 min</button>", ">۱۰ دقیقه</button>");
-        html = html.Replace(">1 h</button>", ">۱ ساعت</button>");
-        html = html.Replace(">6 h</button>", ">۶ ساعت</button>");
-        html = html.Replace("<h3>Internet latency (ms)</h3>", "<h3>تأخیر اینترنت (میلی‌ثانیه)</h3>");
-        html = html.Replace("<h3>Packet loss (%)</h3>", "<h3>از دست رفتن بسته (٪)</h3>");
-        html = html.Replace("<h3>Jitter (ms)</h3>", "<h3>جیتر (میلی‌ثانیه)</h3>");
-        html = html.Replace("<h3>DNS response (ms)</h3>", "<h3>پاسخ DNS (میلی‌ثانیه)</h3>");
-        html = html.Replace("<h3>HTTP response (HEAD) (ms)</h3>", "<h3>پاسخ HTTP (HEAD) (میلی‌ثانیه)</h3>");
-        html = html.Replace("<h2>Live monitoring <span", "<h2>پایش زنده <span");
-        html = html.Replace(">Start monitoring</button>", ">شروع پایش</button>");
-        html = html.Replace(">Stop monitoring</button>", ">توقف پایش</button>");
-        html = html.Replace("<h3 style=\"margin-top:0\">Quick tools</h3>", "<h3 style=\"margin-top:0\">ابزارهای سریع</h3>");
-        html = html.Replace(">DNS lookup</option>", ">جستجوی DNS</option>");
-        html = html.Replace(">HTTP check</option>", ">بررسی HTTP</option>");
-        html = html.Replace("placeholder=\"Target (host, name or URL)\"", "placeholder=\"هدف (هاست، نام یا URL)\"");
-        html = html.Replace("id=\"btnToolRun\" type=\"button\">Run</button>", "id=\"btnToolRun\" type=\"button\">اجرا</button>");
-        html = html.Replace("<h2 style=\"margin-top:20px\">Events</h2>", "<h2 style=\"margin-top:20px\">رویدادها</h2>");
-        html = html.Replace("<h2>Topology</h2>", "<h2>توپولوژی</h2>");
-        html = html.Replace("Discovered devices, refreshed automatically. Run a discovery in the Windows app to populate the map.",
-            "دستگاه‌های کشف‌شده، با تازه‌سازی خودکار. برای پر کردن نقشه، در برنامهٔ ویندوز یک کشف اجرا کنید.");
-        html = html.Replace("<h3>Network map</h3>", "<h3>نقشهٔ شبکه</h3>");
-        html = html.Replace(">This device</span>", ">این دستگاه</span>");
-        html = html.Replace(">Gateway</span>", ">گیت‌وی</span>");
-        html = html.Replace(">Online</span>", ">آنلاین</span>");
-        html = html.Replace(">Offline</span>", ">آفلاین</span>");
-        html = html.Replace(">Verified link</span>", ">پیوند تأییدشده</span>");
-        html = html.Replace(">Unverified link</span>", ">پیوند تأییدنشده</span>");
-        html = html.Replace("id=\"topoDetail\">Select a device on the map to see its details.</div>",
-            "id=\"topoDetail\">برای دیدن جزئیات، دستگاهی را روی نقشه انتخاب کنید.</div>");
         html = html.Replace("<h2>About</h2>", "<h2>درباره</h2>");
         html = html.Replace("Developed by: ", "توسعه‌دهنده: ");
         html = html.Replace("Official GitHub: ", "گیت‌هاب رسمی: ");

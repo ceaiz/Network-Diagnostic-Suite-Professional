@@ -13,11 +13,6 @@ public sealed class MeasurementWriter : IMeasurementPersistence
 {
     private readonly IDatabase _db;
     private readonly JsonSerializerOptions _json = new();
-    // v2.4.0 (Phase 0, CA1869): one cached options instance for topology
-    // snapshots instead of allocating a new one per save/load.
-    private static readonly JsonSerializerOptions TopologyJsonOptions = new()
-    { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
-
     public MeasurementWriter(IDatabase db) => _db = db;
 
     public async Task SavePingAsync(long sessionId, PingResult ping)
@@ -183,60 +178,6 @@ public sealed class MeasurementWriter : IMeasurementPersistence
         cmd.Parameters.AddWithValue("$c", inventory.CapturedAt.ToString("O"));
         await cmd.ExecuteNonQueryAsync();
     }
-
-    // ── Topology snapshots (v2.2.0, migration v4) ──────────────────────────
-    // graph_json stores the serialized Domain TopologyGraph (the real model);
-    // taken_utc is its own column, so callers rebuild an Analytics
-    // TopologySnapshot as new TopologySnapshot(graph, takenUtc) without this
-    // project needing a reference to Analytics.
-
-    public async Task<long> SaveTopologySnapshotAsync(TopologyGraph graph, DateTimeOffset takenUtc)
-    {
-        return await SaveTopologySnapshotAsync(takenUtc, JsonSerializer.Serialize(graph, TopologyJsonOptions));
-    }
-
-    public async Task<long> SaveTopologySnapshotAsync(DateTimeOffset takenUtc, string graphJson)
-    {
-        await using var c = _db.OpenConnection();
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT INTO topology_snapshots(taken_utc,graph_json) VALUES($t,$g); SELECT last_insert_rowid();";
-        cmd.Parameters.AddWithValue("$t", takenUtc.ToString("O"));
-        cmd.Parameters.AddWithValue("$g", graphJson);
-        return Convert.ToInt64(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
-    }
-
-    public async Task<TopologySnapshotRecord?> LoadLatestTopologySnapshotAsync()
-    {
-        await using var c = _db.OpenConnection();
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT id,taken_utc,graph_json FROM topology_snapshots ORDER BY taken_utc DESC, id DESC LIMIT 1";
-        await using var r = await cmd.ExecuteReaderAsync();
-        if (!await r.ReadAsync()) return null;
-        return new TopologySnapshotRecord(r.GetInt64(0), DateTimeOffset.Parse(r.GetString(1), CultureInfo.InvariantCulture), r.GetString(2));
-    }
-
-    public async Task<TopologySnapshotRecord?> LoadTopologySnapshotAsync(long id)
-    {
-        await using var c = _db.OpenConnection();
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT id,taken_utc,graph_json FROM topology_snapshots WHERE id=$id";
-        cmd.Parameters.AddWithValue("$id", id);
-        await using var r = await cmd.ExecuteReaderAsync();
-        if (!await r.ReadAsync()) return null;
-        return new TopologySnapshotRecord(r.GetInt64(0), DateTimeOffset.Parse(r.GetString(1), CultureInfo.InvariantCulture), r.GetString(2));
-    }
-}
-
-/// <summary>One row of topology_snapshots (v2.2.0).</summary>
-public sealed record TopologySnapshotRecord(long Id, DateTimeOffset TakenUtc, string GraphJson)
-{
-    private static readonly JsonSerializerOptions TopologyJsonOptions = new()
-    { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
-
-    public TopologyGraph? DeserializeGraph()
-    {
-        return JsonSerializer.Deserialize<TopologyGraph>(GraphJson, TopologyJsonOptions);
-    }
 }
 
 /// <summary>Persists and broadcasts network events.</summary>
@@ -254,6 +195,35 @@ public sealed class EventRepository : IEventRecorder
         await SessionRepository.InsertEvent(c, tx, e.SessionId ?? 0, e);
         tx.Commit();
         EventRecorded?.Invoke(this, e);
+    }
+
+    /// <summary>Rows deleted per batch by <see cref="DeleteOlderThanAsync"/>.</summary>
+    public const int DeleteBatchSize = 500;
+
+    /// <summary>
+    /// History-retention purge for network events (v2.7.0, §2.8): events
+    /// (alerts and anomaly records — anomalies are stored as network
+    /// events) had NO age purge before; sessions were purged but their
+    /// events survived as orphans (session_id is ON DELETE SET NULL).
+    /// Deletes events with a timestamp strictly before
+    /// <paramref name="cutoff"/> in bounded batches of
+    /// <see cref="DeleteBatchSize"/> and returns the total removed.
+    /// </summary>
+    public async Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff)
+    {
+        var total = 0;
+        await using var c = _db.OpenConnection();
+        while (true)
+        {
+            await using var cmd = c.CreateCommand();
+            cmd.CommandText = "DELETE FROM network_events WHERE id IN " +
+                "(SELECT id FROM network_events WHERE timestamp < $c ORDER BY id LIMIT $n)";
+            cmd.Parameters.AddWithValue("$c", cutoff.ToString("O"));
+            cmd.Parameters.AddWithValue("$n", DeleteBatchSize);
+            var removed = await cmd.ExecuteNonQueryAsync();
+            total += removed;
+            if (removed < DeleteBatchSize) return total;
+        }
     }
 
     public async Task<IReadOnlyList<NetworkEvent>> QueryAsync(DateTimeOffset? from, DateTimeOffset? to,

@@ -32,7 +32,6 @@ public sealed class DashboardMonitoringControlTests
             AccessToken = "testtoken123",
             Html = "<html>dashboard-test</html>",
             SnapshotProvider = _ => Task.FromResult<object?>(new { hello = "world" }),
-            TopologyProvider = _ => Task.FromResult<object?>(new { nodes = Array.Empty<object>(), edges = Array.Empty<object>() }),
             StartMonitoring = start,
             StopMonitoring = stop,
             Log = log

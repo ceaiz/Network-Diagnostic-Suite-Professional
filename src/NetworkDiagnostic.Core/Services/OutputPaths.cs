@@ -9,7 +9,6 @@ public enum ExportSection
 {
     Monitoring,
     Debug,
-    Topology,
     Network,
     Logs,
     Reports
@@ -21,7 +20,7 @@ public enum ExportSection
 /// <code>
 /// Documents/NetworkDiagnosticSuite/Exports/
 ///   Test_2026-11-08_14-30-00/
-///     Monitoring/  Debug/  Topology/  Network/  Logs/  Reports/
+///     Monitoring/  Debug/  Network/  Logs/  Reports/
 /// </code>
 /// Timestamped names prevent any collision with previous runs.
 /// </summary>

@@ -6,7 +6,13 @@
         WindowStyle="None" ResizeMode="NoResize"
         Topmost="True" ShowInTaskbar="False"
         Background="Transparent" AllowsTransparency="True">
-    <Border CornerRadius="10" Background="#E610161F" BorderBrush="#263449" BorderThickness="1"
+    <!-- v2.7.0 (Phase 2): every colour here is a theme resource — the widget
+         previously hardcoded the dark palette hex values, so it stayed dark
+         in the light theme. Brush.WidgetSurface carries the ~90% opacity
+         the old #E6 alpha provided. The status dot's STATE colours are set
+         from code-behind (semantic Ok/Warning/Down, identical in both
+         themes); only its idle fill is themed here. -->
+    <Border CornerRadius="10" Background="{DynamicResource Brush.WidgetSurface}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1"
             MouseLeftButtonDown="OnDrag" MouseLeftButtonUp="OnClick">
         <Grid Margin="12,8">
             <Grid.RowDefinitions>
@@ -15,13 +21,13 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <DockPanel Grid.Row="0">
-                <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="#6B7688" DockPanel.Dock="Left" VerticalAlignment="Center"/>
-                <TextBlock x:Name="StateText" Text="{DynamicResource Str.Widget.Stopped}" Foreground="#E7EEF7" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="{DynamicResource Brush.TextSecondary}" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                <TextBlock x:Name="StateText" Text="{DynamicResource Str.Widget.Stopped}" Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"/>
                 <Button Content="✕" HorizontalAlignment="Right" DockPanel.Dock="Right" Width="22" Height="20"
-                        Background="Transparent" Foreground="#93A5BC" BorderThickness="0" Click="OnClose"/>
+                        Background="Transparent" Foreground="{DynamicResource Brush.TextSecondary}" BorderThickness="0" Click="OnClose"/>
             </DockPanel>
-            <TextBlock Grid.Row="1" x:Name="LatencyText" Text="{DynamicResource Str.Widget.LatencyNone}" Foreground="#93A5BC" FontSize="12" Margin="18,4,0,0"/>
-            <TextBlock Grid.Row="2" x:Name="TargetsText" Text="{DynamicResource Str.Widget.TargetsNone}" Foreground="#93A5BC" FontSize="12" Margin="18,0,0,0"/>
+            <TextBlock Grid.Row="1" x:Name="LatencyText" Text="{DynamicResource Str.Widget.LatencyNone}" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="12" Margin="18,4,0,0"/>
+            <TextBlock Grid.Row="2" x:Name="TargetsText" Text="{DynamicResource Str.Widget.TargetsNone}" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="12" Margin="18,0,0,0"/>
         </Grid>
     </Border>
 </Window>

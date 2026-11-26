@@ -186,13 +186,30 @@ public sealed class SessionRepository : ISessionStore
         tx.Commit();
     }
 
+    /// <summary>Rows deleted per batch by <see cref="PurgeOlderThanAsync"/>
+    /// (v2.7.0, §2.8): bounded batches keep any single DELETE short so a huge
+    /// backlog cannot lock the database in one long transaction.</summary>
+    public const int PurgeBatchSize = 500;
+
     public async Task<int> PurgeOlderThanAsync(DateTimeOffset cutoff)
     {
+        // v2.7.0 (§2.8): bounded-batch loop — same signature and semantics
+        // as the old single DELETE (only sessions started strictly before
+        // the cutoff; child rows cascade as before), but each statement
+        // removes at most PurgeBatchSize rows. Returns the total removed.
+        var total = 0;
         await using var c = _db.OpenConnection();
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = "DELETE FROM sessions WHERE started_at < $c";
-        cmd.Parameters.AddWithValue("$c", cutoff.ToString("O"));
-        return await cmd.ExecuteNonQueryAsync();
+        while (true)
+        {
+            await using var cmd = c.CreateCommand();
+            cmd.CommandText = "DELETE FROM sessions WHERE id IN " +
+                "(SELECT id FROM sessions WHERE started_at < $c ORDER BY id LIMIT $n)";
+            cmd.Parameters.AddWithValue("$c", cutoff.ToString("O"));
+            cmd.Parameters.AddWithValue("$n", PurgeBatchSize);
+            var removed = await cmd.ExecuteNonQueryAsync();
+            total += removed;
+            if (removed < PurgeBatchSize) return total;
+        }
     }
 
     public async Task<string> ExportSessionAsync(long sessionId, string filePath)

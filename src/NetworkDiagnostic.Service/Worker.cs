@@ -35,14 +35,11 @@ public sealed class Worker : BackgroundService
     private readonly AppDiagnosticsLog _diagnostics;
     private readonly ILogger<Worker> _logger;
     // Dashboard providers (v2.3.0): the concrete event repository (recent-events
-    // seed + EventRecorded feed), inventory/discovery/topology for the real
-    // topology graph, and the probe services for the SPA's quick tools — the
+    // seed + EventRecorded feed), and the probe services for the SPA's quick tools — the
     // same provider surface the GUI's WebDashboardService wires, backed by the
     // engines/services this host already runs instead of view models.
     private readonly EventRepository _eventRepo;
     private readonly NetworkInventoryService _inventorySvc;
-    private readonly ILanDiscoveryService _discovery;
-    private readonly ITopologyService _topology;
     private readonly IPingService _ping;
     private readonly IDnsService _dns;
     private readonly IHttpProbeService _http;
@@ -69,22 +66,18 @@ public sealed class Worker : BackgroundService
     private double _stabilityScore;
     private volatile string? _publicIp;
     private DateTimeOffset _publicIpChecked = DateTimeOffset.MinValue;
-    private readonly SemaphoreSlim _topologySync = new(1, 1);
-    private object? _topologyCache;
-    private DateTimeOffset _topologyBuiltAt = DateTimeOffset.MinValue;
-
     public Worker(ISettingsService settings, ISessionStore sessions, MonitoringEngine engine,
         MultiTargetMonitor multiTarget, INotificationService notifications, IEventRecorder events,
         LanDiscoveryService scanner, SpeedTestService speedTest,
         HistoryTrendRepository history, AppDiagnosticsLog diagnostics, ILogger<Worker> logger,
-        EventRepository eventRepo, NetworkInventoryService inventorySvc, ILanDiscoveryService discovery,
-        ITopologyService topology, IPingService ping, IDnsService dns, IHttpProbeService http)
+        EventRepository eventRepo, NetworkInventoryService inventorySvc,
+        IPingService ping, IDnsService dns, IHttpProbeService http)
     {
         _settings = settings; _sessions = sessions; _engine = engine; _multiTarget = multiTarget;
         _notifications = notifications; _events = events; _scanner = scanner;
         _speedTest = speedTest; _history = history; _diagnostics = diagnostics; _logger = logger;
-        _eventRepo = eventRepo; _inventorySvc = inventorySvc; _discovery = discovery;
-        _topology = topology; _ping = ping; _dns = dns; _http = http;
+        _eventRepo = eventRepo; _inventorySvc = inventorySvc;
+        _ping = ping; _dns = dns; _http = http;
     }
 
     private void Log(string category, string message)
@@ -268,8 +261,7 @@ public sealed class Worker : BackgroundService
     // the SPA assets (DashboardAssets) live in Core too, so this host serves
     // the FULL dashboard — same page, manifest, service worker and icon as
     // the desktop app — with every provider backed by the services running
-    // here: snapshot from the engine's live samples, topology from the real
-    // inventory/discovery/topology services, monitoring start/stop from the
+    // here: snapshot from the engine's live samples, monitoring start/stop from the
     // engine, and quick tools from the probe services. Token auth, LAN and
     // HTTPS options are honoured the same way as in the GUI.
 
@@ -307,7 +299,6 @@ public sealed class Worker : BackgroundService
                 PwaIconPng = DashboardAssets.IconPng,
                 Html = DashboardAssets.ForLanguage(settings.DashboardLanguage),
                 SnapshotProvider = BuildDashboardSnapshotAsync,
-                TopologyProvider = BuildDashboardTopologyAsync,
                 StartMonitoring = async ct =>
                 {
                     try { await StartEngineAsync(ct); return (true, (string?)null); }
@@ -368,7 +359,7 @@ public sealed class Worker : BackgroundService
     // consumes monitoring{state,sampleCount,availabilityPercent,avgLatencyMs,
     // stabilityScore}, about{version,runtime,publicIp}, events[{time,severity,
     // category,message}] and series{lat,loss,jit,dns,http} of [unixSeconds,
-    // value] pairs, plus topology nodes/edges in the GUI's field layout.
+    // value] pairs.
 
     private void OnEngineSample(object? sender, MonitorSampleModel sample)
     {
@@ -483,52 +474,6 @@ public sealed class Worker : BackgroundService
             }
             catch (Exception) { /* public IP is cosmetic for the dashboard */ }
         });
-    }
-
-    /// <summary>
-    /// Real topology for /api/topology: inventory + a LAN discovery sweep fed
-    /// through the same ITopologyService the GUI uses. A full sweep takes
-    /// seconds, so the graph is cached for 60 s (the SPA polls every 5 s);
-    /// a failed sweep logs to the diagnostics log and serves the last good
-    /// graph, or the server's empty-graph shape when none exists yet.
-    /// </summary>
-    private async Task<object?> BuildDashboardTopologyAsync(CancellationToken ct)
-    {
-        lock (_dashSync)
-        {
-            if (_topologyCache is not null && DateTimeOffset.UtcNow - _topologyBuiltAt < TimeSpan.FromSeconds(60))
-                return _topologyCache;
-        }
-        await _topologySync.WaitAsync(ct);
-        try
-        {
-            lock (_dashSync)
-            {
-                if (_topologyCache is not null && DateTimeOffset.UtcNow - _topologyBuiltAt < TimeSpan.FromSeconds(60))
-                    return _topologyCache;
-            }
-            var inventory = await _inventorySvc.CollectAsync(includeWifi: true, resolvePublicIp: false, ct);
-            var hosts = await _discovery.DiscoverAsync(600, 32, ct);
-            var graph = await _topology.BuildAsync(inventory, hosts, ct);
-            var dto = (object)new
-            {
-                nodes = graph.Nodes.Select(n => new
-                {
-                    n.Id, n.Label, ip = n.IpAddress, kind = n.Kind,
-                    status = n.Reachable ? "online" : "offline", latencyMs = n.LatencyMs, n.X, n.Y
-                }),
-                edges = graph.Edges.Select(e => new { from = e.FromId, to = e.ToId, verified = e.Verified, relation = e.Relation })
-            };
-            lock (_dashSync) { _topologyCache = dto; _topologyBuiltAt = DateTimeOffset.UtcNow; }
-            return dto;
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
-        {
-            LogFailure(DiagnosticsCategories.Dashboard, "Dashboard topology build", ex);
-            lock (_dashSync) return _topologyCache ?? new { nodes = Array.Empty<object>(), edges = Array.Empty<object>() };
-        }
-        finally { _topologySync.Release(); }
     }
 
     /// <summary>Quick tools for POST /api/tools/run: the same probe services

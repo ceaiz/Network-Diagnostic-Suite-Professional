@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Search;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.GUI.ViewModels;
 
@@ -17,6 +19,13 @@ public partial class MainWindow : Window
     private bool _hideToTrayOnClose;
 
     private readonly DispatcherTimer _dashboardStatusTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+
+    // v2.7.0 (Phase 2): health-bar refresh — a few seconds at Normal
+    // priority; evaluation is a cheap in-memory scoring pass. Started in
+    // OnLoaded alongside the dashboard timer and stopped on Closed (the
+    // window outlives hide-to-tray cycles, so Loaded-guarded start +
+    // Closed stop is the correct lifetime pair).
+    private readonly DispatcherTimer _healthTimer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(4) };
 
     public MainWindow(MainViewModel viewModel, ISettingsService settings, IUiNotifier notifier)
     {
@@ -50,6 +59,14 @@ public partial class MainWindow : Window
         catch (InvalidOperationException) { /* localization is optional at design time */ }
         _dashboardStatusTimer.Tick += (_, _) => RefreshDashboardStatus();
         _dashboardStatusTimer.Start();
+        _healthTimer.Tick += (_, _) => _viewModel.RefreshNetworkHealth();
+        _healthTimer.Start();
+        _viewModel.RefreshNetworkHealth();
+        Closed += (_, _) =>
+        {
+            _healthTimer.Stop();
+            _dashboardStatusTimer.Stop();
+        };
     }
 
     private void RefreshDashboardStatus()
@@ -111,8 +128,18 @@ public partial class MainWindow : Window
             _viewModel.OpenGlobalSearchResultCommand.Execute(row);
     }
 
-    // ---- Ctrl+K quick-run overlay ----
-    private sealed record QuickRunEntry(string Label, Action Run);
+    // ---- Ctrl+K command palette ----
+    // v2.0.0 shipped this overlay as a navigation-only quick-run. v2.7.0
+    // (§2.4) makes it the full command palette: the action list and the
+    // filtering are the pure Core model (CommandPalette — navigation to
+    // every page plus the shell commands that really exist: theme toggle,
+    // language switch, monitoring start/stop, and the Tools page's tools);
+    // this class only resolves localized titles and executes the chosen
+    // action against the real services. Ctrl+K is handled in
+    // OnPreviewKeyDown below — the chord only, so normal typing in text
+    // boxes is never hijacked (Ctrl+K is not a text-input chord, and no
+    // other binding in the shell uses it).
+    private sealed record QuickRunEntry(string Label, string Category, PaletteAction Action);
 
     private List<QuickRunEntry> _quickRunEntries = [];
 
@@ -142,37 +169,101 @@ public partial class MainWindow : Window
 
     private List<QuickRunEntry> BuildQuickRunEntries()
     {
-        var entries = new List<QuickRunEntry>();
-        foreach (var item in _viewModel.NavigationItems)
-        {
-            var index = item.Index;
-            entries.Add(new QuickRunEntry(item.DisplayTitle, () => _viewModel.NavigateTo(index)));
-        }
+        var pages = _viewModel.NavigationItems
+            .Select(item => new PalettePage(item.Index,
+                "Str.Nav." + item.Title.Replace(" ", ""), item.Title))
+            .ToList();
+        var actions = new List<PaletteAction>(CommandPalette.BuildActions(pages));
         try
         {
             var tools = App.GetService<ToolsViewModel>();
             foreach (var tool in tools.Tools)
-            {
-                var captured = tool;
-                entries.Add(new QuickRunEntry($"Tool: {tool.Name}", () =>
-                {
-                    _viewModel.NavigateTo(4);
-                    tools.SelectedTool = captured;
-                }));
-            }
+                actions.Add(CommandPalette.ForTool(tool.Name, toolsNavIndex: 3));
         }
         catch (InvalidOperationException) { }
-        return entries;
+        return [.. actions.Select(action => new QuickRunEntry(
+            ResolvePaletteTitle(action), ResolvePaletteCategory(action.Category), action))];
     }
+
+    private static string ResolvePaletteTitle(PaletteAction action)
+    {
+        if (action.Kind == PaletteActionKind.OpenTool)
+            return string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                LocalizationService.Get("Str.Palette.ToolPrefix", "Tool: {0}"), action.Payload);
+        return LocalizationService.Get(action.TitleKey, action.FallbackTitle);
+    }
+
+    private static string ResolvePaletteCategory(PaletteCategory category) => category switch
+    {
+        PaletteCategory.Commands => LocalizationService.Get("Str.Palette.CategoryCommands", "Commands"),
+        PaletteCategory.Tools => LocalizationService.Get("Str.Palette.CategoryTools", "Tools"),
+        _ => LocalizationService.Get("Str.Palette.CategoryPages", "Pages")
+    };
 
     private void ApplyQuickRunFilter(string filter)
     {
-        var matches = _quickRunEntries
-            .Where(en => string.IsNullOrWhiteSpace(filter)
-                || en.Label.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        var matches = CommandPalette.Filter(_quickRunEntries, entry => entry.Label, filter);
         QuickRunList.ItemsSource = matches;
         if (matches.Count > 0) QuickRunList.SelectedIndex = 0;
+    }
+
+    /// <summary>Executes one palette action against the real shell
+    /// services. Every target already exists in the app — the palette adds
+    /// no feature of its own.</summary>
+    private void ExecutePaletteAction(PaletteAction action)
+    {
+        try
+        {
+            switch (action.Kind)
+            {
+                case PaletteActionKind.Navigate:
+                    _viewModel.NavigateTo(action.NavIndex);
+                    break;
+                case PaletteActionKind.ToggleTheme:
+                    App.GetService<ThemeService>().ToggleTheme();
+                    break;
+                case PaletteActionKind.SwitchLanguage:
+                {
+                    var localization = App.GetService<LocalizationService>();
+                    var next = localization.CurrentLanguage == "fa" ? "en" : "fa";
+                    localization.Apply(next);
+                    // Persist like ThemeService.ToggleTheme persists the
+                    // theme: mutate the current settings and save through
+                    // the one settings path.
+                    var current = _settings.Current;
+                    if (!string.Equals(current.GuiLanguage, next, StringComparison.Ordinal))
+                    {
+                        current.GuiLanguage = next;
+                        _settings.Save(current);
+                    }
+                    break;
+                }
+                case PaletteActionKind.StartMonitoring:
+                {
+                    var monitoring = App.GetService<MonitoringViewModel>();
+                    if (monitoring.StartCommand.CanExecute(null))
+                        _ = monitoring.StartCommand.ExecuteAsync(null);
+                    break;
+                }
+                case PaletteActionKind.StopMonitoring:
+                {
+                    var monitoring = App.GetService<MonitoringViewModel>();
+                    if (monitoring.StopCommand.CanExecute(null))
+                        _ = monitoring.StopCommand.ExecuteAsync(null);
+                    break;
+                }
+                case PaletteActionKind.OpenTool:
+                {
+                    var tools = App.GetService<ToolsViewModel>();
+                    _viewModel.NavigateTo(action.NavIndex);
+                    var tool = tools.Tools.FirstOrDefault(t =>
+                        string.Equals(t.Name, action.Payload, StringComparison.Ordinal));
+                    if (tool is not null) tools.SelectedTool = tool;
+                    break;
+                }
+            }
+        }
+        catch (InvalidOperationException) { /* a service unavailable at design time must not break the shell */ }
     }
 
     private void QuickRunFilter_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>
@@ -204,12 +295,21 @@ public partial class MainWindow : Window
 
     private void QuickRunList_MouseDoubleClick(object sender, MouseButtonEventArgs e) => RunSelectedQuickEntry();
 
+    /// <summary>Single-click runs the row too (§2.4: mouse click works):
+    /// a click on the already-selected row executes it; a click on another
+    /// row just selects it (the default ListBox behaviour).</summary>
+    private void QuickRunList_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        var item = ItemsControl.ContainerFromElement(QuickRunList, e.OriginalSource as DependencyObject) as ListBoxItem;
+        if (item is { IsSelected: true }) RunSelectedQuickEntry();
+    }
+
     private void RunSelectedQuickEntry()
     {
         if (QuickRunList.SelectedItem is QuickRunEntry entry)
         {
             QuickRunPopup.IsOpen = false;
-            entry.Run();
+            ExecutePaletteAction(entry.Action);
         }
     }
 

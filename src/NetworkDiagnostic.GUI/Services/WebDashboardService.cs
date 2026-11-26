@@ -10,14 +10,13 @@ namespace NetworkDiagnostic.GUI.Services;
 
 /// <summary>
 /// Thin WPF adapter around <see cref="DashboardHttpServer"/> (the UI-free, testable server in
-/// NetworkDiagnostic.Core). This class only supplies the WPF-bound snapshot/topology providers
+/// NetworkDiagnostic.Core). This class only supplies the WPF-bound snapshot provider
 /// (marshaled through the Dispatcher with a timeout instead of blocking Invoke), generates the
 /// per-session access token and owns the dashboard event feed.
 /// </summary>
 public sealed class WebDashboardService
 {
     private readonly MonitoringViewModel _monitoring;
-    private readonly TopologyViewModel _topology;
     private readonly NetworkInventoryService _inventory;
     private readonly IPingService _ping;
     private readonly IDnsService _dns;
@@ -82,14 +81,13 @@ public sealed class WebDashboardService
 
     public event EventHandler<bool>? StateChanged;
 
-    public WebDashboardService(MonitoringViewModel monitoring, TopologyViewModel topology,
+    public WebDashboardService(MonitoringViewModel monitoring,
         NetworkInventoryService inventory, IPingService ping, IDnsService dns, IHttpProbeService http,
         ISettingsService settings, IUiNotifier notifier,
         Microsoft.Extensions.Logging.ILogger<WebDashboardService> logger,
         AppDiagnosticsLog? diagnostics = null)
     {
         _monitoring = monitoring;
-        _topology = topology;
         _inventory = inventory;
         _ping = ping;
         _dns = dns;
@@ -154,7 +152,6 @@ public sealed class WebDashboardService
             PwaIconPng = DashboardAssets.IconPng,
             Html = DashboardAssets.ForLanguage(_settings.Current.DashboardLanguage),
             SnapshotProvider = BuildSnapshotAsync,
-            TopologyProvider = BuildTopologyAsync,
             StartMonitoring = ct => ControlMonitoringAsync(start: true, ct),
             StopMonitoring = ct => ControlMonitoringAsync(start: false, ct),
             RunProbe = RunProbeAsync,
@@ -397,26 +394,6 @@ public sealed class WebDashboardService
         }
     }
 
-    private async Task<object?> BuildTopologyAsync(CancellationToken ct)
-    {
-        var dispatcher = App.Current?.Dispatcher;
-        if (dispatcher is null) return BuildTopology();
-        try
-        {
-            var task = dispatcher.InvokeAsync<object?>(BuildTopology).Task;
-            return await task.WaitAsync(TimeSpan.FromSeconds(2), ct);
-        }
-        catch (Exception ex)
-        {
-            // Same recording as the snapshot fallback above (v2.3.0, Task 3):
-            // an empty graph is served, but not silently.
-            _diagnostics?.Add(DiagnosticsCategories.Dashboard,
-                "Dashboard topology build failed: " + ex.Message);
-            _logger.LogWarning(ex, "Web dashboard topology build failed.");
-            return new { nodes = Array.Empty<object>(), edges = Array.Empty<object>() };
-        }
-    }
-
     private object BuildSnapshot()
     {
         RefreshPublicIpIfStale();
@@ -446,21 +423,6 @@ public sealed class WebDashboardService
                 ["dns"] = Series(_monitoring.DnsSeries),
                 ["http"] = Series(_monitoring.HttpSeries)
             }
-        };
-    }
-
-    private object BuildTopology()
-    {
-        var graph = _topology.Graph;
-        if (graph is null) return new { nodes = Array.Empty<object>(), edges = Array.Empty<object>() };
-        return new
-        {
-            nodes = graph.Nodes.Select(n => new
-            {
-                n.Id, n.Label, ip = n.IpAddress, kind = n.Kind,
-                status = n.Reachable ? "online" : "offline", latencyMs = n.LatencyMs, n.X, n.Y
-            }),
-            edges = graph.Edges.Select(e => new { from = e.FromId, to = e.ToId, verified = e.Verified, relation = e.Relation })
         };
     }
 

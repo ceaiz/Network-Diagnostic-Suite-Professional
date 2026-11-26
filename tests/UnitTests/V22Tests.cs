@@ -245,52 +245,6 @@ public sealed class V22LanDeviceWatcherTests
     }
 }
 
-public sealed class V22TopologyDifferTests
-{
-    private static TopologyNode Node(string id, string ip, string? mac, TopologyNodeHealth health, double x = 0.5, double y = 0.5, string label = "dev")
-        => new(id, label, ip, mac, "Lan", true, 10, x, y, health);
-    private static TopologySnapshot Snap(params TopologyNode[] nodes) => new(new TopologyGraph(nodes, [], DateTimeOffset.UtcNow), DateTimeOffset.UtcNow);
-
-    [Fact]
-    public void Added_removed_changed()
-    {
-        var older = Snap(Node("lan_192.168.1.2", "192.168.1.2", "AA:01", TopologyNodeHealth.Ok), Node("lan_192.168.1.3", "192.168.1.3", "AA:02", TopologyNodeHealth.Ok));
-        var newer = Snap(Node("lan_192.168.1.2", "192.168.1.2", "AA:01", TopologyNodeHealth.Critical), Node("lan_192.168.1.4", "192.168.1.4", "AA:03", TopologyNodeHealth.Ok));
-        var diff = TopologyDiffer.Compare(older, newer);
-        Assert.Single(diff.Added); Assert.Single(diff.Removed);
-        Assert.Single(diff.Changed); Assert.Contains("health", diff.Changed[0]);
-    }
-
-    [Fact]
-    public void Ip_change_under_same_mac_is_changed_not_add_remove()
-    {
-        var older = Snap(Node("lan_192.168.1.2", "192.168.1.2", "AA:01", TopologyNodeHealth.Ok));
-        var newer = Snap(Node("lan_192.168.1.9", "192.168.1.9", "AA:01", TopologyNodeHealth.Ok));
-        var diff = TopologyDiffer.Compare(older, newer);
-        Assert.Empty(diff.Added); Assert.Empty(diff.Removed);
-        Assert.Single(diff.Changed); Assert.Contains("address", diff.Changed[0]);
-    }
-
-    [Fact]
-    public void Position_only_change_is_no_diff()
-    {
-        var older = Snap(Node("a", "192.168.1.2", "AA:01", TopologyNodeHealth.Ok, 0.1, 0.2));
-        var newer = Snap(Node("a", "192.168.1.2", "AA:01", TopologyNodeHealth.Ok, 0.9, 0.8));
-        Assert.True(TopologyDiffer.Compare(older, newer).IsEmpty);
-    }
-
-    [Fact]
-    public void Snapshot_json_round_trip_preserves_graph()
-    {
-        var snap = Snap(Node("a", "192.168.1.2", "AA:01", TopologyNodeHealth.Warning));
-        var back = TopologySnapshot.FromJson(snap.ToJson());
-        Assert.NotNull(back);
-        Assert.Equal(snap.TakenUtc, back!.TakenUtc);
-        var node = Assert.Single(back.Graph.Nodes);
-        Assert.Equal("AA:01", node.MacAddress); Assert.Equal(TopologyNodeHealth.Warning, node.Health);
-    }
-}
-
 public sealed class V22SpeedQualityTests
 {
     private static SpeedTestSettings S(bool enabled = true, double threshold = 30, int samples = 5)

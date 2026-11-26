@@ -7,6 +7,11 @@ namespace NetworkDiagnostic.Infrastructure.Database;
 public interface IDatabase
 {
     string ConnectionString { get; }
+
+    /// <summary>Path of the SQLite database file (v2.7.0: the System Status
+    /// page reports its size/availability through this instead of
+    /// re-deriving the app-data location).</summary>
+    string DatabaseFilePath { get; }
     SqliteConnection OpenConnection();
     Task InitializeAsync();
     Task BackupAsync(string destinationPath);
@@ -39,10 +44,13 @@ public sealed class Database : IDatabase
         _logger = logger;
         var dir = Path.GetDirectoryName(databasePath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        DatabaseFilePath = databasePath;
         _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString();
     }
 
     public string ConnectionString => _connectionString;
+
+    public string DatabaseFilePath { get; }
 
     public SqliteConnection OpenConnection()
     {

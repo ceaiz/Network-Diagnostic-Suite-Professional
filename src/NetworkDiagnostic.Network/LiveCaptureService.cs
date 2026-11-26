@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -86,6 +87,11 @@ public sealed class LiveCaptureService : IDisposable
 
     /// <summary>Process attribution service (owned; started/stopped with capture).</summary>
     public ProcessAttributionService Attribution { get; } = new();
+
+    /// <summary>Capture-to-display latency tracker (v2.7.0 Phase 0.4).
+    /// Packets are stamped with a monotonic capture time in
+    /// <c>HandleFrame</c>; consumers record the consume-side delta.</summary>
+    public PipelineLatencyTracker Latency { get; } = new();
 
     /// <summary>
     /// Starts capture on the interface identified by an IP, a pcap device
@@ -406,6 +412,9 @@ public sealed class LiveCaptureService : IDisposable
 
     private void HandleFrame(ReadOnlySpan<byte> frame, LinkFrameKind kind, DateTimeOffset timestamp)
     {
+        // v2.7.0: monotonic stamp at frame arrival, before any decode work,
+        // so capture-to-display latency covers the whole in-process pipeline.
+        var captureTicks = Stopwatch.GetTimestamp();
         // Copy: SharpPcap may reuse its internal buffer for the next packet.
         var copy = frame.ToArray();
         // PacketDecoder.Decode already retained the raw frame bytes and the
@@ -414,11 +423,13 @@ public sealed class LiveCaptureService : IDisposable
         // populate them identically.
         var packet = PacketDecoder.Decode(copy, kind, timestamp, IsLocalAddress);
         if (packet is null) return;
-        string? processName = null;
-        if (Attribution.TryGetProcess(packet, out _, out var name))
-        {
-            processName = name;
-        }
+        packet = packet with { MonotonicCaptureTicks = captureTicks };
+        // v2.7.0: classify every packet — a real process, System (PID 0/4),
+        // or Unavailable when owner tables cannot be read — so no packet is
+        // silently lumped or lost. Unknown keeps a null name (the aggregator
+        // buckets it as "Unknown", its historical label).
+        var attribution = Attribution.ResolveAttribution(packet);
+        string? processName = attribution.Kind == AttributionKind.Unknown ? null : attribution.DisplayName;
         if (processName is not null)
         {
             // Store the attribution on the packet itself so conversation
@@ -449,6 +460,38 @@ public sealed class LiveCaptureService : IDisposable
             // Loopback-only direction detection is an acceptable degradation.
         }
         _localAddresses = set;
+    }
+
+    /// <summary>Result of a read-only capture-driver probe (v2.7.0, System
+    /// Status page): whether the pcap driver answered, its version string,
+    /// and how many capture devices it reports.</summary>
+    public sealed record CaptureDriverStatus(bool Available, string? Version, int DeviceCount, string? Error);
+
+    /// <summary>
+    /// Probes the pcap driver exactly the way a capture start does — via
+    /// SharpPcap's <see cref="CaptureDeviceList"/> (the same detection
+    /// <see cref="SelectPcapDevice"/> classifies as DriverMissing /
+    /// NoDevices) — plus the libpcap version string. Never throws: any
+    /// failure is reported in the returned status.
+    /// </summary>
+    public static CaptureDriverStatus ProbeDriver()
+    {
+        try
+        {
+            var devices = CaptureDeviceList.Instance;
+            var count = devices?.Count ?? 0;
+            string? version = null;
+            try { version = Pcap.Version; } catch (Exception) { /* version is best-effort */ }
+            return count > 0
+                ? new CaptureDriverStatus(true, version, count, null)
+                : new CaptureDriverStatus(false, version, 0,
+                    "no capture devices found — the Npcap/libpcap driver may not be installed or running");
+        }
+        catch (Exception ex)
+        {
+            return new CaptureDriverStatus(false, null, 0,
+                $"no pcap driver available ({ex.GetType().Name}: {ex.Message})");
+        }
     }
 
     private static ILiveDevice? SelectPcapDevice(string interfaceIpOrName, out string error, out CaptureFailureKind kind)

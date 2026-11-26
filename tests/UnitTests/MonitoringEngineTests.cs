@@ -118,6 +118,22 @@ public sealed class MonitoringEngineTests
     private static MonitoringEngine CreateEngine(IPingService ping, IMeasurementPersistence persistence, IEventRecorder recorder) =>
         new(ping, new FakeDns(), new FakeHttp(), recorder, persistence);
 
+    /// <summary>Polls an observable condition instead of sleeping a fixed duration:
+    /// fixed sleeps race the engine's thread-pool continuations on loaded CI runners
+    /// (the loop needs several hops per sample, a sleep needs one), which made
+    /// count-after-delay assertions flaky. The timeout is generous on purpose —
+    /// the condition, not the clock, decides when the test proceeds.</summary>
+    private static async Task WaitUntilAsync(Func<bool> condition, string because, int timeoutMs = 30_000)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (sw.ElapsedMilliseconds > timeoutMs)
+                Assert.Fail($"Timed out after {timeoutMs} ms waiting for: {because}");
+            await Task.Delay(25);
+        }
+    }
+
     [Fact]
     public async Task Persistence_failure_does_not_stop_the_loop_and_raises_faulted()
     {
@@ -205,15 +221,26 @@ public sealed class MonitoringEngineTests
         await engine.StartAsync(null, 1, 5000, 100, 5000, sessionId: 7);
         try
         {
-            await Task.Delay(2500);
-            Assert.True(samples.Count >= 2, "several samples were collected");
-            // Fewer than 10 samples and under 5 s: nothing flushed yet.
+            // Deterministic wait (was a fixed Task.Delay(2500) followed by a
+            // count assert — that flaked on Windows CI run #126: under
+            // full-suite parallel load the loop fell a full 1 s cycle behind
+            // and only 0–1 samples had arrived at the deadline). The batching
+            // invariants stay sound whenever the poll succeeds: samples arrive
+            // ~1 s apart, so the oldest pending sample is ~1 s old (below the
+            // 5 s batch max-age) and the count is far below the batch size of
+            // 10 — no size- or age-triggered flush can have fired yet.
+            await WaitUntilAsync(() => samples.Count >= 2, "several samples were collected");
+            Assert.True(samples.Count < 10, "still below the batch size, so no flush is due");
             Assert.Equal(0, persistence.Batches);
+            Assert.Equal(0, persistence.Saved);
         }
         finally
         {
             await engine.StopAsync();
         }
+        // The stop flushed the buffered tail in exactly one batch, and every
+        // collected sample reached the store (the loop has fully stopped at
+        // this point, so samples.Count is final).
         Assert.Equal(1, persistence.Batches);
         Assert.Equal(samples.Count, persistence.Saved);
     }

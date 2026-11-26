@@ -20,7 +20,7 @@ public partial class HistoryPage : UserControl
         if (IsLoaded) OnLoaded(this, new RoutedEventArgs());
     }
 
-    // Same Loaded/Unloaded subscription pattern as AnalyticsPage: the view
+    // Same Loaded/Unloaded subscription pattern as the other pages: the view
     // model is a DI singleton while the page is re-created per navigation.
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
