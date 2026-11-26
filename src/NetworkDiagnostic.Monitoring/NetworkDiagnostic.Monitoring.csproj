@@ -4,5 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetworkDiagnostic.Core\NetworkDiagnostic.Core.csproj" />
+    <!-- v2.6.0 (Phase 2): the engines optionally feed live samples to the
+         Analytics AnomalyDetector using learned baselines. -->
+    <ProjectReference Include="..\NetworkDiagnostic.Analytics\NetworkDiagnostic.Analytics.csproj" />
   </ItemGroup>
 </Project>

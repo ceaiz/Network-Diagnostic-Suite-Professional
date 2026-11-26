@@ -1,7 +1,5 @@
 using System.Net;
 using NetworkDiagnostic.Core.Abstractions;
-using NetworkDiagnostic.Core.Options;
-using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.Monitoring;
 using Xunit;
@@ -10,8 +8,7 @@ namespace UnitTests;
 
 /// <summary>v2.3.0 (Task 3, swallowed-exception sweep): the failures that used
 /// to vanish now surface — engine probe-service exceptions through Faulted
-/// (which both hosts record in the diagnostics log), and Telegram reply
-/// provider exceptions in the diagnostics log itself.</summary>
+/// (which both hosts record in the diagnostics log).</summary>
 public sealed class SilentFailureSweepTests
 {
     // ── MonitoringEngine: a throwing probe service ─────────────────────────
@@ -109,76 +106,5 @@ public sealed class SilentFailureSweepTests
         {
             await engine.StopAsync();
         }
-    }
-
-    // ── TelegramStatusService: a throwing reply provider ───────────────────
-
-    private sealed class FakeSettings : ISettingsService
-    {
-        public AppSettings Current { get; } = new()
-        {
-            Notifications = new NotificationSettings
-            {
-                Enabled = true, TelegramEnabled = true,
-                TelegramBotToken = "TESTTOKEN", TelegramChatId = "555"
-            }
-        };
-        public string SettingsFilePath => "settings.json";
-        public event EventHandler<AppSettings>? SettingsChanged;
-        public AppSettings Load() => Current;
-        public (bool Valid, string Error) Save(AppSettings settings)
-        {
-            SettingsChanged?.Invoke(this, settings);
-            return (true, "");
-        }
-        public AppSettings Reset() => new();
-    }
-
-    private sealed class ScriptedHandler : HttpMessageHandler
-    {
-        public List<string> SentBodies = [];
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            if (request.RequestUri!.AbsolutePath.EndsWith("/getUpdates", StringComparison.Ordinal))
-            {
-                const string updates = """
-                {"ok":true,"result":[
-                  {"update_id":1,"message":{"chat":{"id":555},"text":"/status"}}
-                ]}
-                """;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(updates)
-                });
-            }
-            SentBodies.Add(request.Content!.ReadAsStringAsync(ct).Result);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("{\"ok\":true}")
-            });
-        }
-    }
-
-    [Fact]
-    public async Task Telegram_ThrowingStatusProvider_RepliesFallbackAndRecordsDiagnostics()
-    {
-        var handler = new ScriptedHandler();
-        using var http = new HttpClient(handler);
-        var diagnostics = new AppDiagnosticsLog();
-        using var service = new TelegramStatusService(new FakeSettings(),
-            () => throw new InvalidOperationException("provider boom"), http,
-            diagnostics: diagnostics);
-
-        var replies = await service.PollOnceAsync();
-
-        // The configured chat still gets the fallback reply, as before…
-        Assert.Equal(1, replies);
-        Assert.Single(handler.SentBodies);
-        Assert.Contains("Status is unavailable right now.", handler.SentBodies[0]);
-        // …but the provider failure is now recorded instead of vanishing.
-        Assert.NotNull(service.LastError);
-        Assert.Contains(diagnostics.Snapshot(),
-            e => e.Category == DiagnosticsCategories.Telegram
-                 && e.Message.Contains("provider", StringComparison.OrdinalIgnoreCase));
     }
 }

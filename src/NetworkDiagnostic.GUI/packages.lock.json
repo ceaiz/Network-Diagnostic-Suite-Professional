@@ -92,8 +92,8 @@
       },
       "Lextm.SharpSnmpLib": {
         "type": "Transitive",
-        "resolved": "12.5.7",
-        "contentHash": "k631wRQNnFOpKxsYyziPp1UR4v+IBFS81nnmQyQa+RxSlmYjoLViNXINV43Aa49kQO1ulSUmGTI9DD94z0HAHg=="
+        "resolved": "12.5.8",
+        "contentHash": "ls3t1W1AmXcfysJKLQY7G4q0X6l1QrRh/e7B34coOm95lnCbq3eldQSDOl/P7ZNlUKV2FjiMYqPc/pE2n3JKiA=="
       },
       "MaxMind.Db": {
         "type": "Transitive",
@@ -388,6 +388,16 @@
         "resolved": "11.0.0",
         "contentHash": "+boRR9uSKiIPtFeRLGwO5xylhDF80xpwM+dmk5jgIqqeUKLbujGkGICMTKqQrBzKO6fIp8BU8DV6YZkQukqo3A=="
       },
+      "System.Security.Cryptography.Pkcs": {
+        "type": "Transitive",
+        "resolved": "10.0.13",
+        "contentHash": "a+EovgC1fBnwdlQ6cn3j4JFBfKqiFaFvoAhjisOoSvazLAcIznaBzPQP0oYnvccmeXfqUH1KebVZOxSeH6rMaw=="
+      },
+      "System.Security.Cryptography.ProtectedData": {
+        "type": "Transitive",
+        "resolved": "10.0.0",
+        "contentHash": "qy6C3gQRTrfhFfuiIYU1jNwWfFdJpBVo1BARW7jgMm1zTEm3LRzLLyOLJGaAuKE+nZCGkEP71y4rj9NWjqLGdQ=="
+      },
       "networkdiagnostic.analytics": {
         "type": "Project",
         "dependencies": {
@@ -417,20 +427,23 @@
         "dependencies": {
           "Microsoft.Data.Sqlite": "[11.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[11.0.0, )",
+          "NetworkDiagnostic.Analytics": "[2.5.0, )",
           "NetworkDiagnostic.Core": "[2.5.0, )",
-          "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.5, )"
+          "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.5, )",
+          "System.Security.Cryptography.ProtectedData": "[10.0.0, )"
         }
       },
       "networkdiagnostic.monitoring": {
         "type": "Project",
         "dependencies": {
+          "NetworkDiagnostic.Analytics": "[2.5.0, )",
           "NetworkDiagnostic.Core": "[2.5.0, )"
         }
       },
       "networkdiagnostic.network": {
         "type": "Project",
         "dependencies": {
-          "Lextm.SharpSnmpLib": "[12.5.7, )",
+          "Lextm.SharpSnmpLib": "[12.5.8, )",
           "MaxMind.Db": "[5.3.0, )",
           "NetworkDiagnostic.Core": "[2.5.0, )",
           "SharpPcap": "[6.3.0, )"
@@ -444,7 +457,8 @@
           "Microsoft.Extensions.Logging.Abstractions": "[11.0.0, )",
           "NetworkDiagnostic.Analytics": "[2.5.0, )",
           "NetworkDiagnostic.Core": "[2.5.0, )",
-          "PDFsharp": "[6.2.2, )"
+          "PDFsharp": "[6.2.2, )",
+          "System.Security.Cryptography.Pkcs": "[10.0.13, )"
         }
       },
       "networkdiagnostic.visualization": {

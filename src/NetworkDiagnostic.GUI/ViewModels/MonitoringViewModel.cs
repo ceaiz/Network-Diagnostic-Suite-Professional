@@ -7,6 +7,7 @@ using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Time;
 using NetworkDiagnostic.Core.Validation;
 using NetworkDiagnostic.Domain.Models;
+using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.Monitoring;
@@ -22,14 +23,27 @@ public partial class MonitoringViewModel : ObservableObject
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
     private readonly AppDiagnosticsLog? _diagnostics;
+    private readonly IBaselineProvider? _baselineProvider;
     private long _sessionId;
+    /// <summary>Latest engine sample, kept for root-cause signal building
+    /// (v2.6.0, Phase 2). Written on the UI thread in OnSample.</summary>
+    private MonitorSampleModel? _lastSample;
 
     public MonitoringViewModel(MonitoringEngine engine, ISessionStore sessions, ISettingsService settings, IUiNotifier notifier,
-        MultiTargetMonitor multiTarget, AppDiagnosticsLog? diagnostics = null)
+        MultiTargetMonitor multiTarget, AppDiagnosticsLog? diagnostics = null, IBaselineProvider? baselineProvider = null)
     {
         _engine = engine; _sessions = sessions; _settings = settings; _notifier = notifier;
         _multiTarget = multiTarget;
         _diagnostics = diagnostics;
+        _baselineProvider = baselineProvider;
+        // v2.6.0 (Phase 2): anomaly display subscription. Both engines and
+        // this view model are app-lifetime singletons (the same lifetime as
+        // the existing SampleCollected/AlertRaised subscriptions above), so
+        // constructor subscription matches the established pattern and
+        // cannot leak a page: pages never subscribe to the engines or to
+        // this view model for anomalies — the page only binds collections.
+        _engine.AnomalyRaised += OnAnomaly;
+        _multiTarget.AnomalyRaised += OnAnomaly;
         _multiTargetEnabled = settings.Current.MultiTargetEnabled;
         _multiTarget.TargetSampleCollected += OnTargetSample;
         _multiTarget.TargetAlertRaised += OnAlert;
@@ -41,11 +55,25 @@ public partial class MonitoringViewModel : ObservableObject
         RefreshMultiTargetStatusMessage();
         // v2.2.0: a Settings save is reflected immediately — re-seed the grid and
         // re-evaluate the start gate instead of waiting for the next engine Start.
-        _settings.SettingsChanged += (_, _) => _ = App.Current.Dispatcher.InvokeAsync(() =>
+        // v2.6.0 (Phase 0, item 6): a save while a multi-target session is
+        // RUNNING used to do nothing at all to that session (reseed was
+        // stopped-only and the start path early-returns while running, while
+        // the monitor itself had no reconfigure API) — the owner reported
+        // this as "multi-target settings cannot be applied". A running/paused
+        // session now actually applies the saved settings via
+        // ApplyMultiTargetSettingsAsync.
+        _settings.SettingsChanged += (_, _) => _ = App.Current.Dispatcher.InvokeAsync(async () =>
         {
             MultiTargetEnabled = _settings.Current.MultiTargetEnabled;
-            if (_multiTarget.State == MonitoringState.Stopped) SeedMultiTargetRows();
-            RefreshMultiTargetStatusMessage();
+            if (_multiTarget.State == MonitoringState.Stopped)
+            {
+                SeedMultiTargetRows();
+                RefreshMultiTargetStatusMessage();
+            }
+            else
+            {
+                await ApplyMultiTargetSettingsAsync();
+            }
         });
         _engine.SampleCollected += OnSample;
         _engine.AlertRaised += OnAlert;
@@ -342,6 +370,59 @@ public partial class MonitoringViewModel : ObservableObject
         }
     }
 
+    /// <summary>Applies freshly saved settings to a RUNNING/PAUSED multi-target
+    /// session (v2.6.0): the monitor is restarted with the new target set and
+    /// interval (or left stopped when the new settings disable it / leave no
+    /// usable target, with the gate's reason shown), the grid is re-seeded
+    /// from the saved settings, and the outcome is surfaced in
+    /// <see cref="MultiTargetStatusMessage"/> and the status bar so the user
+    /// can see the apply happened.</summary>
+    private async Task ApplyMultiTargetSettingsAsync()
+    {
+        bool applied;
+        try
+        {
+            applied = await _multiTarget.ApplySettingsAsync(_settings.Current);
+        }
+        catch (Exception ex)
+        {
+            MultiTargetState = "Error";
+            MultiTargetStatusMessage = string.Format(CultureInfo.CurrentCulture,
+                LocalizationService.Get("Str.Vm.Monitoring.MultiTargetError", "Multi-target monitor: {0}"), ex.Message);
+            _diagnostics?.Add(DiagnosticsCategories.MultiTarget, "Multi-target settings apply failed: " + ex.Message);
+            _notifier.ShowToast(MultiTargetStatusMessage, "Warning");
+            return;
+        }
+        if (!applied)
+        {
+            // The session ended between the save and this callback landing on
+            // the UI thread: fall back to the stopped-session behaviour.
+            SeedMultiTargetRows();
+            RefreshMultiTargetStatusMessage();
+            return;
+        }
+        SeedMultiTargetRows();
+        if (_multiTarget.State == MonitoringState.Stopped)
+        {
+            // Applied by stopping: the new settings disable multi-target
+            // monitoring or leave no usable target — the gate names the reason.
+            MultiTargetState = "Disabled";
+            MultiTargetStatusMessage = MultiTargetGate.Evaluate(_settings.Current).Reason;
+            _diagnostics?.Add(DiagnosticsCategories.MultiTarget,
+                "Multi-target settings applied: session stopped (" + MultiTargetStatusMessage + ")");
+        }
+        else
+        {
+            MultiTargetState = _multiTarget.State.ToString();
+            MultiTargetStatusMessage = LocalizationService.Get(
+                "Str.Vm.Monitoring.MultiTargetSettingsApplied",
+                "Multi-target settings applied — monitoring restarted with the new targets and interval.");
+            _diagnostics?.Add(DiagnosticsCategories.MultiTarget,
+                "Multi-target settings applied: session restarted with the saved targets/interval.");
+        }
+        _notifier.SetStatus(MultiTargetStatusMessage);
+    }
+
     /// <summary>Starts ONLY the multi-target monitor (v2.2.0), decoupled from the
     /// monitoring engine: the grid no longer depends on the engine Start
     /// succeeding, and the engine no longer depends on this.</summary>
@@ -383,7 +464,9 @@ public partial class MonitoringViewModel : ObservableObject
         }
         LatencySeries.Clear(); LossSeries.Clear(); JitterSeries.Clear();
         DnsSeries.Clear(); HttpSeries.Clear(); QualitySeries.Clear();
-        Events.Clear(); SampleCount = 0; AvailabilityPercent = 100; AvgLatency = 0; StabilityScore = 0;
+        Events.Clear(); ActiveAnomalies.Clear(); OnPropertyChanged(nameof(HasNoActiveAnomalies));
+        RootCauseHintText = ""; _lastSample = null;
+        SampleCount = 0; AvailabilityPercent = 100; AvgLatency = 0; StabilityScore = 0;
         // A profile gateway (v1.9.0) wins over the typed gateway field.
         var gateway = config.GatewayTarget
             ?? (string.IsNullOrWhiteSpace(GatewayTarget) ? null : GatewayTarget.Trim());
@@ -524,6 +607,7 @@ public partial class MonitoringViewModel : ObservableObject
         // removes the block on the engine loop (FIFO order per priority is preserved).
         _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
+            _lastSample = sample;
             SampleCount++;
             LatencySeries.Add(sample.Timestamp, sample.InternetMs ?? 0);
             LossSeries.Add(sample.Timestamp, sample.LossPercent ?? 0);
@@ -567,8 +651,158 @@ public partial class MonitoringViewModel : ObservableObject
             Events.Insert(0, new EventRow(e.Timestamp.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), e.SeverityName, e.CategoryName, e.Message));
             while (Events.Count > 100) Events.RemoveAt(Events.Count - 1);
             _notifier.ShowToast(e.Message, e.SeverityName);
+            // v2.6.0 (Phase 2): an outage (gateway/Internet down) also
+            // refreshes the root-cause hint from the latest signals.
+            if (e.Severity == EventSeverity.Critical
+                && e.Category is EventCategory.Connectivity or EventCategory.Gateway)
+                _ = RefreshRootCauseHintAsync();
         });
     }
+
+    // ── v2.6.0 (Phase 2): live anomalies + root-cause hint ─────────────────
+
+    /// <summary>Currently active anomalies (opened and not yet recovered),
+    /// one row per target+kind, shown on the Live Monitoring page.</summary>
+    public ObservableCollection<AnomalyRow> ActiveAnomalies { get; } = [];
+
+    /// <summary>True when no anomaly is active; drives the empty label.</summary>
+    public bool HasNoActiveAnomalies => ActiveAnomalies.Count == 0;
+
+    /// <summary>Localized root-cause prose for the most recent anomaly or
+    /// outage, rendered from <see cref="RootCauseHint"/> structured data.
+    /// Empty until the first anomaly/outage.</summary>
+    [ObservableProperty] private string _rootCauseHintText = "";
+
+    private void OnAnomaly(object? sender, AnomalyRecord record)
+    {
+        _ = App.Current.Dispatcher.InvokeAsync(() =>
+        {
+            var existing = ActiveAnomalies.FirstOrDefault(r =>
+                string.Equals(r.Target, record.Target, StringComparison.OrdinalIgnoreCase) && r.Kind == record.Kind);
+            if (record.IsActive)
+            {
+                var row = existing ?? new AnomalyRow { Target = record.Target, Kind = record.Kind };
+                row.KindLabel = LocalizedAnomalyKind(record.Kind);
+                row.Severity = record.Severity.ToString();
+                var unit = AnomalyPresentation.Unit(record.Kind);
+                row.ObservedText = string.Format(CultureInfo.CurrentCulture, "{0:F1}{1}", record.ObservedValue, unit);
+                row.BaselineText = string.Format(CultureInfo.CurrentCulture, "{0:F1}{1}", record.BaselineMean, unit);
+                row.StartedText = record.StartedAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture);
+                if (existing is null) ActiveAnomalies.Insert(0, row);
+                OnPropertyChanged(nameof(HasNoActiveAnomalies));
+                // In-app alert path: the same Events list + toast the
+                // engine's threshold alerts use in OnAlert. The webhook +
+                // desktop/sound half of the pipeline is wired once in
+                // App.xaml.cs (AnomalyRaised -> NotificationService), like
+                // every other real alert — no parallel pipeline here.
+                var message = LocalizedAnomalyMessage(record);
+                Events.Insert(0, new EventRow(record.StartedAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture),
+                    record.Severity.ToString(), record.Kind.ToString(), message));
+                while (Events.Count > 100) Events.RemoveAt(Events.Count - 1);
+                _notifier.ShowToast(message, record.Severity.ToString());
+                _ = RefreshRootCauseHintAsync();
+            }
+            else
+            {
+                if (existing is not null) ActiveAnomalies.Remove(existing);
+                OnPropertyChanged(nameof(HasNoActiveAnomalies));
+                var recovered = string.Format(CultureInfo.CurrentCulture,
+                    LocalizationService.Get("Str.Anomaly.Recovered", "Anomaly recovered on {0}: {1}."),
+                    record.Target, LocalizedAnomalyKind(record.Kind));
+                Events.Insert(0, new EventRow((record.EndedAt ?? record.StartedAt).ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture),
+                    "Informational", record.Kind.ToString(), recovered));
+                while (Events.Count > 100) Events.RemoveAt(Events.Count - 1);
+            }
+        });
+    }
+
+    private static string LocalizedAnomalyKind(AnomalyKind kind) => kind switch
+    {
+        AnomalyKind.SustainedLatencyElevation => LocalizationService.Get("Str.Anomaly.Kind.SustainedLatencyElevation", "Sustained latency elevation"),
+        AnomalyKind.JitterElevation => LocalizationService.Get("Str.Anomaly.Kind.JitterElevation", "Jitter elevation"),
+        AnomalyKind.LossBurst => LocalizationService.Get("Str.Anomaly.Kind.LossBurst", "Loss burst"),
+        AnomalyKind.DnsSlowdown => LocalizationService.Get("Str.Anomaly.Kind.DnsSlowdown", "DNS slowdown"),
+        AnomalyKind.ThroughputCollapse => LocalizationService.Get("Str.Anomaly.Kind.ThroughputCollapse", "Throughput collapse"),
+        _ => kind.ToString()
+    };
+
+    private static string LocalizedAnomalyMessage(AnomalyRecord record)
+    {
+        try
+        {
+            return string.Format(CultureInfo.CurrentCulture,
+                LocalizationService.Get("Str.Anomaly.Opened", "Anomaly on {0}: {1} — observed {2:F1}{3} vs baseline {4:F1}{3}."),
+                record.Target, LocalizedAnomalyKind(record.Kind), record.ObservedValue,
+                AnomalyPresentation.Unit(record.Kind), record.BaselineMean);
+        }
+        catch (FormatException)
+        {
+            return AnomalyEventFactory.ToNetworkEvent(record).Message;
+        }
+    }
+
+    /// <summary>Builds the root-cause signals from the best available current
+    /// state (latest engine sample, the multi-target mass-outage verdict and
+    /// the learned gateway/Internet baselines) and renders the hint as
+    /// localized prose. Best-effort: any failure leaves the previous hint.</summary>
+    private async Task RefreshRootCauseHintAsync()
+    {
+        try
+        {
+            double? gatewayBaseline = null, internetBaseline = null;
+            if (_baselineProvider is not null)
+            {
+                gatewayBaseline = (await _baselineProvider.GetBaselineAsync("gateway"))?.Get(BaselineMetric.LatencyMs)?.Mean;
+                internetBaseline = (await _baselineProvider.GetBaselineAsync("internet"))?.Get(BaselineMetric.LatencyMs)?.Mean;
+            }
+            var sample = _lastSample;
+            var signals = new RootCauseSignals(
+                GatewayUp: sample?.GatewayUp, InternetUp: sample?.InternetUp,
+                GatewayLatencyMs: sample?.GatewayMs, InternetLatencyMs: sample?.InternetMs,
+                DnsOk: sample?.DnsOk, DnsMs: sample?.DnsMs,
+                HttpOk: sample?.HttpOk, MassOutage: _multiTarget.OutageCorrelator.InOutage,
+                GatewayBaselineMs: gatewayBaseline, InternetBaselineMs: internetBaseline,
+                PacketLossPercent: sample?.LossPercent);
+            var hint = RootCauseAnalyzer.Analyze(signals);
+            var prose = RootCauseHintRenderer.Format(hint, new RootCauseHintTexts(
+                Unknown: LocalizationService.Get("Str.Hint.Unknown", "Not enough evidence yet to name a likely cause."),
+                IspOutage: LocalizationService.Get("Str.Hint.IspOutage", "Likely ISP outage — your modem/gateway is responding normally."),
+                LocalGatewayProblem: LocalizationService.Get("Str.Hint.LocalGatewayProblem", "Likely a local gateway problem — your modem/router itself is not responding normally."),
+                DnsProblem: LocalizationService.Get("Str.Hint.DnsProblem", "Likely a DNS problem — connectivity works, but name resolution is failing or very slow."),
+                TargetSpecific: LocalizationService.Get("Str.Hint.TargetSpecific", "Likely specific to this target — your gateway, DNS and other targets look healthy."),
+                WifiOrLanSuspect: LocalizationService.Get("Str.Hint.WifiOrLanSuspect", "Your local Wi-Fi/LAN segment looks suspect — gateway latency is far above its usual level."),
+                ConfidenceSuffix: LocalizationService.Get("Str.Hint.ConfidenceSuffix", " (confidence {0:F0}%)")),
+                CultureInfo.CurrentCulture);
+            RootCauseHintText = string.Format(CultureInfo.CurrentCulture,
+                LocalizationService.Get("Str.Hint.Prefix", "Likely cause: {0}"), prose);
+        }
+        catch (Exception ex)
+        {
+            _diagnostics?.Add("Monitoring", "Root-cause hint failed: " + ex.Message);
+        }
+    }
+}
+
+/// <summary>One active-anomaly row on the Live Monitoring page (v2.6.0,
+/// Phase 2): target, localized kind, severity, observed vs baseline.</summary>
+public partial class AnomalyRow : ObservableObject
+{
+    [ObservableProperty] private string _target = "";
+    public AnomalyKind Kind { get; set; }
+    [ObservableProperty] private string _kindLabel = "";
+    [ObservableProperty] private string _severity = "";
+    [ObservableProperty] private string _observedText = "";
+    [ObservableProperty] private string _baselineText = "";
+    [ObservableProperty] private string _startedText = "";
+
+    public string SeverityColor => Severity switch
+    {
+        "Critical" => "#E26666",
+        "Warning" => "#D9A13B",
+        _ => "#93A5BC"
+    };
+
+    partial void OnSeverityChanged(string value) => OnPropertyChanged(nameof(SeverityColor));
 }
 
 

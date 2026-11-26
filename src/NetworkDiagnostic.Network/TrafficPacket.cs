@@ -66,6 +66,18 @@ public sealed record PacketField(string Name, string Value);
 /// <param name="Details">Decoded fields for the detail view.</param>
 /// <param name="SourceIp">Parsed source IP, or null for non-IP frames.</param>
 /// <param name="DestinationIp">Parsed destination IP, or null for non-IP frames.</param>
+/// <param name="AppInfo">Typed application-protocol parse (DNS/HTTP/TLS), when the
+/// payload parsed as one; null otherwise. Added in v2.6.0.</param>
+/// <param name="RawFrame">The raw frame bytes as captured (v2.6.0), retained so the
+/// dissection tree, stream reconstruction and pcapng export can work from the
+/// buffer alone. Capped at <see cref="MaxRawFrameBytes"/>; empty for packets
+/// constructed without frame bytes (tests, synthetic rows). Compare against
+/// <see cref="Length"/> to detect truncation.</param>
+/// <param name="LinkKind">The link framing <see cref="RawFrame"/> actually uses.
+/// When a driver mislabelled a raw-IP frame as Ethernet, this is the detected
+/// kind (RawIp), not the reported one.</param>
+/// <param name="ProcessName">Attributed process name, when the capture service
+/// resolved one; null when unattributed or not set.</param>
 public sealed record DecodedPacket(
     DateTimeOffset Timestamp,
     string SourceAddress,
@@ -77,7 +89,24 @@ public sealed record DecodedPacket(
     bool IsOutbound,
     IReadOnlyList<PacketField> Details,
     IPAddress? SourceIp,
-    IPAddress? DestinationIp);
+    IPAddress? DestinationIp,
+    AppProtocolInfo? AppInfo = null,
+    ReadOnlyMemory<byte> RawFrame = default,
+    LinkFrameKind LinkKind = LinkFrameKind.Ethernet,
+    string? ProcessName = null)
+{
+    /// <summary>
+    /// Upper bound on retained raw frame bytes per packet. Memory bound for the
+    /// capture buffer: the ring buffer holds at most 10,000 packets by default
+    /// (100,000 at the configured maximum), so retained raw bytes are bounded by
+    /// capacity × 16 KiB worst case — about 160 MB only at the absolute maximum
+    /// capacity with every frame oversized; a default 10,000-packet buffer of
+    /// typical ≤1,518-byte frames retains ≈15 MB. Frames longer than the cap
+    /// keep their first <see cref="MaxRawFrameBytes"/> bytes (enough for full
+    /// header dissection; <see cref="Length"/> keeps the true on-wire length).
+    /// </summary>
+    public const int MaxRawFrameBytes = 16_384;
+}
 
 /// <summary>
 /// Pure, allocation-lean packet decoder. It never throws on malformed input:
@@ -88,13 +117,15 @@ public sealed record DecodedPacket(
 /// </summary>
 public static class PacketDecoder
 {
-    /// <summary>Decodes one frame; returns null when the frame is undecodable.</summary>
+    /// <summary>Decodes one frame; returns null when the frame is undecodable.
+    /// The returned packet retains the raw frame bytes (capped, see
+    /// <see cref="DecodedPacket.MaxRawFrameBytes"/>) and the effective link kind.</summary>
     public static DecodedPacket? Decode(ReadOnlySpan<byte> frame, LinkFrameKind kind, DateTimeOffset timestamp, Func<IPAddress, bool> isLocalAddress)
     {
         ArgumentNullException.ThrowIfNull(isLocalAddress);
         try
         {
-            return kind switch
+            var packet = kind switch
             {
                 LinkFrameKind.Ethernet => DecodeEthernet(frame, timestamp, isLocalAddress),
                 LinkFrameKind.NullHeader => frame.Length > 4
@@ -102,6 +133,18 @@ public static class PacketDecoder
                     : null,
                 _ => DecodeRawIp(frame, timestamp, isLocalAddress),
             };
+            if (packet is null) return null;
+            // A frame the driver labelled Ethernet but the decoder recognised
+            // as raw IP (Link.Detected detail) is stored as RawIp so pcapng
+            // export and dissection use the framing the bytes actually have.
+            var effectiveKind = kind == LinkFrameKind.Ethernet &&
+                packet.Details.Any(static d => d.Name == "Link.Detected")
+                ? LinkFrameKind.RawIp
+                : kind;
+            var raw = frame.Length <= DecodedPacket.MaxRawFrameBytes
+                ? frame.ToArray()
+                : frame[..DecodedPacket.MaxRawFrameBytes].ToArray();
+            return packet with { RawFrame = raw, LinkKind = effectiveKind };
         }
         catch (Exception)
         {
@@ -120,7 +163,7 @@ public static class PacketDecoder
     /// for the whole buffer — so a genuine Ethernet frame with an unknown
     /// EtherType cannot be misread as IP by accident.
     /// </summary>
-    private static bool LooksLikeRawIp(ReadOnlySpan<byte> frame)
+    internal static bool LooksLikeRawIp(ReadOnlySpan<byte> frame)
     {
         if (frame.Length < 20) return false;
         var version = frame[0] >> 4;
@@ -362,25 +405,12 @@ public static class PacketDecoder
         var payload = dataOffset >= 20 && segment.Length >= dataOffset ? segment[dataOffset..] : ReadOnlySpan<byte>.Empty;
         if (protocol == TrafficProtocol.Dns || sport == 53 || dport == 53)
         {
-            // TCP DNS is length-prefixed; try both raw and prefixed forms.
-            if (payload.Length >= 2)
-            {
-                var len = BinaryPrimitives.ReadUInt16BigEndian(payload[..2]);
-                if (len == payload.Length - 2) TryAddDnsDetails(payload[2..], details);
-                else TryAddDnsDetails(payload, details);
-            }
             protocol = TrafficProtocol.Dns;
         }
-        else if (dport == 443 || sport == 443)
-        {
-            TryAddTlsDetails(payload, details);
-        }
-        else if (dport == 80 || sport == 80)
-        {
-            TryAddHttpDetails(payload, details);
-        }
+        var appInfo = AppProtocolParser.ParseForPorts(true, sport, dport, payload);
+        AddAppDetails(appInfo, details);
 
-        return new DecodedPacket(ts, src.ToString(), dst.ToString(), sport, dport, protocol, frameLength, outbound, details, src, dst);
+        return new DecodedPacket(ts, src.ToString(), dst.ToString(), sport, dport, protocol, frameLength, outbound, details, src, dst, appInfo);
     }
 
     private static DecodedPacket DecodeUdp(ReadOnlySpan<byte> datagram, DateTimeOffset ts, int frameLength, List<PacketField> details, IPAddress src, IPAddress dst, bool outbound)
@@ -396,11 +426,43 @@ public static class PacketDecoder
 
         var protocol = ClassifyUdp(sport, dport);
         var payload = datagram[8..];
-        if (protocol == TrafficProtocol.Dns)
+        var appInfo = protocol == TrafficProtocol.Dns
+            ? AppProtocolParser.ParseForPorts(false, sport, dport, payload)
+            : null;
+        AddAppDetails(appInfo, details);
+        return new DecodedPacket(ts, src.ToString(), dst.ToString(), sport, dport, protocol, frameLength, outbound, details, src, dst, appInfo);
+    }
+
+    /// <summary>
+    /// Projects a typed <see cref="AppProtocolInfo"/> onto the flat detail
+    /// fields the inspector has shown since v2.3 (same names and values), so
+    /// existing consumers of <see cref="DecodedPacket.Details"/> are unaffected
+    /// by the move to typed parsers in v2.6.
+    /// </summary>
+    private static void AddAppDetails(AppProtocolInfo? appInfo, List<PacketField> details)
+    {
+        switch (appInfo)
         {
-            TryAddDnsDetails(payload, details);
+            case { Dns: { } dns }:
+                details.Add(new PacketField("Dns.IsResponse", dns.IsResponse ? "true" : "false"));
+                if (dns.QueryName is not null && dns.QueryTypeName is not null)
+                {
+                    details.Add(new PacketField("Dns.QueryName", dns.QueryName));
+                    details.Add(new PacketField("Dns.QueryType", dns.QueryTypeName));
+                }
+                break;
+            case { Tls: { } tls }:
+                if (tls.ServerName is not null)
+                {
+                    details.Add(new PacketField("Tls.ServerName", tls.ServerName));
+                }
+                break;
+            case { Http: { } http }:
+                if (http.Method is not null) details.Add(new PacketField("Http.Method", http.Method));
+                if (http.IsResponse) details.Add(new PacketField("Http.Response", http.StatusLine));
+                if (http.Host is not null) details.Add(new PacketField("Http.Host", http.Host));
+                break;
         }
-        return new DecodedPacket(ts, src.ToString(), dst.ToString(), sport, dport, protocol, frameLength, outbound, details, src, dst);
     }
 
     private static TrafficProtocol ClassifyTcp(int sport, int dport)
@@ -455,160 +517,4 @@ public static class PacketDecoder
         return parts.Count == 0 ? "NONE" : string.Join(",", parts);
     }
 
-    // ------------------------------------------------------------------ DNS
-
-    private static void TryAddDnsDetails(ReadOnlySpan<byte> payload, List<PacketField> details)
-    {
-        try
-        {
-            if (payload.Length < 12) return;
-            var flags = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(2, 2));
-            var isResponse = (flags & 0x8000) != 0;
-            var qd = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(4, 2));
-            details.Add(new PacketField("Dns.IsResponse", isResponse ? "true" : "false"));
-            if (qd == 0) return;
-            var pos = 12;
-            var name = ReadDnsName(payload, ref pos);
-            if (name is null || pos + 4 > payload.Length) return;
-            var qtype = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(pos, 2));
-            details.Add(new PacketField("Dns.QueryName", name));
-            details.Add(new PacketField("Dns.QueryType", DnsTypeName(qtype)));
-        }
-        catch (Exception)
-        {
-            // Best-effort hint only.
-        }
-    }
-
-    private static string? ReadDnsName(ReadOnlySpan<byte> payload, ref int pos)
-    {
-        var sb = new StringBuilder();
-        var guard = 0;
-        while (pos < payload.Length && guard++ < 128)
-        {
-            var len = payload[pos++];
-            if (len == 0) break;
-            if ((len & 0xC0) != 0) return null; // compression in a question name: bail out
-            if (pos + len > payload.Length) return null;
-            if (sb.Length > 0) sb.Append('.');
-            sb.Append(Encoding.ASCII.GetString(payload.Slice(pos, len)));
-            pos += len;
-        }
-        return sb.Length == 0 ? null : sb.ToString();
-    }
-
-    private static string DnsTypeName(ushort qtype) => qtype switch
-    {
-        1 => "A",
-        28 => "AAAA",
-        5 => "CNAME",
-        15 => "MX",
-        16 => "TXT",
-        2 => "NS",
-        12 => "PTR",
-        6 => "SOA",
-        65 => "HTTPS",
-        _ => qtype.ToString(System.Globalization.CultureInfo.InvariantCulture),
-    };
-
-    // ------------------------------------------------------------------ TLS
-
-    private static void TryAddTlsDetails(ReadOnlySpan<byte> payload, List<PacketField> details)
-    {
-        try
-        {
-            // TLS record: type(1)=22, version(2), length(2); handshake: type(1)=1, length(3)
-            if (payload.Length < 5 + 4 + 2 + 32 + 1) return;
-            if (payload[0] != 22 || payload[5] != 1) return;
-            var pos = 5 + 4 + 2 + 32; // record hdr + handshake hdr + version + random
-            if (pos >= payload.Length) return;
-            var sidLen = payload[pos++];
-            pos += sidLen;
-            if (pos + 2 > payload.Length) return;
-            var cipherLen = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(pos, 2));
-            pos += 2 + cipherLen;
-            if (pos >= payload.Length) return;
-            var compLen = payload[pos++];
-            pos += compLen;
-            if (pos + 2 > payload.Length) return;
-            var extTotal = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(pos, 2));
-            pos += 2;
-            var extEnd = Math.Min(payload.Length, pos + extTotal);
-            while (pos + 4 <= extEnd)
-            {
-                var extType = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(pos, 2));
-                var extLen = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(pos + 2, 2));
-                pos += 4;
-                if (pos + extLen > payload.Length) return;
-                if (extType == 0) // server_name
-                {
-                    var sni = ParseSni(payload.Slice(pos, extLen));
-                    if (sni is not null) details.Add(new PacketField("Tls.ServerName", sni));
-                    return;
-                }
-                pos += extLen;
-            }
-        }
-        catch (Exception)
-        {
-            // Best-effort hint only.
-        }
-    }
-
-    private static string? ParseSni(ReadOnlySpan<byte> ext)
-    {
-        // server_name_list length(2), name_type(1), host_name length(2), host_name
-        if (ext.Length < 5) return null;
-        var listLen = BinaryPrimitives.ReadUInt16BigEndian(ext[..2]);
-        if (listLen + 2 > ext.Length || ext[2] != 0) return null;
-        var nameLen = BinaryPrimitives.ReadUInt16BigEndian(ext.Slice(3, 2));
-        if (5 + nameLen > ext.Length || nameLen == 0) return null;
-        return Encoding.ASCII.GetString(ext.Slice(5, nameLen));
-    }
-
-    // ----------------------------------------------------------------- HTTP
-
-    private static readonly string[] HttpMethods = ["GET", "POST", "HEAD", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE", "CONNECT"];
-
-    private static void TryAddHttpDetails(ReadOnlySpan<byte> payload, List<PacketField> details)
-    {
-        try
-        {
-            if (payload.Length < 4) return;
-            var text = Encoding.ASCII.GetString(payload[..Math.Min(payload.Length, 4096)]);
-            string? method = null;
-            foreach (var candidate in HttpMethods)
-            {
-                if (text.StartsWith(candidate + " ", StringComparison.Ordinal))
-                {
-                    method = candidate;
-                    break;
-                }
-            }
-            var isResponse = text.StartsWith("HTTP/", StringComparison.Ordinal);
-            if (method is null && !isResponse) return;
-            if (method is not null) details.Add(new PacketField("Http.Method", method));
-            if (isResponse) details.Add(new PacketField("Http.Response", FirstLine(text)));
-            // Host header (header names are case-insensitive).
-            foreach (var line in text.Split("\r\n"))
-            {
-                if (line.StartsWith("Host:", StringComparison.OrdinalIgnoreCase))
-                {
-                    details.Add(new PacketField("Http.Host", line[5..].Trim()));
-                    break;
-                }
-                if (line.Length == 0) break;
-            }
-        }
-        catch (Exception)
-        {
-            // Best-effort hint only.
-        }
-    }
-
-    private static string FirstLine(string text)
-    {
-        var idx = text.IndexOf("\r\n", StringComparison.Ordinal);
-        return idx < 0 ? text : text[..idx];
-    }
 }

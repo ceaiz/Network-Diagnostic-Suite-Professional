@@ -7,6 +7,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
@@ -91,7 +92,44 @@
                 </DataGrid>
             </StackPanel>
         </Border>
-        <Grid Grid.Row="3">
+        <Border Grid.Row="3" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="{DynamicResource Str.Monitoring.Anomalies}" Style="{StaticResource SectionLabel}"/>
+                <TextBlock Text="{Binding RootCauseHintText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Brush.Warning}"/>
+                <TextBlock Text="{DynamicResource Str.Monitoring.NoAnomalies}" FontSize="11.5" Margin="0,4,0,0"
+                           Foreground="{DynamicResource Brush.TextSecondary}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasNoActiveAnomalies}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <DataGrid ItemsSource="{Binding ActiveAnomalies}" AutoGenerateColumns="False" IsReadOnly="True"
+                          MaxHeight="140" Margin="0,6,0,0" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="{DynamicResource Str.Common.Name}" Binding="{Binding Target}" Width="*"/>
+                        <DataGridTextColumn Header="{DynamicResource Str.Monitoring.AnomalyKind}" Binding="{Binding KindLabel}" Width="*"/>
+                        <DataGridTemplateColumn Header="{DynamicResource Str.Monitoring.AnomalySeverity}" Width="90">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Severity}" FontWeight="SemiBold" Foreground="{Binding SeverityColor}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="{DynamicResource Str.Monitoring.AnomalyObserved}" Binding="{Binding ObservedText}" Width="110"/>
+                        <DataGridTextColumn Header="{DynamicResource Str.Monitoring.AnomalyBaseline}" Binding="{Binding BaselineText}" Width="110"/>
+                        <DataGridTextColumn Header="{DynamicResource Str.Common.Started}" Binding="{Binding StartedText}" Width="90"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </StackPanel>
+        </Border>
+        <Grid Grid.Row="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="340"/>
@@ -103,7 +141,8 @@
                     <vis:ChartView x:Name="LossChart" MinHeight="180" Margin="0,0,0,10"/>
                     <vis:ChartView x:Name="JitterChart" MinHeight="180" Margin="0,0,0,10"/>
                     <vis:ChartView x:Name="DnsChart" MinHeight="180" Margin="0,0,0,10"/>
-                    <vis:ChartView x:Name="HttpChart" MinHeight="180"/>
+                    <vis:ChartView x:Name="HttpChart" MinHeight="180" Margin="0,0,0,10"/>
+                    <vis:ChartView x:Name="GaugeChart" MinHeight="180"/>
                 </StackPanel>
             </ScrollViewer>
             <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="12,0,0,0">

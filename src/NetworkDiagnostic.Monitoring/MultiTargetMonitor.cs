@@ -1,3 +1,4 @@
+using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Domain.Models;
@@ -38,16 +39,23 @@ public sealed class MultiTargetMonitor
     private readonly IPingService _ping;
     private readonly IHttpProbeService _http;
     private readonly IEventRecorder? _events;
+    // v2.6.0 (Phase 2): optional smart-brain anomaly detection; null (the
+    // default) leaves behaviour exactly as before.
+    private readonly AnomalyDetector? _anomalyDetector;
+    private readonly IBaselineProvider? _baselineProvider;
     private readonly object _sync = new();
     private CancellationTokenSource? _cts;
     private Task? _loop;
     private volatile bool _paused;
 
-    public MultiTargetMonitor(IPingService ping, IHttpProbeService http, IEventRecorder? events = null)
+    public MultiTargetMonitor(IPingService ping, IHttpProbeService http, IEventRecorder? events = null,
+        AnomalyDetector? anomalyDetector = null, IBaselineProvider? baselineProvider = null)
     {
         _ping = ping ?? throw new ArgumentNullException(nameof(ping));
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _events = events;
+        _anomalyDetector = anomalyDetector;
+        _baselineProvider = baselineProvider;
     }
 
     /// <summary>The tracker holding live per-target/per-group state. It is
@@ -67,6 +75,10 @@ public sealed class MultiTargetMonitor
     public event EventHandler<TargetSample>? TargetSampleCollected;
     /// <summary>Raised when the tracker decides a transition alerts (Down / recovery).</summary>
     public event EventHandler<NetworkEvent>? TargetAlertRaised;
+    /// <summary>v2.6.0 (Phase 2): raised for every anomaly record the detector opens,
+    /// escalates or closes for a Ping target; the same records are recorded as
+    /// network_events via the monitor's event recorder. The GUI's anomaly seam.</summary>
+    public event EventHandler<AnomalyRecord>? AnomalyRaised;
     public event EventHandler<MonitoringState>? StateChanged;
     /// <summary>Raised when a probe, the event recorder or a subscriber throws; the loop keeps running.</summary>
     public event EventHandler<Exception>? Faulted;
@@ -118,6 +130,7 @@ public sealed class MultiTargetMonitor
                 throw new InvalidOperationException("A multi-target monitoring loop is already running. Stop it before starting a new one.");
             _paused = false;
             OutageCorrelator.Reset();
+            _anomalyDetector?.Reset();
             Tracker.Configure(latencyWarningMs, mutedTargetGroups, alertsSuppressed);
             Tracker.RegisterTargets(usable);
             // v2.5 audit fix: dispose the previous loop's CTS before
@@ -133,6 +146,44 @@ public sealed class MultiTargetMonitor
         }
         StateChanged?.Invoke(this, MonitoringState.Running);
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Applies new settings to a LIVE session (v2.6.0, Phase 0 item 6 — the
+    /// owner-reported "multi-target settings cannot be applied" bug). Before
+    /// this method existed there was NO way to make a running session pick up
+    /// saved settings: the loop captures its target list and interval at
+    /// <see cref="StartAsync(AppSettings, CancellationToken)"/> time, a second
+    /// StartAsync throws while a loop is running, and the GUI's
+    /// SettingsChanged handler left a running monitor untouched — so edits
+    /// saved in Settings changed the file but the session probed the old
+    /// targets at the old interval forever.
+    /// Semantics: a stopped monitor is left alone (returns false — the next
+    /// manual start reads the settings itself). A running or paused monitor
+    /// is stopped and, when the new settings still enable multi-target
+    /// monitoring with at least one usable target, restarted from
+    /// <paramref name="settings"/> (new targets, interval, thresholds, muted
+    /// groups and maintenance windows); a paused session is paused again
+    /// after the restart. When the new settings disable the feature or leave
+    /// no usable target, the monitor simply stays stopped. Tracker snapshots
+    /// for targets that no longer exist are pruned; surviving targets keep
+    /// their recorded state. Returns true when a live session was applied to.
+    /// </summary>
+    public async Task<bool> ApplySettingsAsync(AppSettings settings, CancellationToken externalCt = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var state = State;
+        if (state == MonitoringState.Stopped) return false;
+        var wasPaused = state == MonitoringState.Paused;
+        await StopAsync();
+        var usable = (settings.MonitorTargets ?? [])
+            .Where(t => t is not null && !string.IsNullOrWhiteSpace(t.Host))
+            .ToArray();
+        Tracker.RetainTargets(usable.Select(TargetStatusTracker.DisplayName));
+        if (!settings.MultiTargetEnabled || usable.Length == 0) return true;
+        await StartAsync(settings, externalCt);
+        if (wasPaused) Pause();
+        return true;
     }
 
     public void Pause()
@@ -256,6 +307,33 @@ public sealed class MultiTargetMonitor
             {
                 TargetAlertRaised?.Invoke(this, alert);
                 if (_events is not null) await _events.RecordAsync(alert);
+            }
+            catch (Exception ex)
+            {
+                RaiseFault(ex);
+            }
+        }
+        // v2.6.0 (Phase 2): anomaly evaluation for Ping targets only — their
+        // latency is comparable to the ping_results baselines learned per
+        // host. HTTP total time and TCP connect time measure different
+        // quantities and are deliberately not fed against ping baselines.
+        // The baseline is looked up by host (the ping_results target key),
+        // falling back to the display name.
+        if (_anomalyDetector is not null && _baselineProvider is not null
+            && target.Kind == MonitorTargetKind.Ping)
+        {
+            try
+            {
+                var baseline = await _baselineProvider.GetBaselineAsync(target.Host.Trim(), ct);
+                var name = TargetStatusTracker.DisplayName(target);
+                var sample = new AnomalySample(name, outcome.Timestamp, outcome.LatencyMs,
+                    LossPercent: outcome.Reachable ? 0 : 100);
+                foreach (var record in _anomalyDetector.Evaluate(sample, baseline))
+                {
+                    AnomalyRaised?.Invoke(this, record);
+                    if (_events is not null)
+                        await _events.RecordAsync(AnomalyEventFactory.ToNetworkEvent(record));
+                }
             }
             catch (Exception ex)
             {

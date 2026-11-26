@@ -24,7 +24,7 @@ public sealed class SecretProtectionTests : IDisposable
     [Fact]
     public void Protect_Unprotect_RoundTrips()
     {
-        const string secret = "123456:telegram-bot-token";
+        const string secret = "https://hooks.example.com/secret-webhook-token";
         var stored = SecretProtection.Protect(secret);
         if (SecretProtection.IsSupported)
         {
@@ -49,21 +49,18 @@ public sealed class SecretProtectionTests : IDisposable
     {
         var service = new JsonSettingsService(_root);
         var settings = service.Current;
-        settings.Notifications.TelegramBotToken = "tg-secret-token";
-        settings.Notifications.SmtpPassword = "smtp-secret-password";
+        settings.Notifications.WebhookUrl = "https://hooks.example.com/secret-webhook";
         Assert.True(service.Save(settings).Valid);
 
         var raw = File.ReadAllText(Path.Combine(_root, "settings.json"));
         if (SecretProtection.IsSupported)
         {
-            Assert.DoesNotContain("tg-secret-token", raw);
-            Assert.DoesNotContain("smtp-secret-password", raw);
+            Assert.DoesNotContain("secret-webhook", raw);
             Assert.Contains("dpapi:", raw);
         }
 
         var reloaded = new JsonSettingsService(_root);
-        Assert.Equal("tg-secret-token", reloaded.Current.Notifications.TelegramBotToken);
-        Assert.Equal("smtp-secret-password", reloaded.Current.Notifications.SmtpPassword);
+        Assert.Equal("https://hooks.example.com/secret-webhook", reloaded.Current.Notifications.WebhookUrl);
     }
 
     [Fact]
@@ -71,21 +68,18 @@ public sealed class SecretProtectionTests : IDisposable
     {
         // A pre-v1.8.0 settings file: secrets in plain text.
         var legacy = new AppSettings();
-        legacy.Notifications.TelegramBotToken = "legacy-token";
-        legacy.Notifications.SmtpPassword = "legacy-password";
+        legacy.Notifications.WebhookUrl = "legacy-webhook-url";
         File.WriteAllText(Path.Combine(_root, "settings.json"),
             JsonSerializer.Serialize(legacy, AppSettings.JsonOptions));
 
         var service = new JsonSettingsService(_root);
-        Assert.Equal("legacy-token", service.Current.Notifications.TelegramBotToken);
-        Assert.Equal("legacy-password", service.Current.Notifications.SmtpPassword);
+        Assert.Equal("legacy-webhook-url", service.Current.Notifications.WebhookUrl);
 
         // Construction migrated the file: no plain-text secrets remain on disk.
         var raw = File.ReadAllText(Path.Combine(_root, "settings.json"));
         if (SecretProtection.IsSupported)
         {
-            Assert.DoesNotContain("legacy-token", raw);
-            Assert.DoesNotContain("legacy-password", raw);
+            Assert.DoesNotContain("legacy-webhook-url", raw);
         }
     }
 }

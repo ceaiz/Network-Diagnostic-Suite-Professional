@@ -1,3 +1,4 @@
+using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Scoring;
 using NetworkDiagnostic.Core.Validation;
@@ -122,6 +123,11 @@ public sealed class MonitoringEngine
     // both DI hosts register ISessionStore and IQualityScorer.
     private readonly ISessionStore? _sessionStore;
     private readonly IQualityScorer _scorer;
+    // v2.6.0 (Phase 2): optional smart-brain anomaly detection. Both are null
+    // unless the composition root constructs them, in which case behaviour is
+    // exactly as before (existing tests construct the engine without them).
+    private readonly AnomalyDetector? _anomalyDetector;
+    private readonly IBaselineProvider? _baselineProvider;
     private long _activeSessionId;
     private string? _activeGateway;
     private readonly object _sync = new();
@@ -142,17 +148,25 @@ public sealed class MonitoringEngine
 
     public MonitoringEngine(IPingService ping, IDnsService dns, IHttpProbeService http,
         IEventRecorder events, IMeasurementPersistence persister,
-        ISessionStore? sessionStore = null, IQualityScorer? scorer = null)
+        ISessionStore? sessionStore = null, IQualityScorer? scorer = null,
+        AnomalyDetector? anomalyDetector = null, IBaselineProvider? baselineProvider = null)
     {
         _ping = ping; _dns = dns; _http = http; _events = events; _persister = persister;
         _sessionStore = sessionStore;
         _scorer = scorer ?? new QualityScorer();
+        _anomalyDetector = anomalyDetector;
+        _baselineProvider = baselineProvider;
     }
 
     public MonitoringState State { get { lock (_sync) { return _loop is null || _loop.IsCompleted ? MonitoringState.Stopped : _paused ? MonitoringState.Paused : MonitoringState.Running; } } }
 
     public event EventHandler<MonitorSampleModel>? SampleCollected;
     public event EventHandler<NetworkEvent>? AlertRaised;
+    /// <summary>v2.6.0 (Phase 2): raised for every anomaly record the detector opens,
+    /// escalates or closes. This is the GUI's alert/display seam for anomalies; the
+    /// same records are also recorded as network_events (session history) via the
+    /// engine's event recorder. Never raised when no detector was injected.</summary>
+    public event EventHandler<AnomalyRecord>? AnomalyRaised;
     public event EventHandler<MonitoringState>? StateChanged;
     /// <summary>Raised when persistence, event recording or a subscriber throws; the loop keeps running.</summary>
     public event EventHandler<Exception>? Faulted;
@@ -173,6 +187,7 @@ public sealed class MonitoringEngine
             if (_loop is not null && !_loop.IsCompleted)
                 throw new InvalidOperationException("A monitoring loop is already running. Stop it before starting a new one.");
             _paused = false;
+            _anomalyDetector?.Reset();
             _targets = ProbeTargets.Normalized(targets);
             _activeSessionId = sessionId;
             _activeGateway = gateway;
@@ -359,6 +374,39 @@ public sealed class MonitoringEngine
                         {
                             RaiseFault(ex);
                         }
+                    }
+                }
+                // v2.6.0 (Phase 2): smart-brain anomaly evaluation. The
+                // detector always sees the sample (its persistence counters
+                // need continuity), but records are only raised/recorded when
+                // alerts are not suppressed — the same maintenance rule as
+                // the threshold alerts above. Baselines come from the
+                // "internet"/"gateway" pseudo-targets the baseline
+                // repository learns from monitor_samples.
+                if (_anomalyDetector is not null && _baselineProvider is not null)
+                {
+                    try
+                    {
+                        var anomalyRecords = new List<AnomalyRecord>();
+                        var internetBaseline = await _baselineProvider.GetBaselineAsync("internet");
+                        anomalyRecords.AddRange(_anomalyDetector.Evaluate(
+                            new AnomalySample("internet", sample.Timestamp, sample.InternetMs,
+                                sample.JitterMs, sample.LossPercent, sample.DnsMs), internetBaseline));
+                        var gatewayBaseline = await _baselineProvider.GetBaselineAsync("gateway");
+                        anomalyRecords.AddRange(_anomalyDetector.Evaluate(
+                            new AnomalySample("gateway", sample.Timestamp, sample.GatewayMs), gatewayBaseline));
+                        if (!suppressed)
+                        {
+                            foreach (var record in anomalyRecords)
+                            {
+                                AnomalyRaised?.Invoke(this, record);
+                                await _events.RecordAsync(AnomalyEventFactory.ToNetworkEvent(record, sessionId));
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        RaiseFault(ex);
                     }
                 }
                 // v1.9.0 repeat reminders: track still-active breaches and

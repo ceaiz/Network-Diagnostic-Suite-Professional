@@ -31,8 +31,8 @@
       },
       "Lextm.SharpSnmpLib": {
         "type": "Transitive",
-        "resolved": "12.5.7",
-        "contentHash": "k631wRQNnFOpKxsYyziPp1UR4v+IBFS81nnmQyQa+RxSlmYjoLViNXINV43Aa49kQO1ulSUmGTI9DD94z0HAHg=="
+        "resolved": "12.5.8",
+        "contentHash": "ls3t1W1AmXcfysJKLQY7G4q0X6l1QrRh/e7B34coOm95lnCbq3eldQSDOl/P7ZNlUKV2FjiMYqPc/pE2n3JKiA=="
       },
       "MaxMind.Db": {
         "type": "Transitive",
@@ -216,6 +216,7 @@
         "dependencies": {
           "Microsoft.Data.Sqlite": "[11.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[11.0.0, )",
+          "NetworkDiagnostic.Analytics": "[2.5.0, )",
           "NetworkDiagnostic.Core": "[2.5.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.5, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.0, )"
@@ -224,13 +225,14 @@
       "networkdiagnostic.monitoring": {
         "type": "Project",
         "dependencies": {
+          "NetworkDiagnostic.Analytics": "[2.5.0, )",
           "NetworkDiagnostic.Core": "[2.5.0, )"
         }
       },
       "networkdiagnostic.network": {
         "type": "Project",
         "dependencies": {
-          "Lextm.SharpSnmpLib": "[12.5.7, )",
+          "Lextm.SharpSnmpLib": "[12.5.8, )",
           "MaxMind.Db": "[5.3.0, )",
           "NetworkDiagnostic.Core": "[2.5.0, )",
           "SharpPcap": "[6.3.0, )"

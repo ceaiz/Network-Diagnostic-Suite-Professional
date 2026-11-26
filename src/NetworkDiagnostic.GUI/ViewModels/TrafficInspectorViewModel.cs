@@ -35,6 +35,10 @@ public sealed partial class PacketRow : ObservableObject
     public int Length => Packet.Length;
     public string ProcessText => ProcessName ?? "";
 
+    /// <summary>v2.6.0: one-line application summary (DNS query name, HTTP
+    /// method + host, TLS server name) for the Application column.</summary>
+    public string AppInfoText => AppProtocolDisplay.Summarize(Packet);
+
     partial void OnProcessNameChanged(string? value) => OnPropertyChanged(nameof(ProcessText));
 
     private static string FormatEndpoint(string address, int? port) =>
@@ -44,6 +48,56 @@ public sealed partial class PacketRow : ObservableObject
 /// <summary>Flattened top-destination row for the grid (enrichment applied).</summary>
 public sealed record EnrichedDestinationRow(string Address, string HostName, string Country,
     string Organization, long Bytes, long Packets);
+
+/// <summary>One node of the dissection TreeView (v2.6.0): wraps a core
+/// <see cref="DissectionNode"/> with a display label; children are wrapped
+/// eagerly because the tree is built once per selection, lazily.</summary>
+public sealed class DissectionTreeNode
+{
+    public DissectionTreeNode(DissectionNode node)
+    {
+        Node = node;
+        Children = [.. node.Children.Select(child => new DissectionTreeNode(child))];
+    }
+
+    public DissectionNode Node { get; }
+    public IReadOnlyList<DissectionTreeNode> Children { get; }
+    public string DisplayText => Node.Value is null
+        ? Node.Name
+        : string.Format(CultureInfo.CurrentCulture, "{0}: {1}", Node.Name, Node.Value);
+    public string RangeText => Node.Length > 0
+        ? string.Format(CultureInfo.CurrentCulture, "@{0}+{1}", Node.Offset, Node.Length)
+        : "";
+}
+
+/// <summary>One row of the Conversations view (v2.6.0): a flattened
+/// <see cref="Conversation"/> with sortable numeric columns.</summary>
+public sealed class ConversationRow
+{
+    public ConversationRow(Conversation conversation)
+    {
+        Conversation = conversation;
+        Key = conversation.Key;
+    }
+
+    public Conversation Conversation { get; }
+    public ConversationKey Key { get; }
+    public string ProtocolText => Key.Protocol;
+    public string EndpointAText => FormatEndpoint(Key.EndpointA, Key.PortA);
+    public string EndpointBText => FormatEndpoint(Key.EndpointB, Key.PortB);
+    public long PacketsAtoB => Conversation.PacketsAtoB;
+    public long PacketsBtoA => Conversation.PacketsBtoA;
+    public long TotalPackets => Conversation.TotalPackets;
+    public long BytesAtoB => Conversation.BytesAtoB;
+    public long BytesBtoA => Conversation.BytesBtoA;
+    public long TotalBytes => Conversation.TotalBytes;
+    public string DurationText => Conversation.Duration.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
+    public string ProcessText => Conversation.TopProcess ?? "";
+    public string AppProtocolText => Conversation.DominantAppProtocol?.ToString() ?? "";
+
+    private static string FormatEndpoint(string address, int? port) =>
+        port is { } p ? string.Format(CultureInfo.CurrentCulture, "{0}:{1}", address, p) : address;
+}
 
 /// <summary>
 /// Live Traffic Inspector (v2.4.0 Phase 1, completed in v2.5.0): owns the
@@ -74,6 +128,11 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     private bool _operationInFlight;
     private bool _enriching;
     private bool _disposed;
+    // v2.6.0: packets loaded from a pcapng file for offline analysis (oldest
+    // first, as read). Null while the Inspector shows the live buffer only.
+    private IReadOnlyList<DecodedPacket>? _offlinePackets;
+    // v2.6.0: active conversation click-through filter (null = all packets).
+    private ConversationKey? _conversationFilter;
     private string? _lastLoggedCaptureDetail;
     private string _allProcessesLabel = "";
 
@@ -143,11 +202,53 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     /// <summary>Free-text filter matched against source/destination addresses.</summary>
     [ObservableProperty] private string _addressFilterText = "";
 
+    /// <summary>v2.6.0: true while a pcapng file is loaded for offline analysis.</summary>
+    [ObservableProperty] private bool _isOfflineMode;
+
+    /// <summary>v2.6.0: application-protocol chip filter (null = all).</summary>
+    [ObservableProperty] private AppProtocolKind? _appProtocolFilter;
+
+    /// <summary>v2.6.0: label naming the active quick-filter chip, "" when none.</summary>
+    [ObservableProperty] private string _activeChipText = "";
+
+    /// <summary>v2.6.0: free-text filter over the Conversations view.</summary>
+    [ObservableProperty] private string _conversationSearchText = "";
+
+    /// <summary>v2.6.0: the conversation selected in the Conversations view;
+    /// selecting one filters the packet list to its packets.</summary>
+    [ObservableProperty] private ConversationRow? _selectedConversation;
+
+    /// <summary>v2.6.0: summary of the active conversation filter, "" when none.</summary>
+    [ObservableProperty] private string _conversationFilterSummary = "";
+
+    /// <summary>v2.6.0: title of the Follow Stream view (the conversation key).</summary>
+    [ObservableProperty] private string _streamTitle = "";
+
+    /// <summary>v2.6.0: reconstructed A→B payload text.</summary>
+    [ObservableProperty] private string _streamForwardText = "";
+
+    /// <summary>v2.6.0: reconstructed B→A payload text.</summary>
+    [ObservableProperty] private string _streamReverseText = "";
+
+    /// <summary>v2.6.0: stream status line (byte counts, or the no-payload note).</summary>
+    [ObservableProperty] private string _streamStatusText = L("Str.Vm.Traffic.StreamNoSelection",
+        "Select a packet or a conversation to follow its stream.");
+
+    /// <summary>v2.6.0: false when the selected packet retains no raw bytes,
+    /// so no dissection tree can be built for it.</summary>
+    [ObservableProperty] private bool _hasDissection;
+
     /// <summary>Incremented on every 1 s chart sample; the page re-renders its charts when it changes.</summary>
     [ObservableProperty] private long _chartTick;
 
     public ObservableCollection<PacketRow> Packets { get; } = [];
     public ObservableCollection<PacketField> DetailFields { get; } = [];
+
+    /// <summary>v2.6.0: dissection tree roots for the selected packet.</summary>
+    public ObservableCollection<DissectionTreeNode> DissectionTree { get; } = [];
+
+    /// <summary>v2.6.0: rows of the Conversations view.</summary>
+    public ObservableCollection<ConversationRow> Conversations { get; } = [];
     public ObservableCollection<ProcessTrafficRow> Processes { get; } = [];
     public ObservableCollection<ProtocolShareRow> ProtocolShare { get; } = [];
     public ObservableCollection<EnrichedDestinationRow> EnrichedDestinations { get; } = [];
@@ -182,20 +283,64 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     private bool CanStart() => !IsRunning && !_operationInFlight;
     private bool CanStop() => IsRunning && !_operationInFlight;
     private bool CanExportCsv() => Packets.Count > 0;
+    private bool CanCopyDetails() => SelectedPacket is not null;
+    private bool CanSavePcapNg() => _capture.Buffer.Count > 0 || (_offlinePackets?.Count ?? 0) > 0;
 
-    partial void OnSelectedProtocolFilterIndexChanged(int value) { if (IsRunning && !IsPaused) RefreshPackets(); }
-    partial void OnSelectedProcessFilterChanged(string value) { if (IsRunning && !IsPaused) RefreshPackets(); }
-    partial void OnAddressFilterTextChanged(string value) { if (IsRunning && !IsPaused) RefreshPackets(); }
+    /// <summary>True when the packet list has a source to refresh from (live or offline).</summary>
+    private bool HasPacketSource => IsRunning || IsOfflineMode;
+
+    partial void OnSelectedProtocolFilterIndexChanged(int value) { if (HasPacketSource && !IsPaused) RefreshPackets(); }
+    partial void OnSelectedProcessFilterChanged(string value) { if (HasPacketSource && !IsPaused) RefreshPackets(); }
+    partial void OnAddressFilterTextChanged(string value) { if (HasPacketSource && !IsPaused) RefreshPackets(); }
+    partial void OnAppProtocolFilterChanged(AppProtocolKind? value) { if (HasPacketSource && !IsPaused) RefreshPackets(); }
+    partial void OnConversationSearchTextChanged(string value) { if (!IsPaused) RefreshConversations(); }
+
+    partial void OnSelectedConversationChanged(ConversationRow? value)
+    {
+        _conversationFilter = value?.Key;
+        ConversationFilterSummary = value is null
+            ? ""
+            : string.Format(CultureInfo.CurrentCulture,
+                L("Str.Vm.Traffic.ConversationFilterSummary", "Showing packets of {0}"), value.Key.ToString());
+        if (value is not null) RebuildStream(value.Key);
+        if (HasPacketSource && !IsPaused) RefreshPackets();
+    }
 
     partial void OnSelectedPacketChanged(PacketRow? value)
     {
         DetailFields.Clear();
+        DissectionTree.Clear();
+        HasDissection = false;
+        CopyPacketDetailsCommand.NotifyCanExecuteChanged();
         if (value is null)
         {
             SelectedPacketSummary = "";
             return;
         }
         foreach (var field in value.Packet.Details) DetailFields.Add(field);
+
+        // v2.6.0: the application summary is a detail field too, and the
+        // dissection tree is built lazily here — only for the one selected
+        // packet, and only when it retained raw frame bytes. Packets without
+        // raw bytes keep the flat details only, with no error.
+        var appSummary = AppProtocolDisplay.Summarize(value.Packet);
+        if (appSummary.Length > 0)
+        {
+            DetailFields.Add(new PacketField("App.Info", appSummary));
+        }
+        if (value.Packet.RawFrame.Length > 0 &&
+            PacketDissector.Dissect(value.Packet) is { } root)
+        {
+            DissectionTree.Add(new DissectionTreeNode(root));
+            HasDissection = true;
+        }
+
+        // Follow Stream follows the selected packet unless a conversation
+        // selection already owns the stream view.
+        if (SelectedConversation is null)
+        {
+            RebuildStream(ConversationKey.FromPacket(value.Packet, out _));
+        }
 
         // v2.5.0 Phase 2: the pane also carries the attributed process and
         // the GeoIP country/organization of the remote side.
@@ -242,6 +387,18 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             IsRunning = _capture.IsRunning;
             if (IsRunning)
             {
+                // v2.6.0: starting live capture supersedes any offline file:
+                // the loaded packets leave the shared buffer/aggregator so
+                // live and offline traffic never mix in one display.
+                if (IsOfflineMode)
+                {
+                    _offlinePackets = null;
+                    IsOfflineMode = false;
+                    _capture.Buffer.Clear();
+                    _capture.Aggregator.Clear();
+                    SelectedConversation = null;
+                    Conversations.Clear();
+                }
                 _packetTimer.Start();
                 _chartTimer.Start();
                 UpdateStatusFromCapture();
@@ -342,6 +499,277 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             _diagnostics.Add(DiagnosticsCategories.Traffic, $"CSV export faulted: {ex.GetType().Name}: {ex.Message}");
             _notifier.ShowToast(StatusText, "Warning");
         }
+    }
+
+    /// <summary>v2.6.0: toggles the coherent pause (Ctrl+Space in the page).
+    /// Unpausing refreshes every view from the current buffer at once.</summary>
+    [RelayCommand]
+    private void TogglePause()
+    {
+        IsPaused = !IsPaused;
+        if (!IsPaused && HasPacketSource)
+        {
+            RefreshPackets();
+            RefreshConversations();
+        }
+    }
+
+    /// <summary>v2.6.0: clears the packet buffer and all derived views
+    /// (Ctrl+L in the page). Capture itself keeps running when live.</summary>
+    [RelayCommand]
+    private void ClearBuffer()
+    {
+        _capture.Buffer.Clear();
+        _capture.Aggregator.Clear();
+        if (IsOfflineMode) _offlinePackets = [];
+        _rowCache.Clear();
+        SelectedConversation = null;
+        SelectedPacket = null;
+        Packets.Clear();
+        Conversations.Clear();
+        PacketCount = 0;
+        DroppedCount = 0;
+        StreamTitle = "";
+        StreamForwardText = "";
+        StreamReverseText = "";
+        StreamStatusText = L("Str.Vm.Traffic.StreamNoSelection",
+            "Select a packet or a conversation to follow its stream.");
+        StatusText = L("Str.Vm.Traffic.BufferCleared", "Packet buffer cleared.");
+        _notifier.SetStatus(StatusText);
+        ExportCsvCommand.NotifyCanExecuteChanged();
+        SavePcapNgCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>v2.6.0: one-click copy of the selected packet's details.</summary>
+    [RelayCommand(CanExecute = nameof(CanCopyDetails))]
+    private void CopyPacketDetails()
+    {
+        if (SelectedPacket is not { } row) return;
+        try
+        {
+            DialogService.SetClipboardText(PacketDetailsText.Build(row.Packet, row.ProcessName));
+            StatusText = L("Str.Vm.Traffic.Copied", "Packet details copied to the clipboard.");
+            _notifier.ShowToast(StatusText, "Good");
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Add(DiagnosticsCategories.Traffic, $"Copy details faulted: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>v2.6.0 quick-filter chips: "Dns"/"Http"/"Tls" toggle the
+    /// application-protocol filter; selecting the active chip again clears it.</summary>
+    [RelayCommand]
+    private void ApplyAppFilter(string? kindName)
+    {
+        if (!Enum.TryParse<AppProtocolKind>(kindName, ignoreCase: false, out var kind)) return;
+        AppProtocolFilter = AppProtocolFilter == kind ? null : kind;
+        ActiveChipText = AppProtocolFilter is { } active
+            ? string.Format(CultureInfo.CurrentCulture,
+                L("Str.Vm.Traffic.AppFilterActive", "Application filter: {0}"), active.ToString())
+            : "";
+    }
+
+    /// <summary>v2.6.0 quick-filter chip: filter by the process of the
+    /// currently selected packet.</summary>
+    [RelayCommand]
+    private void ApplySelectedProcessChip()
+    {
+        if (SelectedPacket is not { } row) return;
+        var name = row.ProcessName ?? row.Packet.ProcessName;
+        if (string.IsNullOrWhiteSpace(name)) return;
+        // The process combo only lists aggregator-known names; add the
+        // selected packet's process so the chip works for any packet.
+        if (!ProcessFilterOptions.Contains(name)) ProcessFilterOptions.Add(name);
+        SelectedProcessFilter = name;
+        ActiveChipText = string.Format(CultureInfo.CurrentCulture,
+            L("Str.Vm.Traffic.AppFilterActive", "Application filter: {0}"), name);
+    }
+
+    /// <summary>v2.6.0: clears the conversation click-through filter.</summary>
+    [RelayCommand]
+    private void ClearConversationFilter()
+    {
+        // OnSelectedConversationChanged does the filter/summary refresh.
+        SelectedConversation = null;
+    }
+
+    /// <summary>v2.6.0: rebuilds the Conversations view on demand.</summary>
+    [RelayCommand]
+    private void RefreshConversationsNow() => RefreshConversations();
+
+    /// <summary>v2.6.0: saves the current buffer (live or offline) as pcapng,
+    /// via the same save-file dialog pattern as the CSV/session exports.</summary>
+    [RelayCommand(CanExecute = nameof(CanSavePcapNg))]
+    private async Task SavePcapNgAsync()
+    {
+        var path = DialogService.PickSaveFile(
+            L("Str.Vm.Traffic.PcapNgFilter", "Packet capture (pcapng)|*.pcapng"),
+            "traffic.pcapng",
+            L("Str.Vm.Traffic.PcapNgSaveTitle", "Save packet capture"));
+        if (path is null) return;
+        try
+        {
+            var packets = CurrentPacketsOldestFirst();
+            int written;
+            await using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read))
+            {
+                written = PcapNgWriter.Write(stream, packets);
+            }
+            StatusText = string.Format(CultureInfo.CurrentCulture,
+                L("Str.Vm.Traffic.PcapNgSaved", "Saved {0} packet(s) to {1}."),
+                written, Path.GetFileName(path));
+            _notifier.ShowToast(StatusText, "Good");
+        }
+        catch (Exception ex)
+        {
+            StatusText = L("Str.Vm.Traffic.PcapNgSaveFailed", "The pcapng file could not be saved.");
+            _diagnostics.Add(DiagnosticsCategories.Traffic, $"pcapng save faulted: {ex.GetType().Name}: {ex.Message}");
+            _notifier.ShowToast(StatusText, "Warning");
+        }
+    }
+
+    /// <summary>
+    /// v2.6.0: opens a pcapng file for offline analysis. Live capture is
+    /// stopped first; the decoded packets feed the same ring buffer and
+    /// aggregator the live path uses, so list, charts, conversations and
+    /// stream all work unchanged. A corrupt file produces ONE plain
+    /// localized message; the technical detail goes to the Diagnostics Log
+    /// only (the v2.5.0 capture/GeoIP error-cleanup pattern).
+    /// </summary>
+    [RelayCommand]
+    private async Task OpenPcapNgAsync()
+    {
+        var path = DialogService.PickOpenFile(
+            L("Str.Vm.Traffic.PcapNgFilter", "Packet capture (pcapng)|*.pcapng"),
+            L("Str.Vm.Traffic.PcapNgOpenTitle", "Open packet capture"));
+        if (path is null) return;
+        if (IsRunning) await StopAsync();
+        IReadOnlyList<DecodedPacket> packets;
+        try
+        {
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            packets = PcapNgReader.ReadPackets(stream, IsLocalAddressForOffline);
+        }
+        catch (PcapNgFormatException ex)
+        {
+            StatusText = L("Str.Vm.Traffic.PcapNgCorrupt",
+                "That file could not be opened: it is not a valid pcapng capture, or it is damaged.");
+            _diagnostics.Add(DiagnosticsCategories.Traffic, $"pcapng open rejected '{Path.GetFileName(path)}': {ex.Message}");
+            _notifier.ShowToast(StatusText, "Warning");
+            return;
+        }
+        catch (Exception ex)
+        {
+            StatusText = L("Str.Vm.Traffic.PcapNgOpenFailed", "That capture file could not be opened.");
+            _diagnostics.Add(DiagnosticsCategories.Traffic, $"pcapng open faulted: {ex.GetType().Name}: {ex.Message}");
+            _notifier.ShowToast(StatusText, "Warning");
+            return;
+        }
+
+        _offlinePackets = packets;
+        IsOfflineMode = true;
+        _capture.Buffer.Clear();
+        _capture.Aggregator.Clear();
+        foreach (var packet in packets)
+        {
+            _capture.Buffer.Add(packet);
+            _capture.Aggregator.Observe(packet, packet.ProcessName);
+        }
+        SelectedConversation = null;
+        PacketCount = packets.Count;
+        DroppedCount = _capture.Buffer.DroppedCount;
+        RefreshPackets();
+        RefreshConversations();
+        StatusText = string.Format(CultureInfo.CurrentCulture,
+            L("Str.Vm.Traffic.PcapNgLoaded",
+                "Loaded {0} packet(s) from {1} for offline analysis. Live capture is stopped."),
+            packets.Count, Path.GetFileName(path));
+        _notifier.SetStatus(StatusText);
+        SavePcapNgCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Local-address test for offline decoding: same rule as the
+    /// live capture service (loopback plus every unicast address).</summary>
+    private static bool IsLocalAddressForOffline(System.Net.IPAddress ip)
+    {
+        if (ip.Equals(System.Net.IPAddress.Loopback) || ip.Equals(System.Net.IPAddress.IPv6Loopback)) return true;
+        try
+        {
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (ua.Address.Equals(ip)) return true;
+                }
+            }
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException)
+        {
+            // Loopback-only direction detection is an acceptable degradation.
+        }
+        return false;
+    }
+
+    /// <summary>All packets currently shown, oldest first: the offline file
+    /// when one is loaded, otherwise the live ring buffer.</summary>
+    private IReadOnlyList<DecodedPacket> CurrentPacketsOldestFirst()
+    {
+        if (_offlinePackets is not null) return _offlinePackets;
+        var snapshot = _capture.Buffer.Snapshot(int.MaxValue);
+        var oldestFirst = new List<DecodedPacket>(snapshot.Count);
+        for (var i = snapshot.Count - 1; i >= 0; i--) oldestFirst.Add(snapshot[i]);
+        return oldestFirst;
+    }
+
+    /// <summary>
+    /// Rebuilds the Conversations view from the current buffer. Called from
+    /// the 1 s chart tick and on demand; the chart tick already returns early
+    /// while paused, so a paused display never mutates under the user.
+    /// </summary>
+    private void RefreshConversations()
+    {
+        var selectedKey = SelectedConversation?.Key;
+        var all = ConversationAggregator.Aggregate(CurrentPacketsOldestFirst());
+        var search = (ConversationSearchText ?? "").Trim();
+        Conversations.Clear();
+        ConversationRow? selection = null;
+        foreach (var conversation in all)
+        {
+            if (search.Length > 0 && !ConversationMatchesSearch(conversation, search)) continue;
+            var row = new ConversationRow(conversation);
+            Conversations.Add(row);
+            if (selectedKey is not null && conversation.Key.Equals(selectedKey)) selection = row;
+        }
+        // Restore the selection by key without re-triggering the filter
+        // handler's stream rebuild more than once.
+        if (!ReferenceEquals(SelectedConversation, selection) &&
+            (selection is not null || SelectedConversation is not null))
+        {
+            SelectedConversation = selection;
+        }
+    }
+
+    private static bool ConversationMatchesSearch(Conversation conversation, string search) =>
+        conversation.Key.EndpointA.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        conversation.Key.EndpointB.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        conversation.Key.Protocol.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        (conversation.TopProcess?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
+        (conversation.DominantAppProtocol?.ToString().Contains(search, StringComparison.OrdinalIgnoreCase) ?? false);
+
+    /// <summary>Rebuilds the Follow Stream view for one conversation from
+    /// the current buffer (TCP reassembly and UDP concatenation alike).</summary>
+    private void RebuildStream(ConversationKey key)
+    {
+        var reconstruction = StreamReconstructor.Reconstruct(key, CurrentPacketsOldestFirst());
+        StreamTitle = key.ToString();
+        StreamForwardText = reconstruction.ForwardText;
+        StreamReverseText = reconstruction.ReverseText;
+        StreamStatusText = reconstruction.ForwardPayload.Length == 0 && reconstruction.ReversePayload.Length == 0
+            ? L("Str.Vm.Traffic.StreamNoPayload", "This conversation has no payload bytes to show.")
+            : string.Format(CultureInfo.CurrentCulture,
+                L("Str.Vm.Traffic.StreamSummary", "{0} · {1} bytes A→B, {2} bytes B→A"),
+                key.Protocol, reconstruction.ForwardPayload.Length, reconstruction.ReversePayload.Length);
     }
 
     /// <summary>Plain, localized user-facing text for a capture failure kind.
@@ -477,21 +905,38 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
 
     private void RefreshPackets()
     {
-        var snapshot = _capture.Buffer.Snapshot(SnapshotWindow);
+        // v2.6.0: offline mode reads the loaded file (newest first, same
+        // window as live); live mode reads the ring buffer as before.
+        IReadOnlyList<DecodedPacket> snapshot;
+        if (_offlinePackets is not null)
+        {
+            var newestFirst = new List<DecodedPacket>(Math.Min(SnapshotWindow, _offlinePackets.Count));
+            for (var i = _offlinePackets.Count - 1; i >= 0 && newestFirst.Count < SnapshotWindow; i--)
+            {
+                newestFirst.Add(_offlinePackets[i]);
+            }
+            snapshot = newestFirst;
+        }
+        else
+        {
+            snapshot = _capture.Buffer.Snapshot(SnapshotWindow);
+        }
         var protocol = ProtocolFilter;
         var process = ProcessFilter;
         var address = AddressFilterText;
-        var filtering = PacketListFilter.AnyActive(protocol, process, address);
+        var appProtocol = AppProtocolFilter;
+        var conversation = _conversationFilter;
+        var filtering = PacketListFilter.AnyActive(protocol, process, address, appProtocol, conversation);
 
         var selectedReference = SelectedPacket?.Packet;
         var desired = new List<PacketRow>(MaxRows);
         var matched = 0;
         foreach (var packet in snapshot)
         {
-            string? processName = null;
+            string? processName = packet.ProcessName;
             if (_capture.Attribution.TryGetProcess(packet, out var pid, out var name))
                 processName = name ?? string.Format(CultureInfo.CurrentCulture, "PID {0}", pid);
-            if (filtering && !PacketListFilter.Matches(packet, processName, protocol, process, address)) continue;
+            if (filtering && !PacketListFilter.Matches(packet, processName, protocol, process, address, appProtocol, conversation)) continue;
             matched++;
             if (desired.Count >= MaxRows) continue;
             if (_rowCache.TryGetValue(packet, out var row))
@@ -543,11 +988,15 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             SelectedPacket = desired.FirstOrDefault(r => ReferenceEquals(r.Packet, selectedReference));
         }
         ExportCsvCommand.NotifyCanExecuteChanged();
+        SavePcapNgCommand.NotifyCanExecuteChanged();
     }
 
     private async void OnChartTick(object? sender, EventArgs e)
     {
         if (!IsRunning || IsPaused) return;
+        // v2.6.0: the Conversations view refreshes on the same 1 s cadence;
+        // the early return above is what keeps it frozen while paused.
+        RefreshConversations();
         try
         {
             var aggregator = _capture.Aggregator;

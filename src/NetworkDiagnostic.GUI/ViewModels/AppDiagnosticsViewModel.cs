@@ -10,8 +10,8 @@ namespace NetworkDiagnostic.GUI.ViewModels;
 
 /// <summary>
 /// App diagnostics log page (v2.2.0, B7): a live view over the in-memory
-/// <see cref="AppDiagnosticsLog"/> plus a header summary of the four surfaces
-/// that used to fail silently — the web dashboard, Telegram /status,
+/// <see cref="AppDiagnosticsLog"/> plus a header summary of the surfaces
+/// that used to fail silently — the web dashboard,
 /// multi-target monitoring and the last notification attempt. Named
 /// "AppDiagnostics" because DiagnosticsViewModel/DiagnosticsPage already exist
 /// (the diagnostic-run page); this page is the app-health log, not a test run.
@@ -20,16 +20,15 @@ public partial class AppDiagnosticsViewModel : ObservableObject
 {
     private readonly AppDiagnosticsLog _log;
     private readonly WebDashboardService _dashboard;
-    private readonly TelegramStatusService _telegram;
     private readonly MultiTargetMonitor _multiTarget;
     private readonly INotificationService _notifications;
     private readonly ISettingsService _settings;
 
     public AppDiagnosticsViewModel(AppDiagnosticsLog log, WebDashboardService dashboard,
-        TelegramStatusService telegram, MultiTargetMonitor multiTarget,
+        MultiTargetMonitor multiTarget,
         INotificationService notifications, ISettingsService settings)
     {
-        _log = log; _dashboard = dashboard; _telegram = telegram;
+        _log = log; _dashboard = dashboard;
         _multiTarget = multiTarget; _notifications = notifications; _settings = settings;
         // Live append: EntryAdded carries no payload (the log is the source of
         // truth), so a refresh re-reads the snapshot on the UI thread.
@@ -38,7 +37,6 @@ public partial class AppDiagnosticsViewModel : ObservableObject
     }
 
     [ObservableProperty] private string _dashboardSummary = "";
-    [ObservableProperty] private string _telegramSummary = "";
     [ObservableProperty] private string _multiTargetSummary = "";
     [ObservableProperty] private string _lastAttemptSummary = "";
 
@@ -53,18 +51,6 @@ public partial class AppDiagnosticsViewModel : ObservableObject
             _dashboard.IsRunning
                 ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.DiagLog.RunningAt", "running at {0}"), _dashboard.Url)
                 : LocalizationService.Get("Str.Vm.DiagLog.NotRunning", "not running"));
-
-        var none = LocalizationService.Get("Str.Vm.Settings.None", "none");
-        TelegramSummary = string.Format(CultureInfo.CurrentCulture, 
-            LocalizationService.Get("Str.Vm.DiagLog.SummaryTelegram", "Telegram /status: {0}"),
-            _telegram.IsRunning
-                ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.DiagLog.TelegramDetail",
-                        "running — last poll {0}, last error: {1}"),
-                    _telegram.LastPollUtc?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture)
-                        ?? LocalizationService.Get("Str.Vm.Settings.Never", "never"),
-                    _telegram.LastError ?? none)
-                : LocalizationService.Get("Str.Vm.DiagLog.NotRunning", "not running")
-                    + (_telegram.LastError is null ? "" : " — " + _telegram.LastError));
 
         var gate = MultiTargetGate.Evaluate(_settings.Current);
         MultiTargetSummary = string.Format(CultureInfo.CurrentCulture, 

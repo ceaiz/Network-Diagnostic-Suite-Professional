@@ -14,7 +14,6 @@ using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.Monitoring;
 using NetworkDiagnostic.Network;
-using NetworkDiagnostic.Infrastructure.Plugins;
 using NetworkDiagnostic.Infrastructure.Repositories;
 using NetworkDiagnostic.Visualization.Controls;
 
@@ -26,7 +25,7 @@ public enum ToolKind
     Whois, ArpTable, RouteTable, NetworkInterfaces, PublicIpInfo, MacLookup, HttpHeaders,
     SslCertificate, SpeedTest, WiFiAnalyzer, ContinuousTraceroute,
     WakeOnLan, NtpCheck, NatCheck,
-    LanDiscovery, InternetSpeedTest, SnmpPoll, PacketCapture, Plugins,
+    LanDiscovery, InternetSpeedTest, SnmpPoll, PacketCapture,
     Bufferbloat, DnsApply
 }
 
@@ -138,8 +137,6 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
                 L("Str.Tools.Label.DevicesFromSettings", "(devices from Settings)"), "", false, "", "", false),
             new(ToolKind.PacketCapture, L("Str.Tools.Catalog.PacketCapture.Name", "Packet Capture"), "\uE8EA", L("Str.Tools.Catalog.PacketCapture.Desc", "Bounded packet capture to a .pcap file in the Exports folder (SharpPcap when a driver is present, raw-socket fallback on Windows). Detail: seconds,packets."),
                 L("Str.Tools.Label.InterfaceIp", "Interface IP"), "192.168.1.10", true, L("Str.Tools.Label.SecondsPackets", "Seconds,Packets (bounded)"), "10,1000", true, "10,1000"),
-            new(ToolKind.Plugins, L("Str.Tools.Catalog.Plugins.Name", "Plugins"), "\uE943", L("Str.Tools.Catalog.Plugins.Desc", "User plugin tools from the plugins folder. Run with an empty detail field lists the discovered plugins; enter a plugin id in the detail field to run it (the target field becomes its {target} argument). Gates (master switch + manifest enabled) surface as result text."),
-                L("Str.Tools.Label.PluginTarget", "Target (optional, {target})"), "", false, L("Str.Tools.Label.PluginId", "Plugin id (blank = list)"), L("Str.Tools.Label.PluginIdPlaceholder", "plugin id"), false),
             new(ToolKind.Bufferbloat, L("Str.Tools.Catalog.Bufferbloat.Name", "Bufferbloat Test"), "\uE9D5", L("Str.Tools.Catalog.Bufferbloat.Desc", "Latency under load (v2.1.0): measures ping idle, then while a download and an upload saturate the link, and grades the increase A+ to F. Uses the configured speed-test endpoints (Cloudflare by default) and real data, like the speed test."),
                 L("Str.Tools.Label.ConfiguredEndpoint", "(configured endpoint)"), "", false, "", "", false),
             new(ToolKind.DnsApply, L("Str.Tools.Catalog.DnsApply.Name", "Apply System DNS"), "\uE704", L("Str.Tools.Catalog.DnsApply.Desc", "One-click system DNS (v2.1.0, Windows): set the active adapter's DNS to a known resolver — target is a catalog name (Shecan, Electro, Radar, Cloudflare, Google, Quad9) or comma-separated IPs — or 'auto' to restore DHCP-assigned DNS. Needs the app running as administrator; the result says so when Windows refuses."),
@@ -284,7 +281,6 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
                 case ToolKind.InternetSpeedTest: await RunInternetSpeedTestAsync(s, ct); break;
                 case ToolKind.SnmpPoll: await RunSnmpPollAsync(s, ct); break;
                 case ToolKind.PacketCapture: await RunPacketCaptureAsync(ct); break;
-                case ToolKind.Plugins: await RunPluginsAsync(ct); break;
                 case ToolKind.Bufferbloat: await RunBufferbloatAsync(s, ct); break;
                 case ToolKind.DnsApply: await Task.Run(RunDnsApply, ct); break;
                 default: throw new InvalidOperationException(LocalizationService.Get("Str.Vm.Tools.UnknownTool", "Unknown tool."));
@@ -543,44 +539,6 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
         Append(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.Out.PacketsWritten", "  Packets written: {0} ({1} bytes)"), result.PacketsWritten, result.BytesWritten));
         Append(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.Out.FileLine", "  File: {0}"), result.FilePath));
         if (result.Error is not null) Append(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.Out.Warn", "  [warn] {0}"), result.Error));
-    }
-
-    private async Task RunPluginsAsync(CancellationToken ct)
-    {
-        var settings = _settings.Current;
-        var catalog = new PluginCatalog(settings.Plugins ?? new PluginSettings());
-        var descriptors = catalog.Discover();
-        var wanted = (DetailInput ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(wanted))
-        {
-            if (descriptors.Count == 0)
-            {
-                Append(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.Out.NoPlugins", "No plugins found. Folder: {0} (plugins master switch: {1})"), PluginCatalog.ResolveFolder(settings.Plugins?.Folder), settings.Plugins?.Enabled == true ? LocalizationService.Get("Str.Vm.Tools.Out.On", "on") : LocalizationService.Get("Str.Vm.Tools.Out.Off", "off")));
-                return;
-            }
-            Append(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.Out.PluginsHeader", "{0,-24} {1,-8} {2,-6} {3}"), LocalizationService.Get("Str.Vm.Tools.Out.ColId", "Id"), LocalizationService.Get("Str.Vm.Tools.Out.ColEnabled", "Enabled"), LocalizationService.Get("Str.Vm.Tools.Out.ColValid", "Valid"), LocalizationService.Get("Str.Vm.Tools.Out.ColNameDescription", "Name / description")));
-            foreach (var d in descriptors)
-            {
-                if (d.Manifest is { } m)
-                    Append(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.Out.PluginRow", "{0,-24} {1,-8} {2,-6} {3} — {4}"), m.Id, m.Enabled ? LocalizationService.Get("Str.Vm.Tools.Out.Yes", "yes") : LocalizationService.Get("Str.Vm.Tools.Out.No", "no"), d.IsValid ? LocalizationService.Get("Str.Vm.Tools.Out.Yes", "yes") : LocalizationService.Get("Str.Vm.Tools.Out.No", "no"), m.Name, m.Description));
-                else
-                    Append(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.Out.PluginInvalidRow", "{0,-24} {1,-8} {2,-6} {3}"), d.DisplayName, "—", LocalizationService.Get("Str.Vm.Tools.Out.No", "no"), string.Join(" ", d.Errors)));
-            }
-            Append(LocalizationService.Get("Str.Vm.Tools.Out.EnterPluginId", "Enter a plugin id in the detail field and Run again to execute it."));
-            return;
-        }
-        var descriptor = descriptors.FirstOrDefault(d =>
-            string.Equals(d.Manifest?.Id, wanted, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(d.DisplayName, wanted, StringComparison.OrdinalIgnoreCase));
-        if (descriptor is null)
-        {
-            Append(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.Out.PluginNotFound", "[error] No plugin with id '{0}' was discovered."), wanted));
-            return;
-        }
-        var runner = new PluginRunner(settings);
-        var result = await runner.RunAsync(descriptor, string.IsNullOrWhiteSpace(Target) ? null : Target.Trim(), ct);
-        Append(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.Out.PluginFinished", "Plugin '{0}' finished in {1} ms (exit {2})."), descriptor.DisplayName, result.DurationMs, result.ExitCode?.ToString(CultureInfo.CurrentCulture) ?? "—"));
-        foreach (var line in result.ToDisplayLines()) Append(line);
     }
 
     private async Task RunMtrAsync(AppSettings s, CancellationToken ct)

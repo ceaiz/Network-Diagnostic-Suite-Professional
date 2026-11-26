@@ -14,7 +14,6 @@ using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Infrastructure.Database;
 using NetworkDiagnostic.Infrastructure.Logging;
 using NetworkDiagnostic.Infrastructure.Repositories;
-using NetworkDiagnostic.Infrastructure.Plugins;
 using NetworkDiagnostic.Infrastructure.Settings;
 using NetworkDiagnostic.Monitoring;
 using NetworkDiagnostic.Network;
@@ -115,15 +114,34 @@ public partial class App : Application
         services.AddSingleton<ISettingsService>(sp =>
             new JsonSettingsService(null, null, sp.GetRequiredService<AppDiagnosticsLog>()));
         // App diagnostics log (v2.2.0): the in-memory record of dashboard /
-        // notification / telegram / multi-target / discovery / topology events
+        // notification / multi-target / discovery / topology events
         // that used to fail silently; shown on the Diagnostics Log page.
         services.AddSingleton<AppDiagnosticsLog>();
-        // Alert notifications (Telegram + SMTP email). The factory form is used so
+        // Alert notifications (generic webhook). The factory form is used so
         // no HttpClient registration is needed: the service creates its own client
         // and reads the current settings on every send.
         services.AddSingleton<INotificationService>(sp =>
-            new NotificationService(sp.GetRequiredService<ISettingsService>(), null, null,
+            new NotificationService(sp.GetRequiredService<ISettingsService>(), null,
                 sp.GetRequiredService<AppDiagnosticsLog>()));
+        // v2.6.0 (Phase 2/3 GUI wiring): smart-brain composition. The baseline
+        // provider is a caching wrapper over the Infrastructure repository;
+        // constructing it touches no database (learning is lazy and a failed
+        // refresh keeps the last snapshot / returns null), so the engines stay
+        // fully functional — just anomaly-silent — if the DB is unavailable.
+        // MonitoringEngine and MultiTargetMonitor pick the detector + provider
+        // up through their optional constructor parameters.
+        services.AddSingleton<IBaselineSource>(sp => new BaselineRepository(
+            sp.GetRequiredService<IDatabase>()));
+        services.AddSingleton<IBaselineProvider>(sp => new CachedBaselineProvider(
+            sp.GetRequiredService<IBaselineSource>()));
+        services.AddSingleton<AnomalyDetector>();
+        // History Q&A (Phase 2): template service over the Infrastructure
+        // history-query repository; HistoryViewModel injects it.
+        services.AddSingleton<HistoryQuestionService>(sp => new HistoryQuestionService(
+            new HistoryQueryRepository(sp.GetRequiredService<IDatabase>())));
+        // Desktop notifications + alert sound (Phase 3 item 5): GUI-only —
+        // the tray is attached in CompleteGuiStartupAsync once it exists.
+        services.AddSingleton<DesktopNotificationService>();
 
         services.AddSingleton<IPingService, PingService>();
         services.AddSingleton<DnsCache>();
@@ -169,53 +187,6 @@ public partial class App : Application
         services.AddSingleton<UiNotifier>();
         services.AddSingleton<IUiNotifier>(sp => sp.GetRequiredService<UiNotifier>());
         services.AddSingleton<WebDashboardService>();
-        // Two-way Telegram /status commands (v2.1.0). The status text is built
-        // lazily per command from the live view model + multi-target snapshots.
-        services.AddSingleton<TelegramStatusService>(sp => new TelegramStatusService(
-            sp.GetRequiredService<ISettingsService>(),
-            () =>
-            {
-                var monitoring = sp.GetRequiredService<MonitoringViewModel>();
-                var multi = sp.GetRequiredService<MultiTargetMonitor>();
-                var snapshots = multi.Snapshots;
-                var down = snapshots.Count(s => s.Status == TargetStatus.Down);
-                var targets = snapshots.Count == 0
-                    ? "Multi-target monitoring: no targets configured."
-                    : $"Targets: {snapshots.Count - down}/{snapshots.Count} up, {down} down.";
-                var latency = monitoring.SampleCount > 0
-                    ? $"Average latency {monitoring.AvgLatency:F0} ms, availability {monitoring.AvailabilityPercent:F1}%."
-                    : "No monitoring samples yet.";
-                return $"Network status — monitoring: {monitoring.State}. {latency} {targets}";
-            },
-            http: null,
-            targetsProvider: () =>
-            {
-                // /targets (v2.2.0): per-target lines from the live snapshots.
-                var multi = sp.GetRequiredService<MultiTargetMonitor>();
-                var snapshots = multi.Snapshots;
-                if (multi.State == MonitoringState.Stopped || snapshots.Count == 0)
-                    return "Multi-target monitor is not running.";
-                return string.Join("\n", snapshots.Select(t =>
-                    $"{t.Name} ({t.Host}): {t.Status}" +
-                    (t.LastLatencyMs is { } ms ? $", {ms:F0} ms" : ", no sample yet")));
-            },
-            reportProvider: () =>
-            {
-                // /report (v2.2.0): the latest stored session summary when one
-                // exists, else the live monitoring state.
-                // v2.3.0 (Task 4): this provider runs on the Telegram polling
-                // thread and used to block it with GetAwaiter().GetResult() on
-                // a database read (sync-over-async). It now returns the most
-                // recent asynchronously-refreshed summary (refreshed in the
-                // background on every call) and falls back to the live
-                // monitoring state until the first refresh lands.
-                TelegramReportCache.RequestRefresh(sp);
-                if (TelegramReportCache.Latest is { } cached)
-                    return cached;
-                var monitoring = sp.GetRequiredService<MonitoringViewModel>();
-                return $"No stored sessions yet. Monitoring: {monitoring.State}, {monitoring.SampleCount} sample(s) this session.";
-            },
-            diagnostics: sp.GetRequiredService<AppDiagnosticsLog>()));
         services.AddSingleton<FloatingWidgetService>();
         services.AddSingleton<DeviceWatchService>();
         services.AddSingleton<ScheduledRunService>();
@@ -314,6 +285,16 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
         Timeline.Mark("main window shown");
+        // v2.6.0 (item 10): one explicit process-start -> main-window-ready
+        // total per launch in the Diagnostics Log (StartupTimeline.Mark also
+        // records each milestone; this is the headline number).
+        try
+        {
+            _services.GetRequiredService<AppDiagnosticsLog>().Add(DiagnosticsCategories.Service,
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"Startup: main window ready in {StartupTimeline.ElapsedSinceProcessStart.TotalMilliseconds:F0} ms from process start."));
+        }
+        catch (Exception) { /* diagnostics must never break startup */ }
 
         // Everything else happens after first paint, in the background.
         _ = CompleteGuiStartupAsync(dbReady);
@@ -366,16 +347,20 @@ public partial class App : Application
         // Alert notifications: subscribe once, for the life of the app (both sides
         // are singletons, so no unsubscribe is needed). The engine already
         // fault-isolates its subscribers, and NotificationService.Notify never
-        // throws — a failing Telegram/SMTP send cannot disturb the monitoring loop.
+        // throws — a failing webhook send cannot disturb the monitoring loop.
         var notifications = services.GetRequiredService<INotificationService>();
         var settingsService = services.GetRequiredService<ISettingsService>();
+        // Desktop notifications + sound (v2.6.0, Phase 3 item 5): one service
+        // owns both local surfaces; its pure gate limits them to important
+        // (Warning/Critical) alerts and reads the settings live, so toggling
+        // takes effect without a restart. The tray created above is its
+        // balloon surface.
+        var desktopNotifications = services.GetRequiredService<DesktopNotificationService>();
+        desktopNotifications.AttachTray(tray);
         services.GetRequiredService<MonitoringEngine>().AlertRaised += (_, alert) =>
         {
             notifications.Notify(alert);
-            // Optional alert sound (v1.9.0); read live so toggling the setting
-            // takes effect without a restart.
-            if (settingsService.Current.Notifications?.SoundOnAlert == true)
-                System.Media.SystemSounds.Exclamation.Play();
+            desktopNotifications.NotifyImportant(alert);
         };
 
         // Multi-target alerts (v2.0.0) flow through the same notification + sound
@@ -384,9 +369,26 @@ public partial class App : Application
         services.GetRequiredService<MultiTargetMonitor>().TargetAlertRaised += (_, alert) =>
         {
             notifications.Notify(alert);
-            if (settingsService.Current.Notifications?.SoundOnAlert == true)
-                System.Media.SystemSounds.Exclamation.Play();
+            desktopNotifications.NotifyImportant(alert);
         };
+
+        // Anomaly alerts (v2.6.0, Phase 2): the engines ALREADY record every
+        // anomaly as a network_event; this subscription is the notification
+        // half of the same established alert flow — the record is converted
+        // with AnomalyEventFactory (the same conversion the engines record)
+        // and pushed through the webhook NotificationService plus the local
+        // desktop/sound service, exactly like a target-down alert. Only
+        // OPENED/escalated records notify; a recovery closes the anomaly in
+        // the Live Monitoring list and in history, without a second alert.
+        void OnAnomalyForNotifications(object? sender, AnomalyRecord record)
+        {
+            if (!record.IsActive) return;
+            var alert = AnomalyEventFactory.ToNetworkEvent(record);
+            notifications.Notify(alert);
+            desktopNotifications.NotifyImportant(alert);
+        }
+        services.GetRequiredService<MonitoringEngine>().AnomalyRaised += OnAnomalyForNotifications;
+        services.GetRequiredService<MultiTargetMonitor>().AnomalyRaised += OnAnomalyForNotifications;
 
         // Deferred services, in the same relative order the old synchronous
         // OnStartup started them. The floating widget's event wiring stays
@@ -400,12 +402,6 @@ public partial class App : Application
         if (settings.DashboardEnabled)
             deferred.EnqueueAsync("web dashboard autostart",
                 () => services.GetRequiredService<WebDashboardService>().StartAsync());
-
-        // Two-way Telegram /status (v2.1.0): opt-in; the service itself also
-        // no-ops until Telegram notifications are configured.
-        if (settings.TelegramStatusCommandsEnabled)
-            deferred.Enqueue("telegram status commands",
-                () => services.GetRequiredService<TelegramStatusService>().Start());
 
         // Floating mini widget (v2.1.0): opt-in at startup; Settings toggles it live.
         if (settings.FloatingWidgetEnabled)
@@ -421,7 +417,7 @@ public partial class App : Application
         deferred.Enqueue("device watch",
             () => services.GetRequiredService<DeviceWatchService>().Start());
 
-        // Weekly uptime report email: also unconditional — the service checks
+        // Weekly uptime report: also unconditional — the service checks
         // its own opt-in setting every minute and no-ops while disabled.
         deferred.Enqueue("weekly report",
             () => services.GetRequiredService<WeeklyReportService>().Start());
@@ -497,8 +493,6 @@ public partial class App : Application
 
             (_services?.GetService<MainWindow>())?.PrepareRealExit();
             _services?.GetService<TrayService>()?.Dispose();
-            var telegramStatus = _services?.GetService<TelegramStatusService>();
-            if (telegramStatus is not null) await telegramStatus.StopAsync();
             _services?.GetService<FloatingWidgetService>()?.Hide();
             var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger), StopSchedulerSafeAsync(logger), StopDeviceWatchSafeAsync(logger));
             try
@@ -619,43 +613,5 @@ public partial class App : Application
     {
         try { _services?.GetService<ILogger<App>>()?.LogError(e.Exception, "Unobserved task exception"); } catch { }
         e.SetObserved();
-    }
-}
-
-
-/// <summary>
-/// v2.3.0 (Task 4): asynchronously-refreshed cache behind the Telegram
-/// /report provider, replacing its previous sync-over-async database read
-/// (GetAwaiter().GetResult() on the polling thread). Refreshes are
-/// single-flight and fault-swallowing: a failed refresh simply keeps the
-/// previous summary.
-/// </summary>
-internal static class TelegramReportCache
-{
-    private static int _refreshing;
-    public static string? Latest { get; private set; }
-
-    public static void RequestRefresh(IServiceProvider services)
-    {
-        if (Interlocked.Exchange(ref _refreshing, 1) == 1) return;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var sessions = await services.GetRequiredService<ISessionStore>()
-                    .ListSessionsAsync(new SessionFilter(null, null, null, null, 1))
-                    .ConfigureAwait(false);
-                if (sessions.Count > 0)
-                {
-                    var last = sessions[0];
-                    Latest = $"Latest session: {last.Name} ({last.Type}), started {last.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm}, " +
-                           $"{last.SampleCount} sample(s)" +
-                           (last.QualityScore is { } q ? $", quality {q}/100" : "") +
-                           (last.AvgLatencyMs is { } avg ? $", avg latency {avg:F0} ms" : "") + ".";
-                }
-            }
-            catch (Exception) { /* keep the previous summary; /report falls back to live state */ }
-            finally { Interlocked.Exchange(ref _refreshing, 0); }
-        });
     }
 }

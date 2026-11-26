@@ -6,7 +6,6 @@ public static class DiagnosticsCategories
 {
     public const string Dashboard = "Dashboard";
     public const string Notifications = "Notifications";
-    public const string Telegram = "Telegram";
     public const string MultiTarget = "MultiTarget";
     public const string Discovery = "Discovery";
     public const string SpeedTest = "SpeedTest";

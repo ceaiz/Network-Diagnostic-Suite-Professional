@@ -11,21 +11,14 @@ Honest, verifiable limitations — the application never claims more than it mea
 - **Cold startup (2.3.0):** the window is shown after only the synchronous minimum
   (theme/language); database initialization + migrations run on a background task and the
   remaining services start deferred after first paint, with per-machine milestone timings
-  recorded on the Diagnostics Log page. One known cold-start cost remains and is set by the
-  installer workflow, not the repo: the single-file bundle is published with in-bundle
-  compression enabled (`-p:EnableCompressionInSingleFile=true` on the workflow's command
-  line, which overrides the project file's `false`), so Windows decompresses the bundle on
-  every cold launch. Removing that workflow flag (at the price of a larger exe) is the
-  recommended follow-up; it has not been applied because workflow files are outside the
-  app's change surface (still pending at 2.5.0 packaging — the change was requested
-  through the GitHub web UI ahead of the 2.5.0 tag; whichever workflow state is on
-  main at tag time is what the 2.5.0 installer is built with). **Measured for 2.4.0** with the workflow's exact publish command:
-  the compressed single-file exe is **109,084,902 bytes** vs **271,496,612 bytes**
-  uncompressed (2.5×). Because NSIS applies its own solid LZMA compression to the
-  payload, the setup *download* is nearly the same either way — the flag's real cost is
-  the per-launch decompression pass, its real benefit ~162 MB less disk footprint.
-  Actual Windows cold-start timings were not measurable in the packaging sandbox (no
-  Windows host), so no startup-time number is claimed for either variant.
+  recorded on the Diagnostics Log page. The in-bundle compression flag that cost a
+  decompression pass on every cold launch was **removed for 2.5.0** (the 2.5.0 setup is
+  102,177,715 bytes — about 30 MB *smaller* than 2.4.0's, because NSIS compresses the
+  uncompressed payload better). Since 2.6.0 each launch also records one explicit
+  "main window ready in N ms from process start" line in the Diagnostics Log, and the
+  Windows CI GUI-performance suite measures startup-critical initialization in-process;
+  that is an initialization proxy, **not** a cold-start measurement, and no cross-machine
+  cold-start number is claimed.
 
 ## Diagnostics
 
@@ -154,8 +147,10 @@ Honest, verifiable limitations — the application never claims more than it mea
 
 ## Settings and credentials
 
-- Since 1.8.0, notification credentials (Telegram bot token, SMTP password) are stored
-  DPAPI-protected (CurrentUser scope) in `settings.json`, never in plain text. Since 2.0.0 the
+- Since 1.8.0, notification credentials were stored
+  DPAPI-protected (CurrentUser scope) in `settings.json`, never in plain text; since 2.6.0
+  the Telegram token and SMTP password no longer exist (the features were removed), and the
+  remaining protected values are the webhook URL and SNMP credentials. Since 2.0.0 the
   webhook URL and SNMP community strings get the same protection, and since 2.1.0 the
   SNMP v3 auth/privacy passwords do too. DPAPI ties the
   protected values to the Windows user account: copying `settings.json` to another machine or
@@ -194,15 +189,13 @@ Honest, verifiable limitations — the application never claims more than it mea
   verified against physical SNMP hardware (the maintainer has none). The older
   env-gated test (`NDSP_SNMP_TEST_AGENT`) still exists for polling an externally
   provisioned agent through the same production path.
-- **Telegram /status** (2.1.0) polls `getUpdates` while the app runs; the update offset
-  is kept in memory only, so after an app restart Telegram may re-deliver an already
-  answered command once (the reply is an idempotent status snapshot). Only the
-  configured chat is ever answered. Since 2.2.0 the poller also answers **/targets**
-  and **/report**, surfaces its last error and last poll time (Settings + Diagnostics
-  Log), calls `deleteWebhook` on start and on a 409 conflict (a webhook registered
-  on the same bot otherwise makes getUpdates fail permanently), and advances the
-  offset only after a reply succeeded. If the same bot token is polled by two app
-  instances at once, they will still race each other's updates.
+- **Removed in 2.6.0: Telegram, email alerts, plugins.** The Telegram bot and its
+  /status /targets /report commands, the SMTP email alert channel, and the plugin
+  system (manifests + runner) no longer exist. The remaining alert channels are
+  in-app alerts, generic webhooks, and Windows desktop notifications with optional
+  sound. Settings files written by older versions still load: the removed sections
+  are ignored on load and never written back. The scheduled weekly report is now a
+  **local PDF only** — it is saved to a folder you choose and is never sent.
 - **Notification delivery** (2.2.0): every send attempt — real alert or test,
   including attempts blocked by a gate — is recorded with its outcome, and Settings
   shows the last attempt plus, after a test, whether a *real* alert would be sent
@@ -233,11 +226,11 @@ Honest, verifiable limitations — the application never claims more than it mea
   a leak", not a guarantee — a true egress verdict would need an authoritative
   log server the app does not operate.
 - **Windows Service host** (`NetworkDiagnostic.Service`): runs the monitoring
-  engine, multi-target monitor, notifications, Telegram commands, device watcher,
+  engine, multi-target monitor, notifications, device watcher,
   scheduled speed tests and the dashboard headlessly. Since 2.3.0 it serves the
   **full dashboard SPA** (the assets moved to Core, shared with the GUI host),
   backed by real providers — live snapshot, topology through the same
-  `ITopologyService` the GUI uses — and Telegram /report reads the **real session
+  `ITopologyService` the GUI uses — reading the **real session
   store** (this host opens the same `data.db` as the GUI; the live engine summary
   is only its fallback). It also **ships in the installer**: the GUI publish
   carries a `Service\` folder (a loose multi-file publish of the service project,
@@ -295,10 +288,9 @@ Honest, verifiable limitations — the application never claims more than it mea
   legacy DLT_RAW link type) were parsed as Ethernet frames, so the list showed
   IP-header bytes as addresses and every protocol as "Other"; the frame type
   is now tracked per capture source and recognised defensively in the decoder.
-- **Plugins run arbitrary code as the current user.** The manifest system is a convenience,
-  not a sandbox: the double opt-in (app switch + per-manifest `enabled`) and the no-shell,
-  timeout-and-output-capped runner limit accidents, not malice. Only enable manifests you
-  wrote or trust.
+- **Plugins were removed in 2.6.0.** The manifest system described in earlier versions
+  (a convenience, never a sandbox: manifests ran arbitrary code as the current user) no
+  longer exists; old `Plugins` settings are ignored on load.
 - **Speed test** measures against third-party endpoints (Cloudflare by default); results say
   as much about the endpoint and path as about the access link, and ISPs may throttle them.
 - **Traceroute map** is a schematic plot (equirectangular projection, no map tiles): positions
@@ -314,7 +306,7 @@ Honest, verifiable limitations — the application never claims more than it mea
   too, so Persian mode covers the pages' labels, headers and buttons. Since 2.2.0
   the floating mini widget and the main view models' status/toast text use the
   dictionaries, and since 2.3.0 (**834 keys per dictionary**, parity- and
-  placeholder-verified; **877 since 2.4.0**, +43 for the Traffic Inspector; **898 since 2.5.0**, +21 for the Traffic error/filter/export strings) so do the Tools view model's tool-output surface (the
+  placeholder-verified; **877 since 2.4.0**, +43 for the Traffic Inspector; **898 since 2.5.0**, +21 for the Traffic error/filter/export strings; **963 since 2.6.0**, net of the removed features' keys and the new Inspector/smart-brain strings) so do the Tools view model's tool-output surface (the
   template-built lines of its ~168 `Append(...)` sites) and tool catalogue, the
   Dashboard/History/Reports/Timeline/About/Analytics runtime strings, Topology
   node details, Diagnostics stage/result text, and the gateway-target warnings.
@@ -322,7 +314,7 @@ Honest, verifiable limitations — the application never claims more than it mea
   literally** — the 11 Diagnostics stage names, the 5 report-type and 12 section
   names in the Reports pickers, the Timeline severity/category filter values, and
   the Monitoring `State`/`MultiTargetState` enum-name strings; **data passed
-  through localized templates** — DNS answers, WHOIS raw text, plugin output lines,
+  through localized templates** — DNS answers, WHOIS raw text,
   certificate subjects, Core-produced findings/evidence (incl. the topology
   snapshot-diff lines and the NAT summary), and a few Core error strings rethrown
   as-is (subnet parsing, bandwidth result errors); **a small out-of-round
@@ -335,6 +327,52 @@ Honest, verifiable limitations — the application never claims more than it mea
   does not match titles in the other and the canonical order applies until
   re-saved. The web dashboard language remains a separate setting
   (`DashboardLanguage`).
+
+## Version 2.6 features
+
+- **Deep packet analysis (Traffic Inspector).** The buffer retains each packet's raw
+  frame capped at **16 KiB** (the true wire length is still shown; oversized frames are
+  truncated for analysis, and packets captured before this retention existed — or loaded
+  without raw bytes — show the flat details only, with no dissection tree). TLS parsing
+  succeeds only at a TLS record boundary (typically the connection's first flight), the
+  same limitation the SNI hint always had. Follow-stream reconstruction resolves
+  retransmissions first-captured-wins and **zero-pads gaps** (rendered as `\x00`), so a
+  stream with missing segments is visibly incomplete rather than silently joined.
+  pcapng *Simple Packet Blocks* carry no timestamp in the format; re-opened ones are
+  stamped at the Unix epoch. Process attribution remains best-effort (see the Inspector
+  notes above).
+- **Baselines and anomaly detection.** A metric needs **≥ 30 samples inside the window
+  (default 7 days)** before anything is inferred from it; below that the detector is
+  silent for that metric — a fresh install makes no anomaly claims. Thresholds are
+  mean + k·σ from the learned spread with ratio/floor guards (latency must also exceed
+  1.5× the mean; DNS has a 200 ms floor; throughput collapse is the mirror rule), and
+  every kind except a critical loss burst requires the deviation to **persist over
+  several probe rounds**, so a single spike never raises an anomaly. The p95 stored in
+  a baseline learned from database aggregates is a normal approximation
+  (mean + 1.645σ), not an exact percentile. Throughput-collapse detection is complete
+  but has no live feed in the monitoring loops yet — it activates wherever a caller
+  feeds download samples (e.g. a future speed-test hook). Multi-target anomaly feeding
+  covers Ping-kind targets only, because HTTP total time and TCP connect time are not
+  comparable to per-host ping baselines.
+- **Root-cause hints** are a documented decision table over the signals the app already
+  collects, rendered with a confidence value — a hint, not a diagnosis: when the
+  evidence is thin or contradictory the result is "Unknown" rather than a guess.
+- **History Q&A is template-based.** It understands the documented question templates
+  in Persian and English (outage times, outage count, longest outage, worst latency
+  over today/yesterday/this week) and answers from recorded data only; any other
+  phrasing returns "not understood" with examples — it never guesses, and nothing is
+  sent anywhere. Outage intervals are derived from up/down transitions in the recorded
+  monitor samples, so an outage that happened while the app was not running is not in
+  the data and cannot be reported.
+- **Desktop notifications** use the tray icon's balloon (no OS toast registration), and
+  the alert sound is a system sound; both fire only for Warning/Critical alerts and can
+  be toggled in Settings. In the Windows Service host (session 0) there is no desktop:
+  anomaly alerts there go to the event record and the webhook channel only.
+- **WPF runtime behaviour of the 2.6 UI** (dissection tree, conversations grid, stream
+  panes, gauge/step-line rendering, global-search interaction, Q&A card, tray balloon,
+  dialogs) was verified by compilation, asset tests and unit tests of all pure logic in
+  the packaging sandbox; the WPF runtime does not exist there, so on-screen behaviour
+  is exercised by the Windows CI job and the maintainer's machine, not claimed from here.
 
 ## Verification boundary
 
@@ -358,3 +396,27 @@ Honest, verifiable limitations — the application never claims more than it mea
   widget and the topology map's live colours — require a Windows machine
   and were verified only by compilation and code review. Build and run on Windows first:
   `dotnet run --project src\NetworkDiagnostic.GUI`.
+- **At v2.6.0 packaging time** this tree was compiled with the .NET 10 SDK in the Linux
+  packaging sandbox (**0 warnings / 0 errors**, analyzers as errors) and verified locally
+  with the standalone xUnit console runner: **674/674 unit tests, 20/20 GUI asset tests,
+  2/2 performance tests**, and integration **56 passing + 27 environmental failures**
+  (26 dashboard-HTTP cases blocked from binding loopback listeners + 1 SNMP live-agent
+  case blocked from loopback UDP — the same environmental set as every prior release;
+  they pass on Windows CI). For 2.6.0 the full suite passed on Windows CI — both
+  jobs green on PR #30 (runs #120 and #121); the retained `test-results-windows`
+  artifact held only the 3-test GuiPerformanceTests TRX, so no exact single CI
+  test total is claimed. The 3 GUI performance tests are Windows-only; their
+  exact measured lines, from the `gui-performance-results` artifact of Windows
+  CI run #121 (PR #30, commit 17967fd), are:
+
+  ```
+  STARTUP INIT (in-process initialization, NOT cold start): 992.0 ms
+  CHART RENDER (4 Inspector charts, 60-point series, per 1 s tick): avg 16.65 ms, p95 27.25 ms, max 114.68 ms over 30 renders
+  INGEST: 20000 packets in 45.9 ms = 436157 pkt/s
+  TICK (snapshot+filter+rows+aggregator reads): avg 0.19 ms, p95 0.12 ms, max 3.40 ms over 30 ticks
+  ```
+
+  All 2.5-era budgets are met (ingest > 20k pkt/s, tick p95 < 100 ms, render
+  p95 < 250 ms). The STARTUP INIT figure is an in-process initialization proxy,
+  **not** a cold-start measurement — no cold-start number is claimed (see the
+  cold-start note under Platform).

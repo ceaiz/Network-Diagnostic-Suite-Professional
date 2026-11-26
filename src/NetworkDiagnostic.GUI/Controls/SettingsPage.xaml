@@ -176,9 +176,9 @@
                                    FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="{DynamicResource Str.Settings.WeeklyEmail}">
+                <GroupBox Header="{DynamicResource Str.Settings.WeeklyReport}">
                     <StackPanel>
-                        <CheckBox Content="{DynamicResource Str.Settings.WeeklyEmailContent}"
+                        <CheckBox Content="{DynamicResource Str.Settings.WeeklyReportContent}"
                                   IsChecked="{Binding WeeklyReportEnabled}" Margin="0,2"/>
                         <Grid Margin="0,6,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -192,6 +192,15 @@
                                 <TextBox Text="{Binding WeeklyReportTime}" AutomationProperties.Name="Weekly report time"/>
                             </StackPanel>
                         </Grid>
+                        <DockPanel Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Right" Command="{Binding PickWeeklyReportFolderCommand}"
+                                    Content="{DynamicResource Str.Settings.Browse}" Padding="10,3" Margin="8,0,0,0"/>
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Str.Settings.WeeklyReportFolder}" Style="{StaticResource SectionLabel}"/>
+                                <TextBox Text="{Binding WeeklyReportOutputFolder}" AutomationProperties.Name="Weekly report output folder"
+                                         ToolTip="{DynamicResource Str.Settings.WeeklyReportFolderHint}"/>
+                            </StackPanel>
+                        </DockPanel>
                     </StackPanel>
                 </GroupBox>
                 <GroupBox Header="{DynamicResource Str.Settings.AppBehaviour}">
@@ -263,17 +272,8 @@
                     <StackPanel>
                         <CheckBox Content="{DynamicResource Str.Settings.NotificationsEnabled}"
                                   IsChecked="{Binding NotificationsEnabled}" Margin="0,2"/>
-                        <TextBlock Text="{DynamicResource Str.Settings.Telegram}" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
-                        <CheckBox Content="{DynamicResource Str.Settings.TelegramEnabled}"
-                                  IsChecked="{Binding TelegramEnabled}" Margin="0,2"/>
-                        <TextBlock Text="{DynamicResource Str.Settings.TelegramToken}" Style="{StaticResource SectionLabel}"/>
-                        <TextBox Text="{Binding TelegramBotToken}" AutomationProperties.Name="Telegram bot token"/>
-                        <TextBlock Text="{DynamicResource Str.Settings.TelegramChatId}" Style="{StaticResource SectionLabel}"/>
-                        <TextBox Text="{Binding TelegramChatId}" AutomationProperties.Name="Telegram chat ID"/>
-                        <CheckBox Content="{DynamicResource Str.Settings.TelegramStatus}"
-                                  IsChecked="{Binding TelegramStatusCommandsEnabled}" Margin="0,8,0,2"/>
-                        <TextBlock Text="{Binding TelegramStatusText}" FontSize="11.5" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,0"/>
+                        <CheckBox Content="{DynamicResource Str.Settings.DesktopNotifications}"
+                                  IsChecked="{Binding DesktopNotificationsEnabled}" Margin="0,6,0,2"/>
                         <TextBlock Text="{DynamicResource Str.Settings.Webhook}" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
                         <CheckBox Content="{DynamicResource Str.Settings.WebhookEnabled}" IsChecked="{Binding WebhookEnabled}" Margin="0,2"/>
                         <TextBlock Text="{DynamicResource Str.Settings.WebhookUrl}" Style="{StaticResource SectionLabel}"/>
@@ -282,30 +282,6 @@
                             <TextBlock Text="{DynamicResource Str.Settings.WebhookFormat}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <ComboBox ItemsSource="{Binding WebhookFormats}" SelectedItem="{Binding WebhookFormat}" Width="110" VerticalAlignment="Center" AutomationProperties.Name="Webhook format"/>
                         </StackPanel>
-                        <TextBlock Text="{DynamicResource Str.Settings.Email}" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
-                        <CheckBox Content="{DynamicResource Str.Settings.EmailEnabled}"
-                                  IsChecked="{Binding SmtpEnabled}" Margin="0,2"/>
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="{DynamicResource Str.Settings.SmtpHost}" Style="{StaticResource SectionLabel}"/>
-                                <TextBox Text="{Binding SmtpHost}" AutomationProperties.Name="SMTP host"/>
-                                <TextBlock Text="{DynamicResource Str.Settings.SmtpUsername}" Style="{StaticResource SectionLabel}"/>
-                                <TextBox Text="{Binding SmtpUsername}" AutomationProperties.Name="SMTP username"/>
-                                <TextBlock Text="{DynamicResource Str.Settings.SmtpFrom}" Style="{StaticResource SectionLabel}"/>
-                                <TextBox Text="{Binding SmtpFrom}" AutomationProperties.Name="Email from address"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                                <TextBlock Text="{DynamicResource Str.Settings.SmtpPort}" Style="{StaticResource SectionLabel}"/>
-                                <TextBox Text="{Binding SmtpPort}" AutomationProperties.Name="SMTP port"/>
-                                <TextBlock Text="{DynamicResource Str.Settings.Password}" Style="{StaticResource SectionLabel}"/>
-                                <TextBox Text="{Binding SmtpPassword}" AutomationProperties.Name="SMTP password"/>
-                                <TextBlock Text="{DynamicResource Str.Settings.SmtpTo}" Style="{StaticResource SectionLabel}"/>
-                                <TextBox Text="{Binding SmtpTo}" AutomationProperties.Name="Email to address"/>
-                            </StackPanel>
-                        </Grid>
-                        <CheckBox Content="{DynamicResource Str.Settings.SmtpSsl}"
-                                  IsChecked="{Binding SmtpUseSsl}" Margin="0,8,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <Button Command="{Binding SendTestNotificationCommand}" Content="{DynamicResource Str.Settings.SendTest}" Margin="0,0,8,0"
                                     ToolTip="{DynamicResource Str.Settings.SendTestToolTip}"/>
@@ -336,7 +312,7 @@
                                                         SelectedItemBinding="{Binding Kind, UpdateSourceTrigger=PropertyChanged}"/>
                                 <DataGridTextColumn Header="{DynamicResource Str.Settings.HttpUrlLabel}" Binding="{Binding HttpUrl, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
                                 <DataGridTextColumn Header="{DynamicResource Str.Settings.TargetTcpPort}" Binding="{Binding Port, UpdateSourceTrigger=PropertyChanged}" Width="70"/>
-                                <DataGridCheckBoxColumn Header="{DynamicResource Str.Settings.TargetAlerts}" Binding="{Binding AlertsEnabled}" Width="60"/>
+                                <DataGridCheckBoxColumn Header="{DynamicResource Str.Settings.TargetAlerts}" Binding="{Binding AlertsEnabled, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -422,13 +398,6 @@
                             <Button Command="{Binding AddSnmpDeviceCommand}" Content="{DynamicResource Str.Settings.AddDevice}" Margin="0,0,8,0"/>
                             <Button Command="{Binding RemoveSnmpDeviceCommand}" Content="{DynamicResource Str.Settings.RemoveDevice}" Style="{StaticResource GhostButton}"/>
                         </StackPanel>
-                    </StackPanel>
-                </GroupBox>
-                <GroupBox Header="{DynamicResource Str.Settings.Plugins}">
-                    <StackPanel>
-                        <CheckBox Content="{DynamicResource Str.Settings.PluginsEnabled}" IsChecked="{Binding PluginsEnabled}" Margin="0,2"/>
-                        <TextBlock Text="{DynamicResource Str.Settings.PluginsFolder}" Style="{StaticResource SectionLabel}"/>
-                        <TextBox Text="{Binding PluginsFolder}" AutomationProperties.Name="Plugins folder"/>
                     </StackPanel>
                 </GroupBox>
                 <GroupBox Header="{DynamicResource Str.Settings.DataReports}">

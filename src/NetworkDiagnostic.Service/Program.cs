@@ -21,7 +21,7 @@ using NetworkDiagnostic.Service;
 // alerts flow to the same NotificationService, and settings/database are the
 // GUI's own files (explicit app-data directory below), so the two hosts read
 // and write one configuration — run the service under the SAME user account
-// as the GUI or DPAPI-protected secrets (Telegram token, SNMP passwords) will
+// as the GUI or DPAPI-protected secrets (webhook URL, SNMP passwords) will
 // read back empty (see install-service.ps1).
 
 var appData = Path.Combine(
@@ -46,8 +46,19 @@ services.AddSingleton<ISettingsService>(sp => new JsonSettingsService(appData, n
     sp.GetRequiredService<AppDiagnosticsLog>()));
 services.AddSingleton<AppDiagnosticsLog>();
 services.AddSingleton<INotificationService>(sp =>
-    new NotificationService(sp.GetRequiredService<ISettingsService>(), null, null,
+    new NotificationService(sp.GetRequiredService<ISettingsService>(), null,
         sp.GetRequiredService<AppDiagnosticsLog>()));
+// v2.6.0 (Phase 2): smart-brain composition, mirroring the GUI host — the
+// engines pick the detector + baseline provider up through their optional
+// constructor parameters. Construction touches no database (baseline
+// learning is lazy and failure-tolerant), so a DB problem leaves the
+// engines running anomaly-silent instead of failing the host. No desktop
+// notification service here: session 0 has no desktop or audio session.
+services.AddSingleton<IBaselineSource>(sp => new BaselineRepository(
+    sp.GetRequiredService<IDatabase>()));
+services.AddSingleton<IBaselineProvider>(sp => new CachedBaselineProvider(
+    sp.GetRequiredService<IBaselineSource>()));
+services.AddSingleton<AnomalyDetector>();
 
 services.AddSingleton<IPingService, PingService>();
 services.AddSingleton<DnsCache>();
@@ -80,63 +91,6 @@ services.AddSingleton<ITopologyService, TopologyService>();
 services.AddSingleton<DiagnosticOrchestrator>();
 services.AddSingleton<MonitoringEngine>();
 services.AddSingleton<ReportService>();
-
-// Telegram /status in the service: providers are built from the engines
-// directly (no view models exist here). Since v2.3.0 the /report provider
-// reads the real session store — this host opens the same data.db as the GUI
-// through Infrastructure (see the IDatabase registration above) — mirroring
-// the GUI's provider, with the live engine summary as its fallback.
-services.AddSingleton<TelegramStatusService>(sp => new TelegramStatusService(
-    sp.GetRequiredService<ISettingsService>(),
-    () =>
-    {
-        var engine = sp.GetRequiredService<MonitoringEngine>();
-        var multi = sp.GetRequiredService<MultiTargetMonitor>();
-        var snapshots = multi.Snapshots;
-        var down = snapshots.Count(t => t.Status == TargetStatus.Down);
-        var targets = snapshots.Count == 0
-            ? "Multi-target monitoring: no targets configured."
-            : $"Targets: {snapshots.Count - down}/{snapshots.Count} up, {down} down.";
-        return $"Network status — monitoring: {engine.State}. {targets}";
-    },
-    http: null,
-    targetsProvider: () =>
-    {
-        var multi = sp.GetRequiredService<MultiTargetMonitor>();
-        var snapshots = multi.Snapshots;
-        if (multi.State == MonitoringState.Stopped || snapshots.Count == 0)
-            return "Multi-target monitor is not running.";
-        return string.Join("\n", snapshots.Select(t =>
-            $"{t.Name} ({t.Host}): {t.Status}" +
-            (t.LastLatencyMs is { } ms ? $", {ms:F0} ms" : ", no sample yet")));
-    },
-    reportProvider: () =>
-    {
-        // /report (v2.3.0): the latest stored session summary from the shared
-        // session store, exactly like the GUI's provider (the provider runs
-        // on the Telegram polling thread, so the one-row read is awaited
-        // inline); the live engine summary remains the fallback.
-        try
-        {
-            var sessions = sp.GetRequiredService<ISessionStore>()
-                .ListSessionsAsync(new SessionFilter(null, null, null, null, 1))
-                .GetAwaiter().GetResult();
-            if (sessions.Count > 0)
-            {
-                var last = sessions[0];
-                return $"Latest session: {last.Name} ({last.Type}), started {last.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm}, " +
-                       $"{last.SampleCount} sample(s)" +
-                       (last.QualityScore is { } q ? $", quality {q}/100" : "") +
-                       (last.AvgLatencyMs is { } avg ? $", avg latency {avg:F0} ms" : "") + ".";
-            }
-        }
-        catch (Exception) { /* fall through to the live summary */ }
-        var engine = sp.GetRequiredService<MonitoringEngine>();
-        var multi = sp.GetRequiredService<MultiTargetMonitor>();
-        return $"No stored sessions yet. Service monitor — engine: {engine.State}; multi-target: {multi.State} " +
-               $"({multi.Snapshots.Count} target(s) tracked).";
-    },
-    diagnostics: sp.GetRequiredService<AppDiagnosticsLog>()));
 
 services.AddHostedService<Worker>();
 

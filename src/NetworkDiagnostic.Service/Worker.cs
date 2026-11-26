@@ -15,8 +15,8 @@ namespace NetworkDiagnostic.Service;
 /// <summary>
 /// The service worker (v2.2.0): runs the monitoring stack with no UI and no
 /// logged-on user. It wires engine/multi-target alerts to the notification
-/// service exactly like the GUI shell does, starts the engines, Telegram
-/// /status, the web dashboard, the device watcher and scheduled speed tests
+/// service exactly like the GUI shell does, starts the engines,
+/// the web dashboard, the device watcher and scheduled speed tests
 /// according to the shared settings, and reconciles the toggleable pieces
 /// when the settings file changes. Every start/stop/failure is written to the
 /// host logger AND the diagnostics log — no silent catches.
@@ -29,7 +29,6 @@ public sealed class Worker : BackgroundService
     private readonly MultiTargetMonitor _multiTarget;
     private readonly INotificationService _notifications;
     private readonly IEventRecorder _events;
-    private readonly TelegramStatusService _telegram;
     private readonly LanDiscoveryService _scanner;
     private readonly SpeedTestService _speedTest;
     private readonly HistoryTrendRepository _history;
@@ -76,13 +75,13 @@ public sealed class Worker : BackgroundService
 
     public Worker(ISettingsService settings, ISessionStore sessions, MonitoringEngine engine,
         MultiTargetMonitor multiTarget, INotificationService notifications, IEventRecorder events,
-        TelegramStatusService telegram, LanDiscoveryService scanner, SpeedTestService speedTest,
+        LanDiscoveryService scanner, SpeedTestService speedTest,
         HistoryTrendRepository history, AppDiagnosticsLog diagnostics, ILogger<Worker> logger,
         EventRepository eventRepo, NetworkInventoryService inventorySvc, ILanDiscoveryService discovery,
         ITopologyService topology, IPingService ping, IDnsService dns, IHttpProbeService http)
     {
         _settings = settings; _sessions = sessions; _engine = engine; _multiTarget = multiTarget;
-        _notifications = notifications; _events = events; _telegram = telegram; _scanner = scanner;
+        _notifications = notifications; _events = events; _scanner = scanner;
         _speedTest = speedTest; _history = history; _diagnostics = diagnostics; _logger = logger;
         _eventRepo = eventRepo; _inventorySvc = inventorySvc; _discovery = discovery;
         _topology = topology; _ping = ping; _dns = dns; _http = http;
@@ -117,6 +116,18 @@ public sealed class Worker : BackgroundService
             Log(DiagnosticsCategories.Notifications, "Multi-target alert raised: " + alert.Message);
             _notifications.Notify(alert);
         };
+        // Anomaly alerts (v2.6.0, Phase 2): same conversion + notification
+        // path as the GUI shell — only opened/escalated records notify; the
+        // engines already recorded every record as a network_event.
+        void OnAnomalyRaised(object? sender, AnomalyRecord record)
+        {
+            if (!record.IsActive) return;
+            var alert = AnomalyEventFactory.ToNetworkEvent(record);
+            Log(DiagnosticsCategories.Notifications, "Anomaly raised: " + alert.Message);
+            _notifications.Notify(alert);
+        }
+        _engine.AnomalyRaised += OnAnomalyRaised;
+        _multiTarget.AnomalyRaised += OnAnomalyRaised;
         _engine.Faulted += (_, ex) => LogFailure(DiagnosticsCategories.Service, "Monitoring engine fault", ex);
         _multiTarget.Faulted += (_, ex) => LogFailure(DiagnosticsCategories.MultiTarget, "Multi-target monitor fault", ex);
 
@@ -138,9 +149,6 @@ public sealed class Worker : BackgroundService
         try { await StartMultiTargetAsync(); }
         catch (Exception ex) { LogFailure(DiagnosticsCategories.MultiTarget, "Multi-target monitor start", ex); }
 
-        try { SyncTelegram(); }
-        catch (Exception ex) { LogFailure(DiagnosticsCategories.Telegram, "Telegram /status sync", ex); }
-
         try { await SyncDashboardAsync(); }
         catch (Exception ex) { LogFailure(DiagnosticsCategories.Dashboard, "Dashboard sync", ex); }
 
@@ -159,8 +167,6 @@ public sealed class Worker : BackgroundService
         _settings.SettingsChanged -= OnSettingsChanged;
         try { await StopDashboardAsync(); }
         catch (Exception ex) { LogFailure(DiagnosticsCategories.Dashboard, "Dashboard stop", ex); }
-        try { await _telegram.StopAsync(); }
-        catch (Exception ex) { LogFailure(DiagnosticsCategories.Telegram, "Telegram /status stop", ex); }
         try { await _multiTarget.StopAsync(); }
         catch (Exception ex) { LogFailure(DiagnosticsCategories.MultiTarget, "Multi-target monitor stop", ex); }
         try
@@ -180,12 +186,27 @@ public sealed class Worker : BackgroundService
     {
         // Toggleable pieces follow a save immediately; the loops pick up the
         // rest (intervals, watcher, speed schedule) on their next cycle.
-        try { SyncTelegram(); }
-        catch (Exception ex) { LogFailure(DiagnosticsCategories.Telegram, "Telegram /status sync", ex); }
         _ = Task.Run(async () =>
         {
             try { await SyncDashboardAsync(); }
             catch (Exception ex) { LogFailure(DiagnosticsCategories.Dashboard, "Dashboard sync", ex); }
+            // v2.6.0 (Phase 2 GUI-wiring leftover): the running multi-target
+            // monitor is reconfigured through ApplySettingsAsync — the same
+            // call the GUI's MonitoringViewModel.ApplyMultiTargetSettingsAsync
+            // makes — so a save restarts a live session with the new targets/
+            // interval (or stops it when the new settings disable it). When
+            // no live session was applied to (the monitor is stopped), fall
+            // back to the gated start, mirroring the startup path: a save
+            // that newly enables multi-target monitoring starts it.
+            try
+            {
+                if (await _multiTarget.ApplySettingsAsync(settings))
+                    Log(DiagnosticsCategories.MultiTarget,
+                        "Multi-target settings applied to the running monitor.");
+                else
+                    await StartMultiTargetAsync();
+            }
+            catch (Exception ex) { LogFailure(DiagnosticsCategories.MultiTarget, "Multi-target settings apply", ex); }
         });
     }
 
@@ -240,25 +261,6 @@ public sealed class Worker : BackgroundService
         }
         await _multiTarget.StartAsync(_settings.Current);
         Log(DiagnosticsCategories.MultiTarget, "Multi-target monitor started.");
-    }
-
-    // ── Telegram /status ───────────────────────────────────────────────────
-
-    private void SyncTelegram()
-    {
-        if (_settings.Current.TelegramStatusCommandsEnabled)
-        {
-            if (!_telegram.IsRunning)
-            {
-                _telegram.Start();
-                Log(DiagnosticsCategories.Telegram, "Telegram /status polling started.");
-            }
-        }
-        else if (_telegram.IsRunning)
-        {
-            _ = _telegram.StopAsync();
-            Log(DiagnosticsCategories.Telegram, "Telegram /status polling stopped.");
-        }
     }
 
     // ── Web dashboard ──────────────────────────────────────────────────────

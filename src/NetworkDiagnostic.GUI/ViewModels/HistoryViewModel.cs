@@ -1,7 +1,11 @@
+using System.IO;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Statistics;
+using NetworkDiagnostic.Infrastructure.Repositories;
 using NetworkDiagnostic.GUI.Services;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
@@ -10,12 +14,72 @@ public partial class HistoryViewModel : ObservableObject
 {
     private readonly ISessionStore _sessions;
     private readonly IUiNotifier _notifier;
+    private readonly HistoryQuestionService? _historyQuestions;
+    private readonly HistoryTrendRepository? _historyTrends;
 
-    public HistoryViewModel(ISessionStore sessions, IUiNotifier notifier)
+    public HistoryViewModel(ISessionStore sessions, IUiNotifier notifier, HistoryQuestionService? historyQuestions = null,
+        HistoryTrendRepository? historyTrends = null)
     {
         _sessions = sessions; _notifier = notifier;
+        _historyQuestions = historyQuestions;
+        _historyTrends = historyTrends;
         Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsSessionsEmpty));
     }
+
+    // ── v2.6.0 (Phase 2): history Q&A ──────────────────────────────────────
+
+    [ObservableProperty] private string _questionText = "";
+    [ObservableProperty] private string _questionAnswerText = "";
+
+    /// <summary>Example questions shown as hint text under the question box;
+    /// localized through the dictionaries like every other code-built label.</summary>
+#pragma warning disable CA1822 // XAML-bound instance property ({Binding QuestionExamples}); must stay an instance member.
+    public string QuestionExamples => LocalizationService.Get("Str.History.QuestionExamples",
+        "Try: 'When did the internet drop today?', 'How many outages were there yesterday?', 'What was the worst latency this week?'");
+#pragma warning restore CA1822
+
+    /// <summary>Asks the template-based <see cref="HistoryQuestionService"/>
+    /// and renders its structured answer as localized prose via
+    /// <see cref="HistoryAnswerRenderer"/> (all rendering is from the
+    /// structured <see cref="HistoryAnswer"/>, never from stored prose).</summary>
+    [RelayCommand]
+    public async Task AskQuestionAsync()
+    {
+        var texts = BuildQuestionTexts();
+        if (_historyQuestions is null)
+        {
+            QuestionAnswerText = texts.NotUnderstood;
+            return;
+        }
+        try
+        {
+            var answer = await _historyQuestions.AskAsync(QuestionText);
+            QuestionAnswerText = HistoryAnswerRenderer.Render(answer, texts, CultureInfo.CurrentCulture);
+        }
+        catch (Exception ex)
+        {
+            QuestionAnswerText = string.Format(CultureInfo.CurrentCulture,
+                LocalizationService.Get("Str.Vm.History.QuestionFailed", "Could not answer the question: {0}"), ex.Message);
+        }
+    }
+
+    private static HistoryAnswerTexts BuildQuestionTexts() => new(
+        NotUnderstood: LocalizationService.Get("Str.Qa.NotUnderstood", "I didn't understand that question — try one of the examples below."),
+        NoOutages: LocalizationService.Get("Str.Qa.NoOutages", "No outages were recorded {0}."),
+        OutageCount: LocalizationService.Get("Str.Qa.OutageCount", "There were {0} outage(s) {1}."),
+        OutageListHeader: LocalizationService.Get("Str.Qa.OutageListHeader", "Outages {0}:"),
+        OutageLine: LocalizationService.Get("Str.Qa.OutageLine", "{0} – {1} ({2})"),
+        OutageOngoing: LocalizationService.Get("Str.Qa.OutageOngoing", "{0} – still ongoing"),
+        LongestOutage: LocalizationService.Get("Str.Qa.LongestOutage", "The longest outage {0} lasted {1}."),
+        WorstLatency: LocalizationService.Get("Str.Qa.WorstLatency", "The worst latency {0} was {1:F1} ms at {2} ({3})."),
+        NoLatencyData: LocalizationService.Get("Str.Qa.NoLatencyData", "No latency measurements were recorded {0}."),
+        WindowToday: LocalizationService.Get("Str.Qa.WindowToday", "today"),
+        WindowYesterday: LocalizationService.Get("Str.Qa.WindowYesterday", "yesterday"),
+        WindowThisWeek: LocalizationService.Get("Str.Qa.WindowThisWeek", "this week"),
+        DurationDaysHours: LocalizationService.Get("Str.Qa.DurationDaysHours", "{0} d {1} h"),
+        DurationHoursMinutes: LocalizationService.Get("Str.Qa.DurationHoursMinutes", "{0} h {1} min"),
+        DurationMinutesSeconds: LocalizationService.Get("Str.Qa.DurationMinutesSeconds", "{0} min {1} s"),
+        DurationSeconds: LocalizationService.Get("Str.Qa.DurationSeconds", "{0} s"));
 
     /// <summary>True when no sessions are listed; drives the empty state on the History page.</summary>
     public bool IsSessionsEmpty => Sessions.Count == 0;
@@ -26,6 +90,12 @@ public partial class HistoryViewModel : ObservableObject
     [ObservableProperty] private SessionRow? _selectedSession;
 
     public ObservableCollection<SessionRow> Sessions { get; } = [];
+
+    // v2.6.0 (item 8): speed-test history chart data (download/upload over
+    // time + trailing 7-day average lines), built by the pure
+    // SpeedTestChartData from speedtest_results rows.
+    public SpeedTestChartSeries? SpeedChart { get; private set; }
+    public event EventHandler? SpeedChartReady;
     public ObservableCollection<string> SelectedDetails { get; } = [];
 
     [RelayCommand]
@@ -42,6 +112,21 @@ public partial class HistoryViewModel : ObservableObject
                 Sessions.Add(new SessionRow(s.Id, s.Name, s.Type, s.StartedAt, s.QualityScore,
                     s.AvgLatencyMs, s.AvgLossPercent, s.EventCount, s.SampleCount));
             StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.History.SessionsStored", "{0} session(s) stored. Nothing is deleted automatically."), Sessions.Count);
+            if (_historyTrends is not null)
+            {
+                try
+                {
+                    var now = DateTimeOffset.UtcNow;
+                    var rows = await _historyTrends.GetSpeedTestsAsync(now.AddDays(-90), now, 500);
+                    SpeedChart = SpeedTestChartData.Build(rows.Select(r =>
+                        new SpeedTestSample(r.TimestampUtc, r.DownloadMbps, r.UploadMbps)));
+                    SpeedChartReady?.Invoke(this, EventArgs.Empty);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException)
+                {
+                    StatusText = "Speed-test history could not be loaded: " + ex.Message;
+                }
+            }
         }
         catch (Exception ex) { StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.History.LoadFailed", "Loading history failed: {0}"), ex.Message); }
         finally { IsBusy = false; }

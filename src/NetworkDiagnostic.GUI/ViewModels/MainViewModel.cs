@@ -1,8 +1,12 @@
+using System.IO;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.ComponentModel;
 using System.Windows.Data;
+using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Options;
+using NetworkDiagnostic.Core.Search;
 using NetworkDiagnostic.GUI.Services;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
@@ -24,12 +28,18 @@ public partial class MainViewModel : ObservableObject
 {
     private readonly UiNotifier _notifier;
 
+    private readonly ISettingsService? _settingsService;
+    private readonly ISessionStore? _sessionStore;
+
     public MainViewModel(UiNotifier notifier, DashboardViewModel dashboard, DiagnosticsViewModel diagnostics,
         MonitoringViewModel monitoring, TopologyViewModel topology, ToolsViewModel tools, AnalyticsViewModel analytics,
         TimelineViewModel timeline, HistoryViewModel history, ReportsViewModel reports,
         SettingsViewModel settings, AboutViewModel about, AppDiagnosticsViewModel appDiagnostics,
-        TrafficInspectorViewModel trafficInspector)
+        TrafficInspectorViewModel trafficInspector,
+        ISettingsService? settingsService = null, ISessionStore? sessionStore = null)
     {
+        _settingsService = settingsService;
+        _sessionStore = sessionStore;
         _notifier = notifier;
         _notifier.StatusRequested += message => App.Current.Dispatcher.InvokeAsync(() => StatusText = message);
         _notifier.ToastRequested += (message, severity) => _ = App.Current.Dispatcher.InvokeAsync(() => ShowToastInternal(message, severity));
@@ -129,6 +139,72 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<ToastMessage> Toasts { get; } = [];
 
+    // ---- v2.6.0 (item 7): global search across monitor targets, LAN
+    // devices and history events. Pure matching lives in Core
+    // (GlobalSearch); this layer only gathers items from existing
+    // settings/session data — no new storage.
+    [ObservableProperty] private string _globalSearchText = "";
+    public ObservableCollection<GlobalSearchResultRow> GlobalSearchResults { get; } = [];
+    public bool HasGlobalSearchResults => GlobalSearchResults.Count > 0;
+
+    [RelayCommand]
+    public async Task SearchGlobalAsync()
+    {
+        GlobalSearchResults.Clear();
+        OnPropertyChanged(nameof(HasGlobalSearchResults));
+        if (string.IsNullOrWhiteSpace(GlobalSearchText)) return;
+        var items = new List<GlobalSearchItem>();
+        if (_settingsService is not null)
+        {
+            var s = _settingsService.Current;
+            items.Add(new GlobalSearchItem(GlobalSearchResultKind.Target,
+                "Internet probe", s.InternetProbeHost ?? "", 2));
+            items.Add(new GlobalSearchItem(GlobalSearchResultKind.Target,
+                "DNS probe", s.DnsProbeHost ?? "", 2));
+            items.Add(new GlobalSearchItem(GlobalSearchResultKind.Target,
+                "HTTP probe", s.HttpProbeUrl ?? "", 2));
+            foreach (var target in s.MonitorTargets ?? [])
+                items.Add(new GlobalSearchItem(GlobalSearchResultKind.Target,
+                    target.Name ?? "", $"{target.Host} {target.Group}", 2));
+            foreach (var profile in s.MonitoringProfiles ?? [])
+                items.Add(new GlobalSearchItem(GlobalSearchResultKind.Target,
+                    profile.Name ?? "", profile.InternetHost ?? "", 2));
+        }
+        if (_sessionStore is not null)
+        {
+            try
+            {
+                var sessions = await _sessionStore.ListSessionsAsync(
+                    new SessionFilter(null, null, null, null, 20));
+                foreach (var summary in sessions.Take(5))
+                {
+                    var detail = await _sessionStore.GetSessionDetailAsync(summary.Id);
+                    if (detail is null) continue;
+                    foreach (var host in detail.LanHosts)
+                        items.Add(new GlobalSearchItem(GlobalSearchResultKind.LanDevice,
+                            host.Address ?? "", $"{host.Hostname} {host.MacAddress} {host.Vendor}", 3));
+                    foreach (var ev in detail.Events)
+                        items.Add(new GlobalSearchItem(GlobalSearchResultKind.HistoryEvent,
+                            ev.Target ?? "", $"{ev.CategoryName} {ev.SeverityName} {ev.Message}", 7));
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException)
+            {
+                StatusText = "Global search could not read history: " + ex.Message;
+            }
+        }
+        foreach (var hit in GlobalSearch.Search(GlobalSearchText, items))
+            GlobalSearchResults.Add(new GlobalSearchResultRow(
+                hit.Kind.ToString(), hit.Title, hit.Detail, hit.NavIndex));
+        OnPropertyChanged(nameof(HasGlobalSearchResults));
+    }
+
+    [RelayCommand]
+    public void OpenGlobalSearchResult(GlobalSearchResultRow? row)
+    {
+        if (row is not null) NavigateTo(row.NavIndex);
+    }
+
     partial void OnSelectedNavIndexChanged(int value)
     {
         CurrentViewModel = value switch
@@ -187,3 +263,6 @@ public sealed record ToastMessage(string Message, string Severity)
         _ => "#37B26C"
     };
 }
+
+/// <summary>One global-search hit row (v2.6.0, item 7).</summary>
+public sealed record GlobalSearchResultRow(string Kind, string Title, string Detail, int NavIndex);

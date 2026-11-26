@@ -1,5 +1,54 @@
 # Changelog
 
+## 2.6.0 — 2026-11-26
+
+Headline: the Traffic Inspector grows **Wireshark-level deep packet analysis** (dissection tree, follow-stream, conversations, pcapng), and monitoring gains a **smart brain** — per-target baselines learned from your own history, anomaly detection with plain-language root-cause hints, and a local history Q&A in Persian and English. Telegram, email notifications and the plugin system are **removed**. A full-codebase audit (round 3) opens the release, including the fix for the owner-reported Multi-Target apply bug.
+
+### Phase 0 — full audit round 3 + removals + the Multi-Target apply bug
+
+- **Multi-Target apply bug (owner-reported) — root cause found and fixed.** Saving multi-target settings *did* persist them (verified field-by-field through the real settings service), but a **running** session could never receive them: `MultiTargetMonitor` captured its targets/interval once at start, had no reconfigure API, and threw if started twice — while the GUI's settings-changed handler only re-seeded the grid when stopped. Saving therefore changed the file and changed nothing on screen, forever. Fix: `MultiTargetMonitor.ApplySettingsAsync` (safe stop → prune → restart from the new settings, pause preserved, clean stop when the feature is disabled), `TargetStatusTracker.RetainTargets` (a restart also no longer leaves zombie snapshots of removed targets), the GUI routes settings changes into a live session with a localized "settings applied" status, and the Windows Service host's settings handler now applies the same way. Six regression tests pin the whole chain (persist → reload, live target switch, disable-stops, paused-stays-paused).
+- **Telegram removed completely** — the bot, `/status` `/targets` `/report` commands, the Telegram alert channel, its settings UI and its DPAPI token handling are gone (`TelegramStatusService` deleted). Settings files that still contain the old sections load normally; the values are dropped and never written back.
+- **Email notifications removed completely** — the SMTP alert channel, its settings UI and password handling are gone. The weekly report no longer sends anything (see the local-PDF item below).
+- **Plugin system removed completely** — manifest catalog, runner, Tools entry and settings are gone (`PluginCatalog`/`PluginRunner`/`PluginManifest` deleted). Alert channels that remain: in-app alerts, generic webhooks, and the new desktop notifications (below). A regression test proves legacy settings JSON with all three removed sections loads cleanly and keeps the webhook configuration.
+- The rest of the audit covered the areas each phase touched; the remaining fully-defensive catches in the tree were re-reviewed and are the documented event-invoke/last-resort patterns from earlier rounds. No new `.editorconfig` exceptions or suppressions.
+
+### Phase 1 — deep packet analysis in the Traffic Inspector
+
+- **Protocol parsers** — typed, span-based, fuzz-hardened parsers for DNS (queries/responses, compression-pointer-safe), HTTP (method/host/URI/status) and TLS (ClientHello SNI, legacy + supported versions, ALPN; ServerHello selected version; now also attempted on port 853/DoT). Results are attached to every decoded packet and projected into the existing detail fields.
+- **Dissection tree** — selecting a packet shows a Wireshark-style expandable tree of its layers and fields (Ethernet/VLAN, IPv4, IPv6 + extension headers, TCP/UDP/ICMP/ARP, DNS/HTTP/TLS) with byte offsets, built by the same decoder classification so a mislabelled raw-IP frame dissects exactly as it decodes. The capture buffer now retains each packet's raw frame (capped at 16 KiB per packet) to make this possible.
+- **Conversations / Flows view** — an aggregated, sortable, filterable table of 5-tuple flows (endpoints, per-direction packets/bytes, duration, protocol, top process, dominant application protocol); selecting a flow filters the packet list to it.
+- **Follow TCP Stream** — sequence-ordered payload reconstruction for both directions (retransmissions resolved first-captured-wins, gaps zero-padded rather than silently closed), with the UDP datagram equivalent, in a dedicated view with direction-separated panes.
+- **pcapng save/open** — save the capture buffer to `.pcapng` (one interface block per link kind) and open existing `.pcapng` files back into the Inspector for offline analysis through the exact same decode path as live capture (raw-IP link types included). Corrupt files produce one plain localized error; the technical detail goes to the Diagnostics Log.
+- **Inspector conveniences** — an "Application" column (DNS query / HTTP method+host / TLS SNI), the text filter now matches those fields too, quick-filter chips (DNS only / HTTP only / TLS only / selected process), one-click copy of packet details, and keyboard shortcuts (Ctrl+Space pause/resume, Ctrl+L clear buffer).
+- 50 new tests: byte-level fixtures for every parser (incl. truncated/malformed sweeps), dissection-tree shape, conversation math, out-of-order/retransmitted stream reconstruction, pcapng round-trips (Ethernet, raw-IP, mixed, big-endian), and 3,800 fuzz mutations across the parsers, dissector and pcapng reader — the decoder path never throws on hostile input.
+
+### Phase 2 — smart brain: baselines, anomalies, root causes, history Q&A
+
+- **Baseline learning** — per-target rolling baselines (latency, jitter, loss, DNS time, throughput) learned from the monitoring history already in the local database over a configurable window (default 7 days), computed with aggregate queries and cached (15-minute refresh). Below 30 samples a metric is marked insufficient and nothing is inferred from it.
+- **Anomaly detection** — deviations from the learned baseline (threshold = mean + k·σ with ratio/floor guards) with Warning/Critical severity: sustained latency elevation (persistence required — a single spike never fires), loss bursts, DNS slowdowns, throughput collapse. Anomalies appear live on the Monitoring page, are recorded as events (session history + Diagnostics Log), and trigger the remaining alert channels (in-app, webhook, desktop).
+- **Root-cause hints** — for an outage/anomaly the app correlates gateway vs internet latency, DNS, the HTTP probe and the mass-outage correlator, and shows a plain-language likely cause in FA/EN (e.g. «احتمالاً قطعی سمت ISP است — مودم شما سالم پاسخ می‌دهد»), with a confidence value and the evidence behind it.
+- **History Q&A (local, template-based)** — a question box on the History page answers documented question templates in Persian and English — «دیروز اینترنت کی قطع شد؟» / "When did the internet drop yesterday?", outage counts, longest outage, worst latency — from the actually recorded events/samples (outages derived from real up/down transitions). Anything outside the templates gets an honest "not understood" with examples; no data ever leaves the machine and no external AI is called.
+- 71 new tests: baseline math + repository aggregation over real SQLite fixtures, anomaly threshold/persistence behaviour, the full root-cause decision table, Q&A intents in both languages (incl. Arabic-letter and Persian-digit variants), and engine integration (anomalies recorded as events).
+
+### Phase 3 — light items
+
+- **Dependabot** — SharpSnmpLib 12.5.8 (#23), Microsoft.Extensions.Hosting (#26), DependencyInjection/Logging (#27) and Microsoft.NET.Test.Sdk 18.12.0 (#28, includes a security fix) were merged before the release branch, each on fully green CI. PDFsharp 6.5.0 (#29) conflicted after those merges and its recreate had not reached a fully green state at packaging time; it remains open and this release builds against PDFsharp 6.2.2.
+- **Exact performance numbers** — the GUI performance tests now also write their INGEST / TICK / CHART RENDER lines to `gui-performance.txt`, which CI uploads as its own artifact, so the exact figures survive the run (the 2.5 numbers were lost inside a single retained TRX). Budgets unchanged (ingest > 20k pkt/s, tick p95 < 100 ms, render p95 < 250 ms).
+- **Settings backup/restore** — the existing password-protected export/import now validates the imported configuration and reports a corrupt/invalid file with one clear localized error (detail to the Diagnostics Log).
+- **Desktop notifications + optional sound** for important (Warning/Critical) alerts, via the existing tray icon; a settings toggle (default on) joins the existing alert-sound setting on one gated path.
+- **Scheduled report is local-only PDF** — the weekly report is now rendered as a real PDF (uptime summary + recent sessions) and saved to a folder you choose, on the existing schedule. It is never sent anywhere.
+- **Global search** — one search box finds configured targets, LAN devices and history events, grouped by type, with navigation to the matching page.
+- **Speed-test history chart** — download/upload history with a trailing 7-day average line, on the History page.
+- **In-app release notes** — when an update is available, its release notes are shown on the About page before you choose to install.
+- **Startup** — each launch now records one explicit "main window ready in N ms from process start" line in the Diagnostics Log (the deferred-startup timeline from 2.3.0); the GUI performance suite gains an in-process startup-initialization measurement on Windows CI (an initialization proxy, not a cold-start claim).
+- **Live Monitoring chart types** — area, bar and step-line join the line view, plus a gauge panel for current latency; the choice is per panel and persisted in settings.
+
+### Housekeeping
+
+- Localization: **963 keys per dictionary** (FA/EN parity- and placeholder-verified) — down from 898 in 2.5.0 net of the removed features' keys and the new Inspector/smart-brain strings.
+- Test suite: **674 unit tests** (all passing in local verification), 20 GUI asset tests, 2 performance tests; integration suite as in TESTING.md. Full Windows CI totals are produced by the release run.
+- The installer workflow's Attach step (action-gh-release v3, merged ahead of this release) is exercised for the first time by this release's tag.
+
 ## 2.5.0 — 2026-11-24
 
 Headline: the **Traffic Inspector decoder bug is fixed** (the garbled packet list reported from the field) and the Inspector is **completed** (filters, coherent pause, richer details, CSV export), on top of a **second full-codebase audit** and the first **real Windows rendering measurement** of the Inspector pipeline.
