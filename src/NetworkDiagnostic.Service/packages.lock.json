@@ -372,10 +372,10 @@
       },
       "PDFsharp": {
         "type": "Transitive",
-        "resolved": "6.2.2",
-        "contentHash": "azgX2bTtQhhGyw2dfTph4rzqFR50BDD3KiPRedNg4cPwZMrVDeQ/D0lH2oIBbTbzWVmRIyTNJTeN9ux1XUdltg==",
+        "resolved": "6.5.0",
+        "contentHash": "H9PYxFBvbevuYT5Q/d64MX7YxzEUuhl887fFTwN4By9vAKy9m54yBk5/Pm989KmBbtB2i6cUNa3Gve8loPSYkg==",
         "dependencies": {
-          "Microsoft.Extensions.Logging": "8.0.1",
+          "Microsoft.Extensions.Logging.Abstractions": "8.0.3",
           "System.Security.Cryptography.Pkcs": "8.0.1"
         }
       },
@@ -487,22 +487,22 @@
       "networkdiagnostic.analytics": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Core": "[2.5.0, )"
+          "NetworkDiagnostic.Core": "[2.8.0, )"
         }
       },
       "networkdiagnostic.core": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Domain": "[2.5.0, )"
+          "NetworkDiagnostic.Domain": "[2.8.0, )"
         }
       },
       "networkdiagnostic.diagnostics": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[11.0.0, )",
-          "NetworkDiagnostic.Core": "[2.5.0, )",
-          "NetworkDiagnostic.Infrastructure": "[2.5.0, )",
-          "NetworkDiagnostic.Network": "[2.5.0, )"
+          "NetworkDiagnostic.Core": "[2.8.0, )",
+          "NetworkDiagnostic.Infrastructure": "[2.8.0, )",
+          "NetworkDiagnostic.Network": "[2.8.0, )"
         }
       },
       "networkdiagnostic.domain": {
@@ -513,8 +513,8 @@
         "dependencies": {
           "Microsoft.Data.Sqlite": "[11.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[11.0.0, )",
-          "NetworkDiagnostic.Analytics": "[2.5.0, )",
-          "NetworkDiagnostic.Core": "[2.5.0, )",
+          "NetworkDiagnostic.Analytics": "[2.8.0, )",
+          "NetworkDiagnostic.Core": "[2.8.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.5, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.0, )"
         }
@@ -522,8 +522,8 @@
       "networkdiagnostic.monitoring": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Analytics": "[2.5.0, )",
-          "NetworkDiagnostic.Core": "[2.5.0, )"
+          "NetworkDiagnostic.Analytics": "[2.8.0, )",
+          "NetworkDiagnostic.Core": "[2.8.0, )"
         }
       },
       "networkdiagnostic.network": {
@@ -531,7 +531,7 @@
         "dependencies": {
           "Lextm.SharpSnmpLib": "[12.5.8, )",
           "MaxMind.Db": "[5.3.0, )",
-          "NetworkDiagnostic.Core": "[2.5.0, )",
+          "NetworkDiagnostic.Core": "[2.8.0, )",
           "SharpPcap": "[6.3.0, )"
         }
       },
@@ -541,9 +541,9 @@
           "ClosedXML": "[0.105.1, )",
           "Microsoft.Extensions.Logging": "[11.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[11.0.0, )",
-          "NetworkDiagnostic.Analytics": "[2.5.0, )",
-          "NetworkDiagnostic.Core": "[2.5.0, )",
-          "PDFsharp": "[6.2.2, )",
+          "NetworkDiagnostic.Analytics": "[2.8.0, )",
+          "NetworkDiagnostic.Core": "[2.8.0, )",
+          "PDFsharp": "[6.5.0, )",
           "System.Security.Cryptography.Pkcs": "[10.0.13, )"
         }
       }
