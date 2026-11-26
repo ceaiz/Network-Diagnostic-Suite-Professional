@@ -4,7 +4,7 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:vm="clr-namespace:NetworkDiagnostic.GUI.ViewModels"
         xmlns:svc="clr-namespace:NetworkDiagnostic.GUI.Services"
-        Icon="pack://application:,,,/assets/app.ico"
+        Icon="pack://application:,,,/NetworkDiagnosticSuiteProfessional;component/assets/app.ico"
         xmlns:controls="clr-namespace:NetworkDiagnostic.GUI.Controls"
         Title="Network Diagnostic Suite Professional" Height="900" Width="1440"
         MinHeight="680" MinWidth="1120" WindowStartupLocation="CenterScreen"
