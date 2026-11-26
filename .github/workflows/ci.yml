@@ -44,6 +44,15 @@ jobs:
           name: test-results-windows
           path: TestResults/*.trx
           if-no-files-found: error
+      # v2.6.0: GuiPerformanceTests' measured lines as their own artifact —
+      # in v2.5.0 they were lost inside the single retained TRX.
+      - name: Upload GUI performance results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gui-performance-results
+          path: '**/gui-performance.txt'
+          if-no-files-found: warn
 
       - name: Vulnerable and deprecated packages (report)
         run: |
