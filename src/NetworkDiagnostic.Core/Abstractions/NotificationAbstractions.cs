@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
 using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Domain.Models;
 
@@ -7,8 +5,7 @@ namespace NetworkDiagnostic.Core.Abstractions;
 
 /// <summary>Outcome of one notification attempt. <see cref="Success"/> is true only
 /// when at least one channel was attempted and none failed. <see cref="Errors"/>
-/// never contains credentials: webhook failures are reported by HTTP status only
-/// (the request URL embeds a credential).</summary>
+/// never contains credentials.</summary>
 public sealed record NotificationResult(
     bool Success,
     IReadOnlyList<string> ChannelsAttempted,
@@ -24,23 +21,26 @@ public sealed record NotificationResult(
 /// <summary>Record of one notification attempt (v2.2.0), for observability.</summary>
 public sealed record NotificationAttempt(DateTimeOffset TimeUtc, string Subject, NotificationResult Result, bool IsTest);
 
-/// <summary>Outbound alert notifications (generic webhook).
-/// Every method is fault-isolated by contract: a failed send is reported in the
-/// returned <see cref="NotificationResult"/>, never thrown — the monitoring loop
-/// must never die because a notification failed. Nothing in this service logs
-/// credentials.</summary>
+/// <summary>Alert notification dispatch. Since v2.8.0 the last outbound
+/// channel was removed, so no implementation sends anything over the network:
+/// the service records every attempt (including gate-blocked ones) for the
+/// Diagnostics Log and the Settings page, and the local alert surfaces
+/// (in-app alerts, desktop notifications, alert sound) are handled separately.
+/// Every method is fault-isolated by contract: a failed attempt is reported in
+/// the returned <see cref="NotificationResult"/>, never thrown — the monitoring
+/// loop must never die because a notification failed.</summary>
 public interface INotificationService
 {
-    /// <summary>Sends one monitoring alert through every enabled, configured channel.
-    /// Does nothing (and returns <see cref="NotificationResult.NoChannelsConfigured"/>)
-    /// when notifications are disabled or no channel is usable. Never throws.</summary>
+    /// <summary>Records one monitoring alert attempt. Returns
+    /// <see cref="NotificationResult.MasterSwitchOff"/> when notifications are
+    /// disabled and <see cref="NotificationResult.NoChannelsConfigured"/> when
+    /// no channel is usable. Never throws.</summary>
     Task<NotificationResult> SendAsync(NetworkEvent alert, CancellationToken ct = default);
 
-    /// <summary>Sends a test message through every enabled, configured channel.
-    /// When <paramref name="settingsOverride"/> is given it is used instead of the
-    /// saved settings (the Settings page tests the values on screen, before saving).
-    /// The master <c>Enabled</c> switch is ignored — a test is an explicit user
-    /// action — but the per-channel switches still apply. Never throws.</summary>
+    /// <summary>Records a test attempt. When <paramref name="settingsOverride"/>
+    /// is given it is used instead of the saved settings (the Settings page
+    /// tests the values on screen, before saving). The master <c>Enabled</c>
+    /// switch is ignored — a test is an explicit user action. Never throws.</summary>
     Task<NotificationResult> SendTestAsync(NotificationSettings? settingsOverride = null, CancellationToken ct = default);
 
     /// <summary>Fire-and-forget alert delivery for event handlers
@@ -76,53 +76,9 @@ public static class NotificationMessage
 
     public static (string Subject, string Body) BuildTest() => Build(BuildTestEvent());
 
-    /// <summary>The synthetic event behind <see cref="BuildTest"/>, exposed so the
-    /// service can reuse the test event's severity and timestamp (e.g. for the
-    /// webhook payload) without forking the test message formatting.</summary>
+    /// <summary>The synthetic event behind <see cref="BuildTest"/>.</summary>
     public static NetworkEvent BuildTestEvent() => new(
         DateTimeOffset.Now, EventCategory.System, EventSeverity.Informational, "test",
         "This is a test notification from Network Diagnostic Suite Professional.",
         string.Empty);
-
-    /// <summary>Discord rejects message content longer than this many characters.</summary>
-    private const int DiscordContentLimit = 2000;
-
-    /// <summary>Shapes one alert as the JSON body for the generic webhook channel
-    /// (v2.0.0). Pure: no I/O and no settings access, so tests cover it directly.
-    /// <paramref name="title"/> and <paramref name="body"/> come from
-    /// <see cref="Build"/> so every channel shows the same alert text;
-    /// <paramref name="timestampUtc"/> is rendered ISO 8601 in UTC.</summary>
-    public static string BuildWebhookPayload(
-        WebhookFormat format, string title, string body, string severity, DateTimeOffset timestampUtc)
-    {
-        switch (format)
-        {
-            case WebhookFormat.Discord:
-            {
-                // Discord shape: a single "content" string. The body sits at the
-                // end, so truncating the composed string truncates the body and
-                // always keeps the title.
-                var content = $"**{title}**\n{body}";
-                if (content.Length > DiscordContentLimit)
-                    content = content[..DiscordContentLimit];
-                return JsonSerializer.Serialize(new Dictionary<string, string>
-                {
-                    ["content"] = content
-                });
-            }
-            case WebhookFormat.Slack:
-                return JsonSerializer.Serialize(new Dictionary<string, string>
-                {
-                    ["text"] = $"*{title}*\n{body}"
-                });
-            default: // WebhookFormat.Generic
-                return JsonSerializer.Serialize(new Dictionary<string, string>
-                {
-                    ["text"] = body,
-                    ["title"] = title,
-                    ["severity"] = severity,
-                    ["timestamp"] = timestampUtc.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture)
-                });
-        }
-    }
 }

@@ -10,6 +10,15 @@
         <DockPanel Grid.Row="0" Margin="0,2,0,6">
             <TextBlock x:Name="TitleText" FontWeight="SemiBold" FontSize="14" Margin="0,0,12,0" VerticalAlignment="Center"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <!-- v2.8.0 (item 13): time-range selector on the chart itself.
+                     Labels are time units (identical in every language). -->
+                <StackPanel x:Name="RangePanel" Orientation="Horizontal" Margin="0,0,8,0" Visibility="Collapsed">
+                    <Button Content="1m" Tag="OneMinute" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last minute"/>
+                    <Button Content="5m" Tag="FiveMinutes" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last 5 minutes"/>
+                    <Button Content="1h" Tag="OneHour" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last hour"/>
+                    <Button Content="24h" Tag="TwentyFourHours" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last 24 hours"/>
+                    <Button Content="All" Tag="All" Click="RangeButton_Click" Height="24" Padding="6,2" FontWeight="Bold" ToolTip="Show all data"/>
+                </StackPanel>
                 <TextBlock Text="Type:" VerticalAlignment="Center" Opacity="0.7" Margin="0,0,4,0"/>
                 <ComboBox x:Name="KindCombo" Height="24" Width="74" FontSize="11.5" Margin="0,0,8,0"
                           SelectionChanged="KindCombo_SelectionChanged" ToolTip="Chart type: line, area or bars">

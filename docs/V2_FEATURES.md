@@ -9,6 +9,12 @@ behaves exactly as before.
 > sections below are kept as the historical design record of the 2.0–2.5 releases; the
 > remaining alert channels are in-app alerts, generic webhooks and desktop notifications,
 > and the scheduled report is a local PDF (see CHANGELOG.md / docs/LIMITATIONS.md).
+>
+> **2.8.0 removal notice:** the generic webhook alert channel described below was
+> **removed completely in v2.8.0** (settings, payload shaping, sender, UI and
+> localization). Its section below is kept as historical design record only; the
+> remaining alert surfaces are in-app alerts, desktop notifications and the
+> optional alert sound — nothing is sent over the network.
 
 ## Multi-target monitoring (`NetworkDiagnostic.Monitoring`)
 

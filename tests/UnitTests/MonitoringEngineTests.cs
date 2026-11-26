@@ -148,9 +148,10 @@ public sealed class MonitoringEngineTests
         await engine.StartAsync(null, 1, 5000, 100, 5000, sessionId: 1);
         try
         {
-            await Task.Delay(2800);
+            // Poll-based (v2.8.0 de-flake, same pattern as 8922b45): was a
+            // fixed Task.Delay(2800) followed by count asserts.
+            await WaitUntilAsync(() => samples.Count >= 2, "samples keep flowing despite persistence failure");
             Assert.Equal(MonitoringState.Running, engine.State);   // loop is alive
-            Assert.True(samples.Count >= 2, "samples keep flowing despite persistence failure");
         }
         finally
         {
@@ -176,9 +177,10 @@ public sealed class MonitoringEngineTests
         await engine.StartAsync(null, 1, latencyWarningMs: 100, lossWarningPercent: 100, jitterWarningMs: 5000, sessionId: 1);
         try
         {
-            await Task.Delay(2600);
-            Assert.True(recorder.Attempts >= 1, "recorder was invoked for the threshold alert");
-            Assert.True(faults >= 1, "recorder failure surfaced through Faulted");
+            // Poll-based (v2.8.0 de-flake, same pattern as 8922b45): was a
+            // fixed Task.Delay(2600) followed by count asserts.
+            await WaitUntilAsync(() => recorder.Attempts >= 1 && faults >= 1,
+                "recorder was invoked for the threshold alert and its failure surfaced through Faulted");
             Assert.Equal(MonitoringState.Running, engine.State);  // loop survived
         }
         finally
@@ -198,8 +200,9 @@ public sealed class MonitoringEngineTests
         await engine.StartAsync(null, 1, 5000, 100, 5000, sessionId: 42);
         try
         {
-            await Task.Delay(2000);
-            Assert.True(samples.Count >= 1, "samples are collected");
+            // Poll-based (v2.8.0 de-flake, same pattern as 8922b45): was a
+            // fixed Task.Delay(2000) followed by a count assert.
+            await WaitUntilAsync(() => samples.Count >= 1, "samples are collected");
         }
         finally
         {
@@ -251,7 +254,9 @@ public sealed class MonitoringEngineTests
         var ping = new FakePing { BlockUntilCancelled = true };
         var engine = CreateEngine(ping, new CountingPersistence(), new CountingRecorder());
         await engine.StartAsync(null, 1, 5000, 100, 5000, sessionId: 1);
-        await Task.Delay(400); // let the loop enter the blocked probe
+        // Poll-based (v2.8.0 de-flake): was a fixed Task.Delay(400) hoping the
+        // loop had entered the blocked probe; wait until it observably has.
+        await WaitUntilAsync(() => ping.Calls >= 1, "the loop entered the blocked probe");
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         await engine.StopAsync();

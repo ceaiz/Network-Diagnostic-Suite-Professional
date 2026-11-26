@@ -80,6 +80,12 @@ public sealed class LiveCaptureService : IDisposable
     public string? BackendUsed { get; private set; }
 
     /// <summary>Ring buffer of the most recent decoded packets.</summary>
+    /// <summary>v2.7.1: per-packet fault containment for the capture loops
+    /// (see <see cref="PacketIngestGuard"/>). Exposed so the Inspector and
+    /// the System Status page can report ingest errors instead of the
+    /// capture failing silently.</summary>
+    public PacketIngestGuard IngestGuard { get; } = new();
+
     public PacketRingBuffer Buffer { get; } = new();
 
     /// <summary>Live traffic aggregates.</summary>
@@ -282,6 +288,28 @@ public sealed class LiveCaptureService : IDisposable
 
     private void PcapLoop(ILiveDevice device, CancellationToken ct)
     {
+        // v2.7.1 safety net: ANY escape from this loop other than a
+        // cancellation must end capture VISIBLY (LastError + IsRunning
+        // false). Before the hotfix an exception here faulted the loop
+        // task unobserved and the service reported IsRunning forever
+        // behind a dead loop — a permanently blank, error-free Inspector.
+        try
+        {
+            PcapLoopCore(device, ct);
+        }
+        catch (Exception ex)
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                FailureKind = CaptureFailureKind.BackendError;
+                LastError = LastErrorDetail = $"{ex.GetType().Name}: {ex.Message}";
+                lock (_gate) { IsRunning = false; }
+            }
+        }
+    }
+
+    private void PcapLoopCore(ILiveDevice device, CancellationToken ct)
+    {
         while (!ct.IsCancellationRequested)
         {
             GetPacketStatus status;
@@ -308,7 +336,20 @@ public sealed class LiveCaptureService : IDisposable
             var kind = MapLinkKind(raw.LinkLayerType);
             var timestamp = DateTimeOffset.FromUnixTimeSeconds((long)raw.Timeval.Seconds)
                 .AddMicroseconds((long)raw.Timeval.MicroSeconds);
-            HandleFrame(raw.Data, kind, timestamp);
+            // v2.7.1: per-packet processing is guarded. Before the hotfix a
+            // throw here faulted this loop's task; the fault was never
+            // observed or logged and IsRunning stayed true — the Inspector
+            // sat permanently empty with no error (the v2.7.0 regression).
+            // Now an isolated failure is counted and skipped, and a run of
+            // failures stops capture VISIBLY via LastError.
+            if (!IngestGuard.TryRun(() => HandleFrame(raw.Data, kind, timestamp)))
+            {
+                FailureKind = CaptureFailureKind.BackendError;
+                LastError = LastErrorDetail =
+                    $"Packet processing failed {PacketIngestGuard.MaxConsecutiveErrors} times in a row (first: {IngestGuard.FirstError})";
+                lock (_gate) { IsRunning = false; }
+                return;
+            }
         }
     }
 
@@ -389,7 +430,16 @@ public sealed class LiveCaptureService : IDisposable
                 if (received <= 0) continue;
                 // Copy out of the reusable buffer before decoding (decoder keeps no span,
                 // but HandleFrame is synchronous so the span is safe as-is).
-                HandleFrame(buffer.AsSpan(0, received), LinkFrameKind.RawIp, DateTimeOffset.UtcNow);
+                // v2.7.1: same per-packet guard as the SharpPcap loop — one
+                // bad packet must not kill the whole capture.
+                if (!IngestGuard.TryRun(() => HandleFrame(buffer.AsSpan(0, received), LinkFrameKind.RawIp, DateTimeOffset.UtcNow)))
+                {
+                    FailureKind = CaptureFailureKind.BackendError;
+                    LastError = LastErrorDetail =
+                        $"Packet processing failed {PacketIngestGuard.MaxConsecutiveErrors} times in a row (first: {IngestGuard.FirstError})";
+                    lock (_gate) { IsRunning = false; }
+                    return;
+                }
             }
         }
         catch (Exception ex)
@@ -409,6 +459,16 @@ public sealed class LiveCaptureService : IDisposable
             _socket = null;
         }
     }
+
+    /// <summary>
+    /// Ingests one captured frame through the real pipeline — decode →
+    /// attribution → ring buffer → aggregator. This is the exact entry
+    /// point both capture loops funnel through (behind
+    /// <see cref="IngestGuard"/>); it is public so end-to-end tests and
+    /// offline replay drive the genuine pipeline with synthetic frames.
+    /// </summary>
+    public void IngestFrame(byte[] frame, LinkFrameKind kind, DateTimeOffset timestamp) =>
+        HandleFrame(frame, kind, timestamp);
 
     private void HandleFrame(ReadOnlySpan<byte> frame, LinkFrameKind kind, DateTimeOffset timestamp)
     {

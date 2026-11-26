@@ -325,10 +325,6 @@ public partial class SettingsViewModel : ObservableObject
     public string[] GuiLanguages { get; } = ["en", "fa"];
     [ObservableProperty] private string _geoIpEndpoint = "";
     [ObservableProperty] private bool _dashboardAutoRefresh = true;
-    [ObservableProperty] private bool _webhookEnabled;
-    [ObservableProperty] private string _webhookUrl = "";
-    [ObservableProperty] private string _webhookFormat = "Generic";
-    public string[] WebhookFormats { get; } = ["Generic", "Discord", "Slack"];
     [ObservableProperty] private bool _multiTargetEnabled;
     [ObservableProperty] private int _multiTargetIntervalSeconds = 15;
     [ObservableProperty] private string _mutedTargetGroupsText = "";
@@ -439,8 +435,6 @@ public partial class SettingsViewModel : ObservableObject
         GuiLanguage = string.Equals(s.GuiLanguage, "fa", StringComparison.OrdinalIgnoreCase) ? "fa" : "en";
         GeoIpEndpoint = s.GeoIpEndpoint ?? "";
         DashboardAutoRefresh = s.DashboardAutoRefresh;
-        WebhookEnabled = n.WebhookEnabled; WebhookUrl = n.WebhookUrl;
-        WebhookFormat = n.WebhookFormat.ToString();
         MultiTargetEnabled = s.MultiTargetEnabled;
         MultiTargetIntervalSeconds = s.MultiTargetIntervalSeconds;
         MutedTargetGroupsText = string.Join(", ", s.MutedTargetGroups ?? []);
@@ -596,9 +590,7 @@ public partial class SettingsViewModel : ObservableObject
         Notifications = new NotificationSettings
         {
             Enabled = NotificationsEnabled, SoundOnAlert = SoundOnAlert,
-            DesktopNotificationsEnabled = DesktopNotificationsEnabled,
-            WebhookEnabled = WebhookEnabled, WebhookUrl = WebhookUrl.Trim(),
-            WebhookFormat = Enum.TryParse<WebhookFormat>(WebhookFormat, ignoreCase: true, out var wf) ? wf : Core.Options.WebhookFormat.Generic
+            DesktopNotificationsEnabled = DesktopNotificationsEnabled
         }
     };
 
@@ -875,9 +867,7 @@ public partial class SettingsViewModel : ObservableObject
                 ? LocalizationService.Get("Str.Vm.Settings.RealAlertsReady", "Real alerts: ready.")
                 : string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.RealAlertsBlocked",
                     "Real alerts blocked: {0}"), string.Join("; ", reasons));
-            var unsaved = onScreen.Enabled != saved.Enabled
-                || onScreen.WebhookEnabled != saved.WebhookEnabled
-                || !string.Equals(onScreen.WebhookUrl, saved.WebhookUrl, StringComparison.Ordinal);
+            var unsaved = onScreen.Enabled != saved.Enabled;
             if (unsaved)
                 verdict += LocalizationService.Get("Str.Vm.Settings.RealAlertsUnsaved",
                     " (the verdict uses the SAVED settings — the values on screen are not saved yet)");
@@ -1026,9 +1016,15 @@ public partial class SettingsViewModel : ObservableObject
                 var redacted = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(
                     System.Text.Json.JsonSerializer.Serialize(current, AppSettings.JsonOptions), AppSettings.JsonOptions)
                     ?? new AppSettings();
-                if (redacted.Notifications is not null)
+                // v2.8.0: the bundle's remaining secrets are the SNMP
+                // credentials — redact them exactly as the removed outbound
+                // channel's credential was redacted before.
+                foreach (var device in redacted.SnmpDevices ?? [])
                 {
-                    if (redacted.Notifications.WebhookUrl.Length > 0) redacted.Notifications.WebhookUrl = "***redacted***";
+                    if (device is null) continue;
+                    if (device.Community.Length > 0) device.Community = "***redacted***";
+                    if (device.AuthPassword.Length > 0) device.AuthPassword = "***redacted***";
+                    if (device.PrivPassword.Length > 0) device.PrivPassword = "***redacted***";
                 }
                 await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(staging, "settings-redacted.json"),
                     System.Text.Json.JsonSerializer.Serialize(redacted, AppSettings.JsonOptions));

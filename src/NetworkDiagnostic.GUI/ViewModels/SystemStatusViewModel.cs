@@ -31,11 +31,21 @@ public partial class SystemStatusViewModel : ObservableObject
 
     private readonly IDatabase _database;
     private readonly AppDiagnosticsLog _log;
+    // v2.7.1 (items 7-8): section health + diagnostics bundle. Optional so
+    // existing direct constructions keep working; DI supplies all three.
+    private readonly SectionHealthRegistry? _health;
+    private readonly LiveCaptureService? _capture;
+    private readonly DiagnosticsBundleService? _bundle;
 
-    public SystemStatusViewModel(IDatabase database, AppDiagnosticsLog log)
+    public SystemStatusViewModel(IDatabase database, AppDiagnosticsLog log,
+        SectionHealthRegistry? health = null, LiveCaptureService? capture = null,
+        DiagnosticsBundleService? bundle = null)
     {
         _database = database;
         _log = log;
+        _health = health;
+        _capture = capture;
+        _bundle = bundle;
         Refresh();
     }
 
@@ -47,6 +57,16 @@ public partial class SystemStatusViewModel : ObservableObject
     [ObservableProperty] private string _geoIpLastRefresh = "";
     [ObservableProperty] private string _databaseStatus = "";
     [ObservableProperty] private string _databaseSize = "";
+
+    // v2.7.1 (item 7): section health indicators.
+    [ObservableProperty] private string _trafficHealth = "";
+    [ObservableProperty] private string _toolsHealth = "";
+    [ObservableProperty] private string _captureConstruction = "";
+    [ObservableProperty] private string _inspectorHealth = "";
+
+    /// <summary>v2.7.1 (item 8): copies the one-text diagnostics bundle.</summary>
+    [RelayCommand]
+    private void CopyDiagnosticsBundle() => _bundle?.CopyBundleToClipboard();
 
     /// <summary>Most recent diagnostics entries, newest first.</summary>
     public ObservableCollection<SystemStatusLogRow> RecentEntries { get; } = [];
@@ -62,6 +82,7 @@ public partial class SystemStatusViewModel : ObservableObject
         RefreshNpcap();
         RefreshGeoIp();
         RefreshDatabase();
+        RefreshSectionHealth();
         RecentEntries.Clear();
         try
         {
@@ -71,6 +92,50 @@ public partial class SystemStatusViewModel : ObservableObject
                     entry.Category, entry.Message));
         }
         catch (Exception) { /* the log snapshot must never break the page */ }
+    }
+
+    /// <summary>
+    /// v2.7.1 (item 7): section health — Live Traffic state (Capturing /
+    /// Stopped / Error + last error), Tools services from the startup
+    /// self-check, and the capture-service construction result.
+    /// </summary>
+    private void RefreshSectionHealth()
+    {
+        if (_health is null)
+        {
+            TrafficHealth = ToolsHealth = CaptureConstruction = InspectorHealth = Unavailable;
+            return;
+        }
+        CaptureConstruction = _health.CaptureConstruction;
+        InspectorHealth = _health.InspectorResolution;
+        ToolsHealth = _health.ToolsResolution == SectionHealthRegistry.Ok
+            ? LocalizationService.Get("Str.Status.ToolsOk", "OK — all tool services resolved")
+            : string.Format(CultureInfo.CurrentCulture,
+                LocalizationService.Get("Str.Status.ToolsFailed", "Failed — {0}"), _health.ToolsResolution);
+        if (_capture is null)
+        {
+            TrafficHealth = Unavailable;
+            return;
+        }
+        if (_capture.IsRunning)
+        {
+            TrafficHealth = string.Format(CultureInfo.CurrentCulture,
+                LocalizationService.Get("Str.Status.TrafficCapturing", "Capturing via {0}"), _capture.BackendUsed ?? "None");
+        }
+        else if (!string.IsNullOrWhiteSpace(_capture.LastError))
+        {
+            TrafficHealth = string.Format(CultureInfo.CurrentCulture,
+                LocalizationService.Get("Str.Status.TrafficError", "Error — {0}"), _capture.LastError);
+        }
+        else if (!string.IsNullOrWhiteSpace(_health.LastTrafficError))
+        {
+            TrafficHealth = string.Format(CultureInfo.CurrentCulture,
+                LocalizationService.Get("Str.Status.TrafficError", "Error — {0}"), _health.LastTrafficError);
+        }
+        else
+        {
+            TrafficHealth = LocalizationService.Get("Str.Status.TrafficStopped", "Stopped");
+        }
     }
 
     private static string ReadAppVersion()

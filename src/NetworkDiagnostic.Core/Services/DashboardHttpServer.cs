@@ -60,6 +60,17 @@ public sealed class DashboardServerOptions
     /// behind the same /api/* token check as everything else.
     /// </summary>
     public Func<DashboardProbeRequest, CancellationToken, Task<(bool Ok, string? Error, object? Result)>>? RunProbe { get; init; }
+    /// <summary>
+    /// Optional payload providers for the v2.8.0 chart-parity endpoints
+    /// GET /api/traffic (Live Traffic section data) and
+    /// GET /api/multi-targets (persisted per-target latency history + live
+    /// status). Same contract as the other optional handlers: behind the
+    /// /api/* token check, and a null provider answers 503 — hosts that
+    /// cannot supply the data (e.g. the headless Service host) degrade
+    /// honestly instead of serving empty charts.
+    /// </summary>
+    public Func<CancellationToken, Task<object?>>? TrafficProvider { get; init; }
+    public Func<CancellationToken, Task<object?>>? MultiTargetProvider { get; init; }
     /// <summary>Optional log sink (keeps this dependency-free class decoupled from ILogger).</summary>
     public Action<string>? Log { get; init; }
 }
@@ -318,6 +329,22 @@ public sealed class DashboardHttpServer : IDisposable
                     break;
                 case "/api/snapshot":
                     await WriteJsonAsync(context, await Safe(_options.SnapshotProvider, ct), ct);
+                    break;
+                case "/api/traffic":
+                    if (_options.TrafficProvider is null)
+                    {
+                        context.Response.StatusCode = 503;
+                        await WriteJsonAsync(context, new { ok = false, error = "Live Traffic data is not available from this host." }, ct);
+                    }
+                    else await WriteJsonAsync(context, await Safe(_options.TrafficProvider, ct), ct);
+                    break;
+                case "/api/multi-targets":
+                    if (_options.MultiTargetProvider is null)
+                    {
+                        context.Response.StatusCode = 503;
+                        await WriteJsonAsync(context, new { ok = false, error = "Multi-target data is not available from this host." }, ct);
+                    }
+                    else await WriteJsonAsync(context, await Safe(_options.MultiTargetProvider, ct), ct);
                     break;
                 case "/events":
                     await HandleEventsAsync(context, ct);

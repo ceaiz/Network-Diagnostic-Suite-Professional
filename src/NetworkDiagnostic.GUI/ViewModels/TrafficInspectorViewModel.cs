@@ -119,6 +119,11 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     private readonly IUiNotifier _notifier;
     private readonly AppDiagnosticsLog _diagnostics;
     private readonly ISettingsService _settings;
+    // v2.7.1: section health + diagnostics bundle (optional so existing
+    // direct constructions in tests keep working; DI supplies both).
+    private readonly SectionHealthRegistry? _health;
+    private readonly DiagnosticsBundleService? _bundle;
+    private bool _ingestErrorLogged;
     private readonly DispatcherTimer _packetTimer;
     private readonly DispatcherTimer _chartTimer;
     private readonly CancellationTokenSource _geoCancellation = new();
@@ -150,12 +155,15 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     private string _allProcessesLabel = "";
 
     public TrafficInspectorViewModel(LiveCaptureService capture, IUiNotifier notifier,
-        AppDiagnosticsLog diagnostics, ISettingsService settings)
+        AppDiagnosticsLog diagnostics, ISettingsService settings,
+        SectionHealthRegistry? health = null, DiagnosticsBundleService? bundle = null)
     {
         _capture = capture;
         _notifier = notifier;
         _diagnostics = diagnostics;
         _settings = settings;
+        _health = health;
+        _bundle = bundle;
         _geoDatabase = new LocalGeoIpDatabase(GeoIpDirectory);
         _enricher = new DestinationEnricher(_geoDatabase);
         _geoIpStatusText = _geoDatabase.IsAvailable
@@ -235,6 +243,23 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
 
     [ObservableProperty] private string _statusText = L("Str.Vm.Traffic.InitialStatus",
         "Enter an interface IP or name (empty = first device) and press Start.");
+
+    /// <summary>
+    /// v2.7.1 (item 9): the in-section error banner text. Set when capture
+    /// start fails or the backend dies mid-run; null while healthy. A blank
+    /// silent section is a bug, not a state — failures surface here, in
+    /// the Diagnostics Log, and in the SectionHealthRegistry.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSectionError))]
+    private string? _sectionError;
+
+    /// <summary>True while <see cref="SectionError"/> carries a failure to show.</summary>
+    public bool HasSectionError => SectionError is not null;
+
+    /// <summary>v2.7.1: copies the diagnostics bundle from the error banner.</summary>
+    [RelayCommand]
+    private void CopyDiagnostics() => _bundle?.CopyBundleToClipboard();
 
     [ObservableProperty] private string _geoIpStatusText;
 
@@ -321,6 +346,24 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
 
     /// <summary>Top destinations as chart bars (label → bytes).</summary>
     public IReadOnlyList<(string Label, double Value)> DestinationBars { get; private set; } = [];
+
+    /// <summary>GeoIP country aggregation (v2.8.0 item 18): bytes per
+    /// destination country from the enriched top destinations — the same
+    /// DB-IP lite country data the destination rows show, rolled up for
+    /// the country bar-map chart. Rebuilt on every enrichment refresh.</summary>
+    public IReadOnlyList<(string Label, double Value)> CountryBars { get; private set; } = [];
+
+    // v2.8.0 (item 16): per-second throughput buckets accumulated across
+    // chart ticks (the aggregator itself only retains the last hour), so
+    // the hour-of-day heatmap covers the whole capture session. Keyed by
+    // bucket timestamp; merging the aggregator's last-hour series each
+    // tick is idempotent.
+    private readonly Dictionary<DateTimeOffset, ThroughputBucket> _throughputHistory = [];
+
+    /// <summary>Accumulated per-second throughput for this capture session,
+    /// oldest first — the heatmap's data source.</summary>
+    public IReadOnlyList<ThroughputBucket> ThroughputHistory =>
+        [.. _throughputHistory.Values.OrderBy(b => b.Timestamp)];
 
     private TrafficProtocol? ProtocolFilter =>
         SelectedProtocolFilterIndex <= 0 ? null : Enum.GetValues<TrafficProtocol>()[SelectedProtocolFilterIndex - 1];
@@ -438,6 +481,10 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             IsRunning = _capture.IsRunning;
             if (IsRunning)
             {
+                // v2.7.1: a healthy start clears any previous banner/health error.
+                SectionError = null;
+                _ingestErrorLogged = false;
+                _health?.RecordTrafficError(null);
                 // v2.6.0: starting live capture supersedes any offline file:
                 // the loaded packets leave the shared buffer/aggregator so
                 // live and offline traffic never mix in one display.
@@ -462,6 +509,10 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             {
                 StatusText = CaptureFailureText(_capture.FailureKind);
                 LogCaptureDetail();
+                // v2.7.1: the failure is also a banner + health record, not
+                // only a status line — a failed start must be unmissable.
+                SectionError = StatusText;
+                _health?.RecordTrafficError(_capture.LastError ?? StatusText);
                 _notifier.ShowToast(StatusText, "Warning");
             }
         }
@@ -472,6 +523,8 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             // must still surface instead of faulting the command.
             IsRunning = false;
             StatusText = CaptureFailureText(CaptureFailureKind.BackendError);
+            SectionError = StatusText;
+            _health?.RecordTrafficError($"{ex.GetType().Name}: {ex.Message}");
             _diagnostics.Add(DiagnosticsCategories.Traffic, $"Capture start faulted: {ex.GetType().Name}: {ex.Message}");
             _notifier.ShowToast(StatusText, "Warning");
         }
@@ -924,7 +977,20 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             _chartTimer.Stop();
             IsRunning = false;
             UpdateStatusFromCapture();
+            // v2.7.1: a mid-run death is a banner + health record too, so
+            // the section can never sit blank and silent behind a dead loop.
+            SectionError = StatusText;
+            _health?.RecordTrafficError(_capture.LastError ?? StatusText);
             return;
+        }
+        // v2.7.1: per-packet ingest failures are contained by the capture
+        // service's IngestGuard; surface the first one in the Diagnostics
+        // Log (once per run) instead of letting packets vanish quietly.
+        if (!_ingestErrorLogged && _capture.IngestGuard.TotalErrors > 0)
+        {
+            _ingestErrorLogged = true;
+            _diagnostics.Add(DiagnosticsCategories.Traffic,
+                $"Packet ingest errors: {_capture.IngestGuard.TotalErrors} so far (first: {_capture.IngestGuard.FirstError})");
         }
         if (IsPaused) return; // display frozen; capture continues in the background
         PacketCount = _capture.Buffer.Count;
@@ -1070,6 +1136,13 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             RefreshConversations();
             var aggregator = _capture.Aggregator;
             Throughput = aggregator.ThroughputSeries(60);
+            // v2.8.0 (item 16): accumulate the aggregator's retained hour
+            // into the session heatmap history (idempotent merge by
+            // bucket timestamp), pruned to a bounded size.
+            foreach (var bucket in aggregator.ThroughputSeries(3600))
+                _throughputHistory[bucket.Timestamp] = bucket;
+            while (_throughputHistory.Count > 172_800) // ~48 h of seconds
+                _throughputHistory.Remove(_throughputHistory.Keys.Min());
 
             var processes = aggregator.ProcessTraffic();
             Processes.Clear();
@@ -1180,6 +1253,14 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
                     item.Destination.Bytes,
                     item.Destination.Packets));
             }
+            // v2.8.0 (item 18): roll the same GeoIP country data up into
+            // the country bar-map series (top 10 countries by bytes).
+            CountryBars = [.. EnrichedDestinations
+                .Where(r => !string.IsNullOrWhiteSpace(r.Country))
+                .GroupBy(r => r.Country)
+                .Select(g => (Label: g.Key, Value: (double)g.Sum(r => r.Bytes)))
+                .OrderByDescending(x => x.Value)
+                .Take(10)];
         }
         catch (OperationCanceledException)
         {

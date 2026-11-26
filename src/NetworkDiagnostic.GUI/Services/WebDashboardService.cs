@@ -2,6 +2,7 @@ using System.IO;
 using Microsoft.Extensions.Logging;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Services;
+using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.Core.Time;
 using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Network;
@@ -25,6 +26,13 @@ public sealed class WebDashboardService
     private readonly IUiNotifier _notifier;
     private readonly Microsoft.Extensions.Logging.ILogger<WebDashboardService> _logger;
     private readonly AppDiagnosticsLog? _diagnostics;
+    // v2.8.0 (Part E): Live Traffic view-model + the persisted multi-target
+    // sample store, for the web dashboard's chart-parity sections. Both
+    // optional: without them the sections/endpoints report unavailable.
+    private readonly TrafficInspectorViewModel? _traffic;
+    private readonly IMultiTargetSampleStore? _multiTargetSamples;
+    private object? _targetsCache;
+    private DateTimeOffset _targetsCacheAt = DateTimeOffset.MinValue;
     private DashboardHttpServer? _server;
     private string _token = DashboardHttpServer.GenerateAccessToken();
     private string _readOnlyToken = DashboardHttpServer.GenerateAccessToken();
@@ -85,7 +93,9 @@ public sealed class WebDashboardService
         NetworkInventoryService inventory, IPingService ping, IDnsService dns, IHttpProbeService http,
         ISettingsService settings, IUiNotifier notifier,
         Microsoft.Extensions.Logging.ILogger<WebDashboardService> logger,
-        AppDiagnosticsLog? diagnostics = null)
+        AppDiagnosticsLog? diagnostics = null,
+        TrafficInspectorViewModel? traffic = null,
+        IMultiTargetSampleStore? multiTargetSamples = null)
     {
         _monitoring = monitoring;
         _inventory = inventory;
@@ -96,6 +106,8 @@ public sealed class WebDashboardService
         _notifier = notifier;
         _logger = logger;
         _diagnostics = diagnostics;
+        _traffic = traffic;
+        _multiTargetSamples = multiTargetSamples;
 
         _monitoring.PropertyChanged += (_, e) =>
         {
@@ -155,6 +167,10 @@ public sealed class WebDashboardService
             StartMonitoring = ct => ControlMonitoringAsync(start: true, ct),
             StopMonitoring = ct => ControlMonitoringAsync(start: false, ct),
             RunProbe = RunProbeAsync,
+            // v2.8.0 (Part E): chart-parity section endpoints (null when
+            // this host has no such data — the server then answers 503).
+            TrafficProvider = _traffic is null ? null : ct => BuildTrafficPayloadAsync(ct),
+            MultiTargetProvider = _multiTargetSamples is null ? null : ct => BuildMultiTargetPayloadAsync(ct),
             Log = LogServerMessage
         });
         try
@@ -364,8 +380,120 @@ public sealed class WebDashboardService
         }
     }
 
+    // ── v2.8.0 (Part E): Live Traffic + Multi-Target payloads ─────────────
+    // The same payload objects ride in every SSE snapshot (fields
+    // "traffic" / "targets") AND are served standalone by the new
+    // GET /api/traffic and GET /api/multi-targets endpoints, so the SPA
+    // renders identical data whichever path delivered it.
+
+    private async Task<object?> BuildTrafficPayloadAsync(CancellationToken ct)
+    {
+        var dispatcher = App.Current?.Dispatcher;
+        if (dispatcher is null) return BuildTrafficPayload();
+        try
+        {
+            var task = dispatcher.InvokeAsync<object?>(BuildTrafficPayload).Task;
+            return await task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+        }
+        catch (Exception ex)
+        {
+            _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                "Dashboard traffic payload build failed: " + ex.Message);
+            return null;
+        }
+    }
+
+    private object? BuildTrafficPayload()
+    {
+        var traffic = _traffic;
+        if (traffic is null) return null;
+        var heatPoints = traffic.ThroughputHistory
+            .Select(b => new ChartPoint(b.Timestamp, b.InBytes + b.OutBytes))
+            .ToList();
+        var (heatValues, heatLabels) = ChartSeriesMath.Heatmap(heatPoints, days: 7);
+        return new
+        {
+            running = traffic.IsRunning,
+            series = new Dictionary<string, IReadOnlyList<double[]>>
+            {
+                ["tin"] = [.. traffic.Throughput.Select(b => new[] { (double)b.Timestamp.ToUnixTimeSeconds(), (double)b.InBytes })],
+                ["tout"] = [.. traffic.Throughput.Select(b => new[] { (double)b.Timestamp.ToUnixTimeSeconds(), (double)b.OutBytes })]
+            },
+            protocols = traffic.ProtocolBars.Select(p => new { label = p.Label, value = p.Value }).ToArray(),
+            destinations = traffic.DestinationBars.Select(p => new { label = p.Label, value = p.Value }).ToArray(),
+            countries = traffic.CountryBars.Select(p => new { label = p.Label, value = p.Value }).ToArray(),
+            heat = new
+            {
+                labels = heatLabels,
+                values = Enumerable.Range(0, heatValues.GetLength(0))
+                    .Select(r => Enumerable.Range(0, 24).Select(c => heatValues[r, c]).ToArray())
+                    .ToArray()
+            }
+        };
+    }
+
+    private async Task<object?> BuildMultiTargetPayloadAsync(CancellationToken ct)
+    {
+        if (_multiTargetSamples is null) return null;
+        // PERSISTED history through the exact chart query (item 6): last
+        // 24 h, capped per target. Unreachable probes ride along as null
+        // values so the web charts render them as gaps + markers.
+        var stored = await _multiTargetSamples.QueryAsync(DateTimeOffset.UtcNow.AddHours(-24), 300);
+        var series = stored.Select(s => (object)new
+        {
+            name = s.Name,
+            host = s.Host,
+            points = s.Points
+                .Select(p => new object?[] { (double)p.Timestamp.ToUnixTimeSeconds(), p.LatencyMs })
+                .ToArray()
+        }).ToArray();
+        // Live status rows come from the view model (UI thread).
+        object? rows = null;
+        var dispatcher = App.Current?.Dispatcher;
+        if (dispatcher is not null)
+        {
+            try
+            {
+                var task = dispatcher.InvokeAsync<object?>(() => _monitoring.MultiTargets
+                    .Select(r => (object)new
+                    {
+                        name = r.Name, host = r.Host, group = r.Group, status = r.Status,
+                        latency = r.LatencyText, lastChecked = r.LastChecked, error = r.Error
+                    }).ToArray()).Task;
+                rows = await task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                    "Dashboard multi-target rows build failed: " + ex.Message);
+            }
+        }
+        return new
+        {
+            latencyWarningMs = _settings.Current.LatencyWarningMs,
+            targets = rows ?? Array.Empty<object>(),
+            series
+        };
+    }
+
     private async Task<object?> BuildSnapshotAsync(CancellationToken ct)
     {
+        // Refresh the cached multi-target payload at most every 10 s; the
+        // store query is a DB read and must not ride every SSE frame.
+        if (_multiTargetSamples is not null
+            && DateTimeOffset.UtcNow - _targetsCacheAt > TimeSpan.FromSeconds(10))
+        {
+            try
+            {
+                _targetsCache = await BuildMultiTargetPayloadAsync(ct);
+                _targetsCacheAt = DateTimeOffset.UtcNow;
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                    "Dashboard multi-target payload refresh failed: " + ex.Message);
+            }
+        }
         var dispatcher = App.Current?.Dispatcher;
         if (dispatcher is null)
             return BuildSnapshot();
@@ -422,7 +550,10 @@ public sealed class WebDashboardService
                 ["jit"] = Series(_monitoring.JitterSeries),
                 ["dns"] = Series(_monitoring.DnsSeries),
                 ["http"] = Series(_monitoring.HttpSeries)
-            }
+            },
+            // v2.8.0 (Part E): chart-parity sections in the same frame.
+            traffic = BuildTrafficPayload(),
+            targets = _targetsCache
         };
     }
 

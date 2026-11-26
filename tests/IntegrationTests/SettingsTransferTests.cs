@@ -12,10 +12,10 @@ public sealed class SettingsTransferTests
     {
         PingCount = 9,
         InternetProbeHost = "9.9.9.9",
-        Notifications = new NotificationSettings
-        {
-            WebhookUrl = "https://hooks.example.com/secret-token"
-        }
+        SnmpDevices =
+        [
+            new SnmpDevice { Name = "core-switch", Host = "192.168.1.2", Community = "secret-token" }
+        ]
     };
 
     [Fact]
@@ -25,7 +25,7 @@ public sealed class SettingsTransferTests
         var imported = SettingsTransfer.Import(exported, "correct horse");
         Assert.Equal(9, imported.PingCount);
         Assert.Equal("9.9.9.9", imported.InternetProbeHost);
-        Assert.Equal("https://hooks.example.com/secret-token", imported.Notifications.WebhookUrl);
+        Assert.Equal("secret-token", Assert.Single(imported.SnmpDevices).Community);
     }
 
     [Fact]

@@ -98,6 +98,65 @@ public sealed class DashboardAssetsTests
     }
 
     [Fact]
+    public void Html_HasLiveTrafficSectionWithTheFullChartSet()
+    {
+        // v2.8.0 Part E: the Live Traffic section exists with the Part D
+        // chart set (multi-series throughput, protocol donut, destination
+        // + GeoIP country bars, hour-of-day heatmap).
+        var html = DashboardAssets.Html;
+        Assert.Contains("data-view=\"traffic\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"view-traffic\"", html, StringComparison.Ordinal);
+        foreach (var id in new[] { "c-tput", "c-proto", "c-dest", "c-country", "c-heat" })
+            Assert.Contains($"id=\"{id}\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Html_HasMultiTargetSectionAndArcGauge()
+    {
+        // v2.8.0 items 11/17: the monitoring view carries the multi-target
+        // grid + overlay canvas, and the dashboard carries the arc gauge.
+        var html = DashboardAssets.Html;
+        Assert.Contains("id=\"mtTable\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"c-mt\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"c-gauge\"", html, StringComparison.Ordinal);
+        Assert.Contains("drawGauge", html, StringComparison.Ordinal);
+        Assert.Contains("drawMulti", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Html_RangeSelectorMatchesTheDesktopRanges()
+    {
+        // v2.8.0 item 13: 1m / 5m / 1h / 24h on both surfaces.
+        var html = DashboardAssets.Html;
+        foreach (var mins in new[] { "1", "5", "60", "1440" })
+            Assert.Contains($"data-mins=\"{mins}\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Html_ChartPaletteMatchesTheCoreSingleSource()
+    {
+        // v2.8.0 Part D single-source rule: the SPA's literal palette (JS
+        // PAL/HEAT arrays + CSS tokens) must equal Core ChartPalette's
+        // values, so desktop and web can never drift apart silently.
+        var html = DashboardAssets.Html;
+        foreach (var hex in NetworkDiagnostic.Core.Statistics.ChartPalette.SeriesHex)
+            Assert.Contains(hex, html, StringComparison.Ordinal);
+        foreach (var hex in NetworkDiagnostic.Core.Statistics.ChartPalette.HeatRampHex)
+            Assert.Contains(hex, html, StringComparison.Ordinal);
+        Assert.Contains(NetworkDiagnostic.Core.Statistics.ChartPalette.TextDarkHex, html, StringComparison.Ordinal);
+        Assert.Contains(NetworkDiagnostic.Core.Statistics.ChartPalette.TextLightHex, html, StringComparison.Ordinal);
+        Assert.Contains(NetworkDiagnostic.Core.Statistics.ChartPalette.GridDarkHex, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Html_FaVariantHasTheLiveTrafficNav()
+    {
+        var fa = DashboardAssets.ForLanguage("fa");
+        Assert.Contains("ترافیک زنده", fa, StringComparison.Ordinal);
+        Assert.Contains("\"Inbound\": \"ورودی\"", fa, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ServiceWorker_UsesCurrentCacheName()
     {
         // Cache name bumped v2 -> v3 in v2.3.0 (the activate handler deletes
@@ -204,6 +263,32 @@ public sealed class StringsDictionaryParityTests
         Assert.True(onlyEn.Count == 0 && onlyFa.Count == 0,
             $"Dictionary key parity broken. Only in en: [{string.Join(", ", onlyEn)}]; " +
             $"only in fa: [{string.Join(", ", onlyFa)}]");
+    }
+
+    /// <summary>v2.8.0 (item 24): the in-app HTTPS certificate-trust guide —
+    /// its strings exist in BOTH dictionaries and the Settings page's
+    /// dashboard section actually surfaces them.</summary>
+    [Fact]
+    public void CertTrustGuide_StringsExistInBothDictionaries_AndSettingsPageUsesThem()
+    {
+        var root = FindRepoRoot();
+        var themes = Path.Combine(root, "src", "NetworkDiagnostic.GUI", "Themes");
+        string[] guideKeys =
+        [
+            "Str.Settings.CertTrustGuide", "Str.Settings.CertTrustGuideWhy",
+            "Str.Settings.CertTrustGuideVerify", "Str.Settings.CertTrustGuideWindows",
+            "Str.Settings.CertTrustGuideAndroid", "Str.Settings.CertTrustGuideIos",
+        ];
+        foreach (var file in new[] { "Strings.en.xaml", "Strings.fa.xaml" })
+        {
+            var keys = LoadKeys(Path.Combine(themes, file));
+            foreach (var key in guideKeys)
+                Assert.True(keys.Contains(key), $"{file} is missing {key}");
+        }
+        var page = File.ReadAllText(Path.Combine(root,
+            "src", "NetworkDiagnostic.GUI", "Controls", "SettingsPage.xaml"));
+        foreach (var key in guideKeys)
+            Assert.Contains(key, page);
     }
 
     [Fact]

@@ -12,6 +12,8 @@
             <TextBlock Text="{DynamicResource Str.Nav.SystemStatus}" Style="{StaticResource PageTitle}"/>
             <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" Content="{DynamicResource Str.Refresh}"
                     VerticalAlignment="Top" Margin="4,0"/>
+            <Button DockPanel.Dock="Right" Command="{Binding CopyDiagnosticsBundleCommand}" Content="{DynamicResource Str.Status.CopyBundle}"
+                    VerticalAlignment="Top" Margin="4,0"/>
         </DockPanel>
         <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
             <Grid>
@@ -20,6 +22,10 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -45,6 +51,14 @@
                 <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding DatabaseStatus}" FontSize="12.5" Margin="0,2"/>
                 <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource Str.Status.DatabaseSize}" FontSize="12.5" Margin="0,2"/>
                 <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding DatabaseSize}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource Str.Status.TrafficHealth}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding TrafficHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="9" Grid.Column="0" Text="{DynamicResource Str.Status.ToolsHealth}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding ToolsHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="10" Grid.Column="0" Text="{DynamicResource Str.Status.CaptureConstruction}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="10" Grid.Column="1" Text="{Binding CaptureConstruction}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="11" Grid.Column="0" Text="{DynamicResource Str.Status.InspectorHealth}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="11" Grid.Column="1" Text="{Binding InspectorHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
             </Grid>
         </Border>
         <TextBlock Grid.Row="2" Text="{DynamicResource Str.Status.RecentErrors}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>

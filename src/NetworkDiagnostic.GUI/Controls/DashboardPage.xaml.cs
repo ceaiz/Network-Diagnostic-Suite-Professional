@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Threading;
+using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Visualization.Controls;
 
@@ -61,7 +62,20 @@ public partial class DashboardPage : UserControl
         var points = new List<TimePoint>(snapshot.Times.Length);
         for (var i = 0; i < snapshot.Times.Length; i++)
             points.Add(new TimePoint(snapshot.Times[i], snapshot.Values[i]));
-        LatencyChart.SetTimeSeries("Internet latency (ms)", "ms", [new TimeSeries("Latency", points)]);
+        // v2.8.0 (item 15): the dashboard's latency chart uses the same
+        // min/avg/max band as the Monitoring page (150 ms default warning
+        // threshold line — the AppSettings default; the Monitoring page
+        // reads the live setting).
+        if (points.Count >= 2)
+        {
+            var band = ChartSeriesMath.BucketBand(
+                [.. points.Select(p => new ChartPoint(p.Time, p.Value))], 60);
+            LatencyChart.SetBand("Internet latency (ms)", "ms", band, threshold: 150);
+        }
+        else
+        {
+            LatencyChart.SetTimeSeries("Internet latency (ms)", "ms", [new TimeSeries("Latency", points)]);
+        }
     }
 }
 

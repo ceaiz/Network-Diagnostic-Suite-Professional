@@ -1,16 +1,5 @@
 namespace NetworkDiagnostic.Core.Options;
 
-/// <summary>How the generic webhook channel (v2.0.0) shapes its JSON payload.</summary>
-public enum WebhookFormat
-{
-    /// <summary>Plain JSON object: { text, title, severity, timestamp } — accepted by most endpoints.</summary>
-    Generic,
-    /// <summary>Discord webhook shape: { content }.</summary>
-    Discord,
-    /// <summary>Slack incoming-webhook shape: { text }.</summary>
-    Slack
-}
-
 /// <summary>Probe kind for a multi-target monitoring entry (v2.0.0).
 /// <see cref="TcpPort"/> was added in v2.1.0.</summary>
 public enum MonitorTargetKind
@@ -101,8 +90,8 @@ public enum SnmpPrivProtocol
 }
 
 /// <summary>One SNMP-polled device (router/switch, v2.0.0). The community string is a
-/// credential: it is DPAPI-protected at rest by the settings service, like the
-/// webhook URL. SNMP v3 (auth/privacy) was added in v2.1.0; the v3 passwords
+/// credential: it is DPAPI-protected at rest by the settings service.
+/// SNMP v3 (auth/privacy) was added in v2.1.0; the v3 passwords
 /// get the same DPAPI protection as the community string.</summary>
 public sealed class SnmpDevice
 {

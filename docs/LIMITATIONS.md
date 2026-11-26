@@ -2,6 +2,13 @@
 
 Honest, verifiable limitations — the application never claims more than it measures.
 
+**2.8.0 zero-out (item 25):** every entry in this file has been re-audited for
+2.8.0 and carries a disposition. Entries that were fixed are gone from the
+body and listed under "Resolved in 2.8.0" at the end; every entry that
+remains is **permanent** — an inherent property of the platform, the
+protocol, a third-party service, or a deliberate design decision — and says
+why. No entry is left open-ended.
+
 ## Platform
 
 - The GUI runs on **Windows 10/11 only** (WPF). Non-Windows machines can build and run the test
@@ -15,13 +22,42 @@ Honest, verifiable limitations — the application never claims more than it mea
   decompression pass on every cold launch was **removed for 2.5.0** (the 2.5.0 setup is
   102,177,715 bytes — about 30 MB *smaller* than 2.4.0's, because NSIS compresses the
   uncompressed payload better). Since 2.6.0 each launch also records one explicit
-  "main window ready in N ms from process start" line in the Diagnostics Log, and the
-  Windows CI GUI-performance suite measures startup-critical initialization in-process;
-  that is an initialization proxy, **not** a cold-start measurement, and no cross-machine
-  cold-start number is claimed.
+  "main window ready in N ms from process start" line in the Diagnostics Log.
+  **Disposition of the STARTUP INIT elevation (2.8.0, item 23): not a product
+  limitation — a measurement artifact.** The CI suite's STARTUP INIT line is an
+  in-process initialization proxy measured inside an already-warm test host on a
+  shared runner; its 2.7.0 elevation (3,141.9 ms vs 992.0 ms for 2.6.0) prices host
+  warm-up and runner contention, not app code. The true non-UI init path, measured
+  by the fresh-process `ColdStartHost` harness in 2.8.0, is 106–146 ms (fresh DB) /
+  90–97 ms (warm) in-process on sandbox CPU. What remains genuinely unmeasured
+  off Windows — **permanently**, because no WPF runtime exists there — is the WPF
+  cold-start segment (window creation, XAML, first render); on Windows it is
+  measured per launch by the app's own StartupTimeline and by the CI
+  GuiPerformance suite. No cross-machine cold-start number is claimed.
 
 ## Diagnostics
 
+- **v2.7.1 hardening verification boundary — disposition (2.8.0): mitigated,
+  with a visible-failure guarantee; final settlement is the 2.8.0 RC smoke
+  test.** The two v2.7.0 regressions (Live Traffic dead; Tools dead) could
+  not be reproduced in the packaging sandbox or from the code as a
+  deterministic failure: the full DI composition resolves through the app's
+  real registration code path, and the real capture pipeline passes
+  end-to-end tests with synthetic frames. The Live Traffic fix removes a
+  proven silent-death mechanism (unguarded per-packet processing could fault
+  the capture loop task unobserved while the service kept reporting itself
+  running) by hardening, with regression tests; the Tools fix removes the
+  silence (banner + Diagnostics Log + startup self-check + per-tool CI
+  smoke tests) without a single root-cause line having been identified —
+  the original trigger remains **unidentified**, and this entry does not
+  pretend otherwise. What 2.8.0 guarantees instead: if either section ever
+  fails again, it fails **visibly** — an in-section error banner, a
+  Diagnostics Log entry, and the System Status health rows + diagnostics
+  bundle carry the evidence. Both fixes ship in 2.8.0 marked **fixed by
+  hardening — pending owner verification**; the settlement is the RC smoke
+  gate (`docs/OWNER-SMOKE-CHECKLIST.md`, items 2–3) run on the installed RC
+  build before tagging — the manual check the owner waived for 2.7.1 on
+  2026-11-26 is not waived for 2.8.0.
 - **ICMP failure is not proof of unreachability.** Firewalls commonly drop ICMP; ping/LAN/MTU
   results state this explicitly.
 - **Traceroute gaps are common.** Routers that drop ICMP time-exceeded appear as timeout hops;
@@ -104,6 +140,12 @@ Honest, verifiable limitations — the application never claims more than it mea
 - Interactive chart export (PNG/SVG) uses ScottPlot's exporters. SVG export depends on the chart
   contents and may be unsupported for some plots; the button surfaces the error instead of failing
   silently.
+- **Desktop chart gradient fills are an approximation — permanent for this
+  ScottPlot version.** ScottPlot 5.0.47's `FillStyle` has no native gradient,
+  so the desktop area-fill gradient is rendered as layered alpha bands (5
+  `FillY` bands) that approximate a fade. The web dashboard's canvas charts
+  use true linear gradients. This changes only if a future ScottPlot version
+  adds native gradient fills and the app upgrades to it.
 - The Comparison report compares aggregate statistics of any two sessions selected on the
   Reports page (1.9.0; before, it always used the two most recent).
 
@@ -127,7 +169,10 @@ Honest, verifiable limitations — the application never claims more than it mea
   commands when the bind fails, and also possibly a URL ACL for the wildcard
   prefix). The certificate is **self-signed**: every browser/device shows a trust
   warning until the user explicitly trusts it, and PWA install prompts on LAN
-  devices generally require that trust step. There is no ACME/public-CA support.
+  devices generally require that trust step. There is no ACME/public-CA support —
+  **permanent until a public-CA flow is built**; the self-signed design is the
+  shipped behaviour. Since 2.8.0 the Settings dashboard section carries an
+  in-app, localized guide to performing that trust step.
   (2.2.0 also fixed the 2.1.0 defect in which a malformed `<script>` tag in the
   served page silently killed every dashboard button; the service worker cache
   was bumped with stale-cache cleanup so an old cached shell cannot return.)
@@ -149,9 +194,10 @@ Honest, verifiable limitations — the application never claims more than it mea
 
 - Since 1.8.0, notification credentials were stored
   DPAPI-protected (CurrentUser scope) in `settings.json`, never in plain text; since 2.6.0
-  the Telegram token and SMTP password no longer exist (the features were removed), and the
-  remaining protected values are the webhook URL and SNMP credentials. Since 2.0.0 the
-  webhook URL and SNMP community strings get the same protection, and since 2.1.0 the
+  the Telegram token and SMTP password no longer exist (the features were removed), and
+  since **2.8.0 the webhook URL no longer exists either** (the channel was removed) — the
+  remaining protected values are the SNMP credentials only. Since 2.0.0 the
+  SNMP community strings get the same protection, and since 2.1.0 the
   SNMP v3 auth/privacy passwords do too. DPAPI ties the
   protected values to the Windows user account: copying `settings.json` to another machine or
   another user makes those credentials unreadable, and the app treats them as empty
@@ -166,7 +212,10 @@ Honest, verifiable limitations — the application never claims more than it mea
 - **Multi-target monitoring** probes with ICMP ping, a single HTTP request, or (since
   2.1.0) a TCP connect per target; it is an availability/latency watch, not a per-target
   deep diagnostic. A target behind an ICMP-filtering firewall shows Down even when its
-  services are up — prefer an HTTP or TCP target there. The **smart outage alert**
+  services are up — prefer an HTTP or TCP target there. (Since 2.8.0 per-target
+  samples persist in `multi_target_samples` and feed the desktop/web charts;
+  before 2.8.0 a FOREIGN KEY fault silently blocked that persistence — see
+  "Resolved in 2.8.0".) The **smart outage alert**
   (2.1.0) is a heuristic over one probe round (≥3 targets, ≥60% down): it labels the
   event "likely ISP/uplink", it does not prove where the fault is.
 - **SNMP** is read-only: **v2c**, plus **v3 (USM)** since 2.1.0 with MD5/SHA-1/SHA-256
@@ -186,13 +235,18 @@ Honest, verifiable limitations — the application never claims more than it mea
   Linux CI, dev machines); in the Linux packaging sandbox UDP is blocked entirely
   (even loopback `sendto` returns EPERM), so the exchange cannot complete there —
   its message handling was validated at byte level instead. It has **not** been
-  verified against physical SNMP hardware (the maintainer has none). The older
+  verified against physical SNMP hardware (the maintainer has none).
+  **Disposition: permanent until real hardware exists** — the simulator +
+  byte-level validation is the strongest verification available without a
+  device, and no stronger claim is made. The older
   env-gated test (`NDSP_SNMP_TEST_AGENT`) still exists for polling an externally
-  provisioned agent through the same production path.
-- **Removed in 2.6.0: Telegram, email alerts, plugins.** The Telegram bot and its
-  /status /targets /report commands, the SMTP email alert channel, and the plugin
-  system (manifests + runner) no longer exist. The remaining alert channels are
-  in-app alerts, generic webhooks, and Windows desktop notifications with optional
+  provisioned agent through the same production path, so the day hardware
+  appears, the live check is one environment variable away.
+- **Removed in 2.6.0: Telegram, email alerts, plugins. Removed in 2.8.0: webhooks.**
+  The Telegram bot and its /status /targets /report commands, the SMTP email alert
+  channel, the plugin system (manifests + runner), and the generic webhook alert
+  channel no longer exist. The remaining alert channels are
+  in-app alerts and Windows desktop notifications with optional
   sound. Settings files written by older versions still load: the removed sections
   are ignored on load and never written back. The scheduled weekly report is now a
   **local PDF only** — it is saved to a folder you choose and is never sent.
@@ -208,23 +262,28 @@ Honest, verifiable limitations — the application never claims more than it mea
   can look "new" repeatedly. The first poll after enabling establishes the
   baseline silently. Departed devices are reported once and pruned from the
   baseline, so a device that returns later is reported as new again.
-- **Topology snapshots** (2.2.0) store the graph model (not a picture); the diff
-  matches devices by MAC, then IP, and ignores layout positions. A snapshot taken
-  before a discovery-coverage change (different subnet/settings) can legitimately
-  show many "changes" that are really coverage differences.
+- **Topology snapshots** were removed with the Topology section in 2.7.0; this
+  entry is retained only as the removal record. (The historical
+  `topology_snapshots` table stays in the schema so existing databases keep
+  loading.)
 - **Speed-test baseline alerts** (2.2.0) compare against the median of the user's
   own previous scheduled runs (needs at least 2); a third-party endpoint change,
   throttling, or a plan change moves the baseline over time. It is a quality
   signal, not proof of ISP fault.
 - **DNS over HTTPS/TLS + leak check** (2.2.0): DoH/DoT exist only for the catalog
   providers with published endpoints (Cloudflare, Google, Quad9); Shecan, Electro
-  and Radar publish none and are never given invented endpoints. The **leak check**
-  compares the answers of the configured adapter DNS servers with the OS
-  system-resolver path for one probe name: it can flag that *something else*
-  answers system queries, but it cannot observe the egress resolver used by
-  upstream forwarders (router/ISP), so "Consistent" means "no local evidence of
-  a leak", not a guarantee — a true egress verdict would need an authoritative
-  log server the app does not operate.
+  and Radar publish none and are never given invented endpoints — **permanent**,
+  because the missing endpoints are the providers' to publish. The **leak check**
+  has two halves. The answer-comparison half compares the answers of the
+  configured adapter DNS servers with the OS system-resolver path for one probe
+  name: it can flag that *something else* answers system queries. Since **2.8.0**
+  the **egress half** closes the old gap: a `myaddr`-style probe reads the
+  egress resolver seen for the system path and for each configured server, and
+  a mismatch is reported as a leak. Residual boundary — **permanent**: when the
+  egress probe itself fails or returns nothing parseable, the verdict is
+  "Inconclusive", never "no leak"; and "Consistent" still means "no evidence of
+  a leak on either half", not a guarantee about forwarders beyond the egress
+  resolver the probe observes.
 - **Windows Service host** (`NetworkDiagnostic.Service`): runs the monitoring
   engine, multi-target monitor, notifications, device watcher,
   scheduled speed tests and the dashboard headlessly. Since 2.3.0 it serves the
@@ -251,9 +310,18 @@ Honest, verifiable limitations — the application never claims more than it mea
   at `Service\README-SERVICE.txt`, which exists only when the optional
   Service component was installed; with the component deselected, ticking
   that box would try to open a missing file. DPAPI CurrentUser
-  secrets (bot token, passwords) are unreadable under a different service account
+  secrets (SNMP credentials, passwords) are unreadable under a different service account
   (e.g. LocalSystem): run the service under the same user account as the GUI for
   settings parity, and note session-0 has no UI/tray/widget.
+  **Dashboard providers (2.8.0 disposition):** the Service host wires **no**
+  traffic or multi-target-history provider — it has no capture pipeline or
+  Traffic Inspector view-model — so in the Service host the dashboard's
+  `GET /api/traffic` and `GET /api/multi-targets` endpoints answer **503**
+  and the SPA's Live Traffic section and multi-target history stay empty.
+  This is declared, not silent (the endpoints state it), and is **permanent
+  for the 2.8.0 scope**: Live Traffic parity is a GUI-host feature; wiring a
+  headless capture provider into the Service host is future work, not a
+  2.8.0 claim.
 - **Packet capture** needs the **Npcap** driver on Windows for the SharpPcap backend; without
   it, the fallback is a raw-socket capture that records **IP packets only** (no Ethernet
   headers, `LINKTYPE_RAW`) and requires running the app elevated. Captures are bounded
@@ -300,13 +368,18 @@ Honest, verifiable limitations — the application never claims more than it mea
   with the exact `NetworkDiagnosticSuite-Setup-<version>.exe` + `.sha256` asset pair, and only
   after the user explicitly downloads and then explicitly launches; a checksum mismatch
   deletes the download. The installer itself is not code-signed (see the signing note in
-  `docs/RELEASING.md`), so Windows SmartScreen may still warn.
+  `docs/RELEASING.md`), so Windows SmartScreen may still warn. **Code signing —
+  disposition: PERMANENT until the owner provides a certificate.** The signing
+  step exists in the installer workflow, commented and ready; it stays off
+  because the repository holds no certificate and none may be committed. The
+  moment the owner supplies a real `.pfx` (via the `SIGNING_PFX` /
+  `SIGNING_PFX_PASSWORD` secrets), this entry closes with no code change.
 - **GUI localization** (`GuiLanguage`, 2.0.0) covers the window chrome, navigation, Dashboard
   and Settings; since 2.1.0 the deep pages' XAML-declared strings are in the dictionaries
   too, so Persian mode covers the pages' labels, headers and buttons. Since 2.2.0
   the floating mini widget and the main view models' status/toast text use the
   dictionaries, and since 2.3.0 (**834 keys per dictionary**, parity- and
-  placeholder-verified; **877 since 2.4.0**, +43 for the Traffic Inspector; **898 since 2.5.0**, +21 for the Traffic error/filter/export strings; **963 since 2.6.0**, net of the removed features' keys and the new Inspector/smart-brain strings; **958 since 2.7.0**, net of the Topology/Analysis removals and the health-bar/palette/profiles/System Status strings) so do the Tools view model's tool-output surface (the
+  placeholder-verified; **877 since 2.4.0**, +43 for the Traffic Inspector; **898 since 2.5.0**, +21 for the Traffic error/filter/export strings; **963 since 2.6.0**, net of the removed features' keys and the new Inspector/smart-brain strings; **958 since 2.7.0**, net of the Topology/Analysis removals and the health-bar/palette/profiles/System Status strings; **969 since 2.7.1**, +11 for the banner/health/bundle strings; **975 since 2.8.0**, net of the removed webhook keys and the new chart-title + certificate-trust-guide strings) so do the Tools view model's tool-output surface (the
   template-built lines of its ~168 `Append(...)` sites) and tool catalogue, the
   Dashboard/History/Reports/Timeline/About runtime strings,
   Diagnostics stage/result text, and the gateway-target warnings.
@@ -367,12 +440,16 @@ Honest, verifiable limitations — the application never claims more than it mea
 - **Desktop notifications** use the tray icon's balloon (no OS toast registration), and
   the alert sound is a system sound; both fire only for Warning/Critical alerts and can
   be toggled in Settings. In the Windows Service host (session 0) there is no desktop:
-  anomaly alerts there go to the event record and the webhook channel only.
+  anomaly alerts there go to the event record only (the webhook channel they
+  formerly also used was removed in 2.8.0).
 - **WPF runtime behaviour of the 2.6 UI** (dissection tree, conversations grid, stream
   panes, gauge/step-line rendering, global-search interaction, Q&A card, tray balloon,
   dialogs) was verified by compilation, asset tests and unit tests of all pure logic in
   the packaging sandbox; the WPF runtime does not exist there, so on-screen behaviour
   is exercised by the Windows CI job and the maintainer's machine, not claimed from here.
+  **Disposition: permanent sandbox boundary** — the same applies to the 2.7/2.8 UI
+  (arc gauges, band/heatmap charts, web-parity views): on-screen settlement is
+  the Windows CI run plus the RC smoke gate, never a sandbox claim.
 
 ## Verification boundary
 
@@ -445,3 +522,51 @@ Honest, verifiable limitations — the application never claims more than it mea
   proxy, not a cold-start measurement (see TESTING.md for the full measured
   lines and the run-to-run variance notes). PDFsharp remains on 6.2.2: PR #29
   (6.5.0) is still open and was never fully green.
+- **At v2.8.0 packaging time** this tree was compiled with the .NET 10 SDK in the Linux
+  packaging sandbox (**0 warnings / 0 errors**) and verified locally with the
+  standalone xUnit console runner: **779/779 unit tests, 42/42 GUI asset
+  tests, 2/2 performance tests**, and integration **67 passing + 31
+  environmental failures** of 98 (the loopback set: 30 dashboard-HTTP cases
+  incl. the 4 new chart-endpoint cases + 1 SNMP live-agent case).
+  **Sandbox-environment test failures are not a product limitation** — the
+  sandbox blocks loopback listeners outright; the same cases run on Windows
+  CI, where run #133 (PR #32) passed the full 2.8.0 suite — **950 tests,
+  0 failures**, incl. GuiPerformanceTests 29/29
+  (`StyledCharts_RenderWithinBudget` p95 57.78 ms against the 250 ms
+  budget, `GaugeAxisTests`, `ChartOverhaulTests`, composition/smoke/e2e).
+  On-screen behaviour is settled by the RC smoke gate before tagging.
+  **PR #29 (PDFsharp 6.5.0) — disposition: external, pending owner decision.**
+  It remains open and was never fully green, so 2.8.0 builds against
+  PDFsharp 6.2.2. The live-verification sequence, when the owner decides:
+  (1) the PR's CI must go fully green on its own branch; (2) merge; (3) on
+  the merged build, generate every PDF report type from real data and open
+  each file; only then is the bump considered verified. Until that sequence
+  runs, PDFsharp stays on 6.2.2 by decision, not by oversight.
+
+## Resolved in 2.8.0 (no longer limitations)
+
+- **STARTUP INIT elevation** — investigated (item 23): a measurement artifact
+  of the in-process CI proxy, not a product limitation. See the cold-start
+  entry under Platform for the ColdStartHost numbers; the WPF cold-start
+  segment stays CI-measured, as stated there.
+- **Sleep-based test flake risk** — the one 2.7.0 CI failure was de-flaked
+  before run #127; in 2.8.0 (item 22) the remaining sleep-based
+  `MonitoringEngineTests` waits were converted to poll-based
+  `WaitUntilAsync`. No sleep-based timing assertion remains in that suite.
+- **Multi-Target FOREIGN KEY fault + empty charts** — sessionless events
+  recorded `session_id = 0` and FK-failed; fixed by recording NULL, and
+  per-target samples now persist (`multi_target_samples`, schema v5) and
+  feed the desktop overlay chart, grid sparklines and web history.
+- **Gauge/date-axis chart error** — a reused plot's DateTime axis made the
+  gauge/bar renderers throw; fixed by restoring a numeric bottom axis, and
+  chart failures now route to the Diagnostics Log + inline text instead of
+  the Unexpected-error popup.
+- **Webhook credential surface** — the webhook channel (and its DPAPI URL)
+  was removed entirely in 2.8.0; the credential-protection entry above now
+  covers SNMP credentials only.
+- **DNS leak check egress gap** — the 2.2.0 entry's "cannot observe the
+  egress resolver" gap is closed by the 2.8.0 egress probe; the residual
+  inconclusive-on-probe-failure boundary is stated in the entry above.
+- **Service-host dashboard parity gap (traffic/targets)** — not fixed, but
+  no longer implicit: declared in the Service-host entry above as permanent
+  for the 2.8.0 scope, with the endpoints answering an explicit 503.

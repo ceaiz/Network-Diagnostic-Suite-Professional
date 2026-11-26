@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Services;
+using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Network;
@@ -236,6 +237,80 @@ public sealed class RenderingPerformanceTests
                 protocolChart.SetPie("Protocol share (bytes)", ProtocolData());
                 destinationChart.SetBars("Top destinations (bytes)", "bytes", DestinationData());
             }
+        });
+    }
+
+    /// <summary>
+    /// v2.8.0 (Part D): the NEW styled chart content — arc gauge, min/avg/max
+    /// band with threshold + markers, heatmap, and a 6-series multi-target
+    /// overlay with gradient fills + smoothing + animation — must render
+    /// inside the same GuiPerformance budget as the pre-overhaul charts
+    /// (CHART RENDER p95 &lt; 250 ms). Measured exactly like the Inspector
+    /// test above: real ChartViews in a real window, full renders.
+    /// </summary>
+    [Fact]
+    public void StyledCharts_RenderWithinBudget()
+    {
+        RunOnSta(() =>
+        {
+            var gaugeChart = new ChartView();
+            var bandChart = new ChartView();
+            var heatChart = new ChartView();
+            var overlayChart = new ChartView();
+            var panel = new System.Windows.Controls.StackPanel();
+            panel.Children.Add(gaugeChart);
+            panel.Children.Add(bandChart);
+            panel.Children.Add(heatChart);
+            panel.Children.Add(overlayChart);
+            var window = new Window
+            {
+                Content = panel,
+                Width = 1000,
+                Height = 900,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false
+            };
+            window.Show();
+            PumpDispatcher();
+
+            var baseTime = DateTimeOffset.UtcNow.AddMinutes(-10);
+            List<BandPoint> BandData(int shift) => ChartSeriesMath.BucketBand(
+                [.. Enumerable.Range(0, 300).Select(i => new ChartPoint(
+                    baseTime.AddSeconds(i * 2), 30 + (i + shift) % 11 * 14))], 60).ToList();
+            (double[,] Values, IReadOnlyList<string> Labels) HeatData() => ChartSeriesMath.Heatmap(
+                [.. Enumerable.Range(0, 500).Select(i => new ChartPoint(
+                    baseTime.AddHours(i % 72).AddMinutes(i), 1_000 + i % 9 * 2_000))], days: 4);
+            List<TimeSeries> OverlayData(int shift) =>
+                [.. Enumerable.Range(0, 6).Select(t => new TimeSeries($"target{t}",
+                    [.. Enumerable.Range(0, 120).Select(i => new TimePoint(
+                        baseTime.AddSeconds(i * 5), 15 + t * 9 + (i + shift) % 7 * 12))]))];
+
+            void RenderAll(int shift)
+            {
+                gaugeChart.SetGauge("Current latency (gauge)", "Latency", 40 + shift * 3, 500);
+                bandChart.SetBand("Internet latency (ms)", "ms", BandData(shift), threshold: 100,
+                    markers: [new ChartEventMarker(baseTime.AddMinutes(3), "Disconnect")]);
+                var (values, labels) = HeatData();
+                heatChart.SetHeatmap("Traffic heatmap (bytes)", values, labels);
+                overlayChart.SetTimeSeries("Multi-target latency (ms)", "ms", OverlayData(shift), threshold: 150);
+            }
+
+            RenderAll(0);
+            PumpDispatcher();
+
+            var samples = new List<double>();
+            for (var iteration = 1; iteration <= 30; iteration++)
+            {
+                var watch = Stopwatch.StartNew();
+                RenderAll(iteration);
+                PumpDispatcher();
+                watch.Stop();
+                samples.Add(watch.Elapsed.TotalMilliseconds);
+            }
+            window.Close();
+            var (avg, p95, max) = Stats(samples);
+            RecordPerfLine($"CHART RENDER STYLED (v2.8 arc gauge + band + heatmap + 6-series overlay, per tick): avg {avg:F2} ms, p95 {p95:F2} ms, max {max:F2} ms over {samples.Count} renders");
+            Assert.True(p95 < 250, $"Styled chart render p95 too slow: {p95:F2} ms");
         });
     }
 

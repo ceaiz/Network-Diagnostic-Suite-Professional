@@ -18,6 +18,7 @@ using NetworkDiagnostic.Infrastructure.Settings;
 using NetworkDiagnostic.Monitoring;
 using NetworkDiagnostic.Network;
 using NetworkDiagnostic.Reporting;
+using NetworkDiagnostic.Visualization.Controls;
 
 namespace NetworkDiagnostic.GUI;
 
@@ -92,125 +93,9 @@ public partial class App : Application
         }
 
         var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetworkDiagnosticSuiteProfessional");
-        var services = new ServiceCollection();
-        services.AddLogging(builder =>
-        {
-            builder.SetMinimumLevel(LogLevel.Information);
-            builder.AddProvider(new JsonFileLoggerProvider(Path.Combine(appData, "logs")));
-        });
-        services.AddSingleton<IDatabase>(sp => new Database(Path.Combine(appData, "data.db"),
-            sp.GetRequiredService<ILogger<Database>>()));
-        services.AddSingleton<ISessionStore, SessionRepository>();
-        // Interface registrations forward to the single concrete singleton instance so that
-        // every consumer (GUI and engine) shares exactly one repository per store.
-        services.AddSingleton<MeasurementWriter>();
-        services.AddSingleton<IMeasurementPersistence>(sp => sp.GetRequiredService<MeasurementWriter>());
-        services.AddSingleton<EventRepository>();
-        services.AddSingleton<IEventRecorder>(sp => sp.GetRequiredService<EventRepository>());
-        // v2.2.0: factory registration so JsonSettingsService receives the
-        // diagnostics log — that activates SecretProtection.OnError wiring, so
-        // a DPAPI-unprotect failure (a secret silently becoming "") is visible
-        // in the Diagnostics Log page instead of failing silently.
-        services.AddSingleton<ISettingsService>(sp =>
-            new JsonSettingsService(null, null, sp.GetRequiredService<AppDiagnosticsLog>()));
-        // App diagnostics log (v2.2.0): the in-memory record of dashboard /
-        // notification / multi-target / discovery events
-        // that used to fail silently; shown on the Diagnostics Log page.
-        services.AddSingleton<AppDiagnosticsLog>();
-        // Alert notifications (generic webhook). The factory form is used so
-        // no HttpClient registration is needed: the service creates its own client
-        // and reads the current settings on every send.
-        services.AddSingleton<INotificationService>(sp =>
-            new NotificationService(sp.GetRequiredService<ISettingsService>(), null,
-                sp.GetRequiredService<AppDiagnosticsLog>()));
-        // v2.6.0 (Phase 2/3 GUI wiring): smart-brain composition. The baseline
-        // provider is a caching wrapper over the Infrastructure repository;
-        // constructing it touches no database (learning is lazy and a failed
-        // refresh keeps the last snapshot / returns null), so the engines stay
-        // fully functional — just anomaly-silent — if the DB is unavailable.
-        // MonitoringEngine and MultiTargetMonitor pick the detector + provider
-        // up through their optional constructor parameters.
-        services.AddSingleton<IBaselineSource>(sp => new BaselineRepository(
-            sp.GetRequiredService<IDatabase>()));
-        services.AddSingleton<IBaselineProvider>(sp => new CachedBaselineProvider(
-            sp.GetRequiredService<IBaselineSource>()));
-        services.AddSingleton<AnomalyDetector>();
-        // History Q&A (Phase 2): template service over the Infrastructure
-        // history-query repository; HistoryViewModel injects it.
-        services.AddSingleton<HistoryQuestionService>(sp => new HistoryQuestionService(
-            new HistoryQueryRepository(sp.GetRequiredService<IDatabase>())));
-        // Desktop notifications + alert sound (Phase 3 item 5): GUI-only —
-        // the tray is attached in CompleteGuiStartupAsync once it exists.
-        services.AddSingleton<DesktopNotificationService>();
-
-        services.AddSingleton<IPingService, PingService>();
-        services.AddSingleton<DnsCache>();
-        services.AddSingleton<DnsService>();
-        services.AddSingleton<IDnsService>(sp => sp.GetRequiredService<DnsService>());
-        services.AddSingleton<ITracerouteService>(sp => new TracerouteService(sp.GetRequiredService<DnsService>()));
-        services.AddSingleton<ITcpPortService, TcpPortService>();
-        services.AddSingleton<IHttpProbeService, HttpProbeService>();
-        services.AddSingleton<IBandwidthTestService, BandwidthTestService>();
-        services.AddSingleton<IPathMtuService, PathMtuService>();
-        services.AddSingleton<NetworkInventoryService>();
-        services.AddSingleton<INetworkInventoryService>(sp => sp.GetRequiredService<NetworkInventoryService>());
-        services.AddSingleton<LanDiscoveryService>(sp => new LanDiscoveryService(
-            sp.GetRequiredService<INetworkInventoryService>(), sp.GetRequiredService<DnsService>()));
-        services.AddSingleton<ILanDiscoveryService>(sp => sp.GetRequiredService<LanDiscoveryService>());
-        // v2.0.0 backend services wired into the GUI.
-        services.AddSingleton<MultiTargetMonitor>();
-        services.AddSingleton<SpeedTestService>(sp => new SpeedTestService(
-            Path.Combine(appData, "speedtest-history.json")));
-        services.AddSingleton<SnmpMonitorService>();
-        services.AddSingleton<PacketCaptureService>();
-        services.AddSingleton<LiveCaptureService>();
-        services.AddSingleton<HistoryTrendRepository>();
-        services.AddSingleton<GeoIpService>();
-        services.AddSingleton<WhoisService>();
-        services.AddSingleton<WiFiSurveyService>();
-        services.AddSingleton<WakeOnLanService>();
-        services.AddSingleton<NtpService>();
-        services.AddSingleton<UpdateService>();
-        // Analytics gets its optional history-trend source via the GUI-side adapter
-        // over the SQLite HistoryTrendRepository (v2.0.0).
-        services.AddSingleton<IAnalyticsEngine>(sp => new AnalyticsEngine(
-            new HistoryTrendAdapter(sp.GetRequiredService<HistoryTrendRepository>())));
-        services.AddSingleton<IQualityScorer, QualityScorer>();
-        services.AddSingleton<DiagnosticOrchestrator>();
-        services.AddSingleton<MonitoringEngine>();
-        services.AddSingleton<ReportService>();
-
-        services.AddSingleton<ThemeService>();
-        services.AddSingleton<NetworkHealthService>();
-        services.AddSingleton<LocalizationService>();
-        services.AddSingleton<DialogService>();
-        services.AddSingleton<UiNotifier>();
-        services.AddSingleton<IUiNotifier>(sp => sp.GetRequiredService<UiNotifier>());
-        services.AddSingleton<WebDashboardService>();
-        services.AddSingleton<FloatingWidgetService>();
-        services.AddSingleton<DeviceWatchService>();
-        services.AddSingleton<RetentionService>();
-        services.AddSingleton<ScheduledRunService>();
-        services.AddSingleton<CliRunner>();
-        services.AddSingleton<TaskSchedulerService>();
-        services.AddSingleton<WeeklyReportService>();
-        services.AddSingleton<TrayService>();
-        services.AddSingleton<MainViewModel>();
-        services.AddSingleton<DashboardViewModel>();
-        services.AddSingleton<DiagnosticsViewModel>();
-        services.AddSingleton<MonitoringViewModel>();
-        services.AddSingleton<ToolsViewModel>();
-        services.AddSingleton<TimelineViewModel>();
-        services.AddSingleton<HistoryViewModel>();
-        services.AddSingleton<ReportsViewModel>();
-        services.AddSingleton<SettingsViewModel>();
-        services.AddSingleton<AboutViewModel>();
-        services.AddSingleton<AppDiagnosticsViewModel>();
-        services.AddSingleton<TrafficInspectorViewModel>();
-        services.AddSingleton<SystemStatusViewModel>();
-        services.AddSingleton<MainWindow>();
-
-        _services = services.BuildServiceProvider();
+        // v2.7.1: the composition root lives in AppServices so the DI
+        // composition test builds the container through the same code path.
+        _services = AppServices.BuildServiceProvider(appData);
         Timeline.Mark("service provider built");
 
         // ── v2.3.0 (Task 1) cold-start restructure ─────────────────────────
@@ -309,9 +194,53 @@ public partial class App : Application
     /// Every failure is recorded in the Diagnostics Log instead of being
     /// swallowed or blocking the window.
     /// </summary>
+    /// <summary>
+    /// v2.7.1 startup self-check: resolves the capture service and the two
+    /// section view-models whose silent failure defined the v2.7.0
+    /// regressions, and records each result in the
+    /// <see cref="SectionHealthRegistry"/>. A failed probe is written to
+    /// the Diagnostics Log with the exception — the failure is visible on
+    /// the System Status page instead of surfacing as a blank section.
+    /// </summary>
+    private static void RunStartupSelfCheck(IServiceProvider services)
+    {
+        var health = services.GetRequiredService<SectionHealthRegistry>();
+        var log = services.GetService<AppDiagnosticsLog>();
+
+        string Probe<T>(string label) where T : class
+        {
+            try
+            {
+                _ = services.GetRequiredService<T>();
+                return SectionHealthRegistry.Ok;
+            }
+            catch (Exception ex)
+            {
+                try { log?.Add(DiagnosticsCategories.Service, $"Startup self-check failed for {label}: {ex.GetType().Name}: {ex.Message}"); }
+                catch (Exception) { /* logging must never break startup */ }
+                return $"Failed: {ex.GetType().Name}: {ex.Message}";
+            }
+        }
+
+        health.RecordSelfCheck(
+            Probe<LiveCaptureService>("capture service"),
+            Probe<ToolsViewModel>("Tools"),
+            Probe<TrafficInspectorViewModel>("Traffic Inspector"));
+    }
+
     private async Task CompleteGuiStartupAsync(Task dbReady)
     {
         var services = _services!;
+        // v2.8.0 (item 7): chart-construction failures route through the
+        // Part A error path (Diagnostics Log, "Charts" category) instead of
+        // escaping to the DispatcherUnhandledException "Unexpected error"
+        // popup. Wired once here; ChartView keeps the sink static because
+        // pages construct ChartViews in XAML, outside DI.
+        ChartView.DiagnosticsSink = message =>
+        {
+            try { services.GetService<AppDiagnosticsLog>()?.Add(DiagnosticsCategories.Charts, message); }
+            catch (Exception) { /* diagnostics must never break a chart */ }
+        };
         try { await dbReady.ConfigureAwait(true); }
         catch (Exception ex)
         {
@@ -339,6 +268,17 @@ public partial class App : Application
         // ── end v2.3.0 (Task 2a) startup recovery ──────────────────────────
         Timeline.Mark("startup session recovery complete");
 
+        // ── v2.7.1 startup self-check ─────────────────────────────────────
+        // The v2.7.0 regressions (dead Inspector, dead Tools) failed with
+        // no error and no log entry. From 2.7.1 the app verifies its own
+        // composition at startup: the capture service must be
+        // constructible and the Tools / Inspector view-models resolvable.
+        // Results land in the SectionHealthRegistry (System Status page +
+        // diagnostics bundle) and any failure is written to the
+        // Diagnostics Log — visible, never silent.
+        RunStartupSelfCheck(services);
+        Timeline.Mark("startup self-check complete");
+
         // Tray icon is created only after the window exists so the shell has both surfaces.
         var tray = services.GetRequiredService<TrayService>();
         tray.ShowRequested += () => _ = Dispatcher.InvokeAsync(ShowMainWindow);
@@ -347,7 +287,7 @@ public partial class App : Application
         // Alert notifications: subscribe once, for the life of the app (both sides
         // are singletons, so no unsubscribe is needed). The engine already
         // fault-isolates its subscribers, and NotificationService.Notify never
-        // throws — a failing webhook send cannot disturb the monitoring loop.
+        // throws — a failing notification attempt cannot disturb the monitoring loop.
         var notifications = services.GetRequiredService<INotificationService>();
         var settingsService = services.GetRequiredService<ISettingsService>();
         // Desktop notifications + sound (v2.6.0, Phase 3 item 5): one service
@@ -376,7 +316,7 @@ public partial class App : Application
         // anomaly as a network_event; this subscription is the notification
         // half of the same established alert flow — the record is converted
         // with AnomalyEventFactory (the same conversion the engines record)
-        // and pushed through the webhook NotificationService plus the local
+        // and pushed through the NotificationService plus the local
         // desktop/sound service, exactly like a target-down alert. Only
         // OPENED/escalated records notify; a recovery closes the anomaly in
         // the Live Monitoring list and in history, without a second alert.

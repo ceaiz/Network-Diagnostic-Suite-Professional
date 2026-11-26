@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.Core.Time;
 using ScottPlot;
 
@@ -17,26 +18,47 @@ public sealed record TimePoint(DateTimeOffset Time, double Value);
 /// <summary>A named series of timestamped measurements.</summary>
 public sealed record TimeSeries(string Label, IReadOnlyList<TimePoint> Points);
 
+/// <summary>An event marker on a time chart (v2.8.0 item 14): a disconnect,
+/// a spike, any moment the chart should flag at a timestamp.</summary>
+public sealed record ChartEventMarker(DateTimeOffset Time, string Label);
+
 /// <summary>
 /// Unified interactive chart host used by every page: Line / Area / Bar chart kinds
 /// (user-selectable per chart), a real time axis for timestamped data, crosshair tooltip
 /// with nearest-point readout, built-in zoom/pan, reset and PNG/SVG export.
+///
+/// v2.8.0 (Part D overhaul — one design language with the web dashboard,
+/// driven by Core's ChartPalette/ChartSeriesMath):
+///  - line/area series are spline-smoothed (ScottPlot Scatter.Smooth) with a
+///    layered-alpha gradient fill under the line (ScottPlot 5.0.47 FillStyle
+///    has no native gradient, so the gradient is five FillY bands of
+///    increasing opacity toward the line — a true gradient on the web
+///    canvas, a banded approximation here, same colours both sides);
+///  - data updates ANIMATE: when a new snapshot has the same series shape
+///    (same labels, same point counts) the render interpolates X/Y between
+///    the displayed snapshot and the new one over ~180 ms instead of
+///    jumping; a shape change snaps (documented, no fake smoothness);
+///  - the gauge is an ARC gauge with green/yellow/red zones and a digital
+///    readout at the centre, replacing the old horizontal bar;
+///  - the crosshair tooltip is UNIFIED: one timestamp, every series' value;
+///  - a time-range selector (1m / 5m / 1h / 24h / All) sits on the chart;
+///  - optional dashed threshold lines and event markers;
+///  - two new kinds of content: a min/avg/max latency BAND
+///    (<see cref="SetBand"/>) and a HEATMAP (<see cref="SetHeatmap"/>).
 /// </summary>
 public partial class ChartView : UserControl
 {
-    private static readonly ScottPlot.Color[] Palette =
-    [
-        ScottPlot.Color.FromHex("#5B9BD5"), ScottPlot.Color.FromHex("#D95757"),
-        ScottPlot.Color.FromHex("#37B26C"), ScottPlot.Color.FromHex("#D9A13B"),
-        ScottPlot.Color.FromHex("#9B6FD0"), ScottPlot.Color.FromHex("#4EC9D4")
-    ];
-
-    private (string Label, double Value, double Max)? _gauge;
+    private (string Label, double Value, double Max, bool InvertZones)? _gauge;
     private List<TimeSeries> _series = [];
     private List<(string Label, double Value)> _bars = [];
     private List<(string Label, double Value)> _pie = [];
+    private List<BandPoint>? _band;
+    private (double[,] Values, IReadOnlyList<string> RowLabels)? _heatmap;
     private ChartKind _kind = ChartKind.Line;
     private string _yLabel = "";
+    private ChartRange _range = ChartRange.All;
+    private double? _threshold;
+    private IReadOnlyList<ChartEventMarker> _markers = [];
 
     // Render throttling: bursts of SetTimeSeries/SetBars calls are coalesced to at
     // most one render per 100 ms; the latest data always wins. (Pages already
@@ -45,6 +67,15 @@ public partial class ChartView : UserControl
     private bool _renderScheduled;
     private double? _pendingYMin;
     private double? _pendingYMax;
+
+    // Animation state (v2.8.0 item 10): the last series actually displayed,
+    // and the in-flight interpolation between it and the newest snapshot.
+    private List<TimeSeries>? _displayedSeries;
+    private List<TimeSeries>? _animStart;
+    private List<TimeSeries>? _animEnd;
+    private int _animStep;
+    private DispatcherTimer? _animTimer;
+    private const int AnimSteps = 6;
 
     private bool _themeSubscribed;
 
@@ -79,13 +110,15 @@ public partial class ChartView : UserControl
         if (!_themeSubscribed) return;
         _themeSubscribed = false;
         PlotTheme.ThemeChanged -= OnThemeChanged;
+        StopAnimation();
     }
 
     private void OnThemeChanged(object? sender, string theme)
     {
         // Re-render with the new palette when there is data; an empty plot
         // only needs its (transparent) surface restyled.
-        if (_series.Count > 0 || _bars.Count > 0 || _pie.Count > 0 || _gauge is not null)
+        if (_series.Count > 0 || _bars.Count > 0 || _pie.Count > 0 || _gauge is not null
+            || _band is not null || _heatmap is not null)
             RenderNow(null, null);
         else
         {
@@ -94,9 +127,15 @@ public partial class ChartView : UserControl
         }
     }
 
-    /// <summary>Renders timestamped series on a real time axis with the selected chart kind.</summary>
+    /// <summary>The kind the user currently has selected for this chart.</summary>
+    public ChartKind CurrentKind => _kind;
+
+    /// <summary>Renders timestamped series on a real time axis with the selected chart kind.
+    /// <paramref name="threshold"/> draws a dashed threshold line (item 14);
+    /// <paramref name="markers"/> draws event markers at timestamps (item 14).</summary>
     public void SetTimeSeries(string title, string yLabel, IReadOnlyList<TimeSeries> series,
-        double? yMin = null, double? yMax = null)
+        double? yMin = null, double? yMax = null,
+        double? threshold = null, IReadOnlyList<ChartEventMarker>? markers = null)
     {
         TitleText.Text = title;
         _yLabel = yLabel;
@@ -104,7 +143,49 @@ public partial class ChartView : UserControl
         _bars = [];
         _pie = [];
         _gauge = null;
+        _band = null;
+        _heatmap = null;
+        _threshold = threshold;
+        _markers = markers ?? [];
         Render(yMin, yMax);
+    }
+
+    /// <summary>Renders a min/avg/max band (v2.8.0 item 15): a shaded range
+    /// between the bucket maxima and minima with the smoothed average line
+    /// (and its gradient fill) on top, instead of a single bare line.</summary>
+    public void SetBand(string title, string yLabel, IReadOnlyList<BandPoint> band,
+        double? threshold = null, IReadOnlyList<ChartEventMarker>? markers = null)
+    {
+        TitleText.Text = title;
+        _yLabel = yLabel;
+        _band = [.. band];
+        _series = [];
+        _bars = [];
+        _pie = [];
+        _gauge = null;
+        _heatmap = null;
+        _threshold = threshold;
+        _markers = markers ?? [];
+        KindCombo.IsEnabled = false; // a band has a single representation
+        Render(null, null);
+    }
+
+    /// <summary>Renders an hour-of-day heatmap (v2.8.0 item 16): rows are
+    /// the day labels, columns the 24 hours, cell intensity from the shared
+    /// palette ramp (ChartColormap).</summary>
+    public void SetHeatmap(string title, double[,] values, IReadOnlyList<string> rowLabels)
+    {
+        TitleText.Text = title;
+        _heatmap = (values, rowLabels);
+        _series = [];
+        _bars = [];
+        _pie = [];
+        _gauge = null;
+        _band = null;
+        _threshold = null;
+        _markers = [];
+        KindCombo.IsEnabled = false;
+        Render(null, null);
     }
 
     /// <summary>Renders categorical bars (label → value).</summary>
@@ -116,6 +197,11 @@ public partial class ChartView : UserControl
         _bars = [.. bars];
         _series = [];
         _pie = [];
+        _gauge = null;
+        _band = null;
+        _heatmap = null;
+        _threshold = null;
+        _markers = [];
         KindCombo.IsEnabled = false; // categorical bars have a single representation
         Render(yMin, yMax);
     }
@@ -129,19 +215,28 @@ public partial class ChartView : UserControl
         _pie = [.. slices.Where(s => s.Value > 0)];
         _series = [];
         _bars = [];
+        _gauge = null;
+        _band = null;
+        _heatmap = null;
         KindCombo.IsEnabled = false; // a donut has a single representation
         Render(null, null);
     }
 
-    /// <summary>Renders a single current value as a gauge (v2.6.0, item 11):
-    /// a bar from 0 to <paramref name="max"/> with the value annotated.</summary>
-    public void SetGauge(string title, string label, double value, double max)
+    /// <summary>Renders a single current value as an ARC gauge (v2.8.0
+    /// item 11, replacing the v2.6.0 bar gauge): a 270° arc with
+    /// green/yellow/red zones and the digital readout at the centre.
+    /// <paramref name="invertZones"/> flips the zone direction for
+    /// higher-is-better values (e.g. a quality score): the good zone then
+    /// sits at the high end of the scale.</summary>
+    public void SetGauge(string title, string label, double value, double max, bool invertZones = false)
     {
         TitleText.Text = title;
-        _gauge = (label, value, max > 0 ? max : 1);
+        _gauge = (label, value, max > 0 ? max : 1, invertZones);
         _series = [];
         _bars = [];
         _pie = [];
+        _band = null;
+        _heatmap = null;
         KindCombo.IsEnabled = false;
         Render(null, null);
     }
@@ -153,6 +248,10 @@ public partial class ChartView : UserControl
         _bars = [];
         _pie = [];
         _gauge = null;
+        _band = null;
+        _heatmap = null;
+        StopAnimation();
+        _displayedSeries = null;
         PlotControl.Plot.Clear();
         PlotTheme.Style(PlotControl.Plot);
         PlotControl.Refresh();
@@ -161,6 +260,15 @@ public partial class ChartView : UserControl
 
     private void Render(double? yMin, double? yMax)
     {
+        // Animation (item 10): a same-shape time-series update interpolates
+        // instead of jumping. Everything else keeps the throttle path.
+        if (_band is null && _heatmap is null && _gauge is null
+            && _series.Count > 0 && CanAnimate(_displayedSeries, _series))
+        {
+            StartAnimation(_series);
+            return;
+        }
+        StopAnimation();
         var now = DateTime.UtcNow;
         if (now - _lastRenderUtc < TimeSpan.FromMilliseconds(100))
         {
@@ -179,38 +287,213 @@ public partial class ChartView : UserControl
         RenderNow(yMin, yMax);
     }
 
+    private static bool CanAnimate(List<TimeSeries>? from, List<TimeSeries> to)
+    {
+        if (from is null || from.Count != to.Count) return false;
+        for (var i = 0; i < from.Count; i++)
+        {
+            if (!string.Equals(from[i].Label, to[i].Label, StringComparison.Ordinal)) return false;
+            if (from[i].Points.Count != to[i].Points.Count || to[i].Points.Count < 2) return false;
+        }
+        return true;
+    }
+
+    private void StartAnimation(List<TimeSeries> target)
+    {
+        _animStart = _displayedSeries;
+        _animEnd = target;
+        _animStep = 0;
+        if (_animTimer is null)
+        {
+            _animTimer = new DispatcherTimer(DispatcherPriority.Render)
+            {
+                Interval = TimeSpan.FromMilliseconds(30)
+            };
+            _animTimer.Tick += OnAnimTick;
+        }
+        _animTimer.Start();
+    }
+
+    private void StopAnimation()
+    {
+        _animTimer?.Stop();
+        _animStart = null;
+        _animEnd = null;
+        _animStep = 0;
+    }
+
+    private void OnAnimTick(object? sender, EventArgs e)
+    {
+        if (_animStart is null || _animEnd is null)
+        {
+            StopAnimation();
+            return;
+        }
+        _animStep++;
+        var t = Math.Min(1, (double)_animStep / AnimSteps);
+        var eased = 1 - Math.Pow(1 - t, 3); // ease-out cubic
+        if (t >= 1)
+        {
+            var end = _animEnd;
+            StopAnimation();
+            _series = end;
+            RenderNow(null, null);
+            return;
+        }
+        _series = Blend(_animStart, _animEnd, eased);
+        RenderNow(null, null);
+    }
+
+    private static List<TimeSeries> Blend(List<TimeSeries> from, List<TimeSeries> to, double factor)
+    {
+        var result = new List<TimeSeries>(to.Count);
+        for (var s = 0; s < to.Count; s++)
+        {
+            var points = new List<TimePoint>(to[s].Points.Count);
+            for (var i = 0; i < to[s].Points.Count; i++)
+            {
+                var a = from[s].Points[i];
+                var b = to[s].Points[i];
+                var ticks = a.Time.UtcTicks + (long)((b.Time.UtcTicks - a.Time.UtcTicks) * factor);
+                points.Add(new TimePoint(
+                    new DateTimeOffset(ticks, TimeSpan.Zero),
+                    a.Value + (b.Value - a.Value) * factor));
+            }
+            result.Add(new TimeSeries(to[s].Label, points));
+        }
+        return result;
+    }
+
+    /// <summary>v2.8.0 (item 7): sink for chart-construction failures, wired
+    /// once by the host (the GUI's App) to the AppDiagnosticsLog. Chart
+    /// construction must never escape as a raw DispatcherUnhandledException
+    /// "Unexpected error" popup (the pre-2.8 behaviour when the gauge axis
+    /// fault fired): RenderNow catches, reports through this sink and the
+    /// <see cref="RenderFailed"/> event (the Part A error path — Diagnostics
+    /// Log + section error surface), and shows the failure inline instead.</summary>
+    public static Action<string>? DiagnosticsSink { get; set; }
+
+    /// <summary>Raised when a chart fails to construct/render; the host page
+    /// can surface it through its section error banner. Never throws.</summary>
+    public event EventHandler<Exception>? RenderFailed;
+
     private void RenderNow(double? yMin, double? yMax)
     {
         _lastRenderUtc = DateTime.UtcNow;
         KindCombo.IsEnabled = _series.Count > 0;
+        RangePanel.Visibility = _series.Count > 0 || _band is not null
+            ? Visibility.Visible : Visibility.Collapsed;
         var plot = PlotControl.Plot;
-        plot.Clear();
-        if (_gauge is { } gauge) RenderGauge(plot, gauge);
-        else if (_kind == ChartKind.Gauge && _series.Count > 0) RenderGaugeFromSeries(plot);
-        else if (_series.Count > 0) RenderTimeSeries(plot, yMin, yMax);
-        else if (_bars.Count > 0) RenderBars(plot, yMin, yMax);
-        else if (_pie.Count > 0) RenderPie(plot);
-        // Theme palette (axes/grid/legend) is applied AFTER the plottables:
-        // RenderPie switches the plot to frameless/hidden-grid, and Style
-        // must not resurrect chrome the renderers deliberately turned off —
-        // it only recolours axes text, grid lines and the legend.
-        PlotTheme.Style(plot);
-        plot.Axes.AutoScale();
-        PlotControl.Refresh();
-        UpdateEmptyState();
+        try
+        {
+            plot.Clear();
+            if (_gauge is { } gauge) RenderGauge(plot, gauge);
+            else if (_kind == ChartKind.Gauge && _series.Count > 0) RenderGaugeFromSeries(plot);
+            else if (_band is not null) RenderBand(plot);
+            else if (_heatmap is not null) RenderHeatmap(plot);
+            else if (_series.Count > 0) RenderTimeSeries(plot, yMin, yMax);
+            else if (_bars.Count > 0) RenderBars(plot, yMin, yMax);
+            else if (_pie.Count > 0) RenderPie(plot);
+            // Theme palette (axes/grid/legend) is applied AFTER the plottables:
+            // RenderPie switches the plot to frameless/hidden-grid, and Style
+            // must not resurrect chrome the renderers deliberately turned off —
+            // it only recolours axes text, grid lines and the legend.
+            PlotTheme.Style(plot);
+            // Gauge and heatmap set their own limits; AutoScale would
+            // override the gauge's fixed scale.
+            var gaugeActive = _gauge is not null || (_kind == ChartKind.Gauge && _series.Count > 0);
+            if (!gaugeActive && _heatmap is null) plot.Axes.AutoScale();
+            PlotControl.Refresh();
+            if (_series.Count > 0) _displayedSeries = _series;
+            UpdateEmptyState();
+        }
+        catch (Exception ex)
+        {
+            // v2.8.0 (item 7): a chart-construction failure is a section
+            // error, not an app-level "Unexpected error" popup. Report it
+            // through the Part A path and show it inline in the chart's own
+            // status line; the (possibly partially built) plot is left
+            // untouched so the next successful render recovers cleanly.
+            var message = $"Chart failed to render: {ex.GetType().Name}: {ex.Message}";
+            try { DiagnosticsSink?.Invoke(message); } catch { /* diagnostics must never break a chart */ }
+            try { RenderFailed?.Invoke(this, ex); } catch { /* a faulting subscriber must not break the chart */ }
+            CursorText.Text = message;
+        }
     }
 
-    private void RenderGauge(Plot plot, (string Label, double Value, double Max) gauge)
+    /// <summary>Restores the cartesian chrome a frameless renderer (gauge,
+    /// pie, heatmap) turned off: visible axes, grid on, square-units off.
+    /// Plot.Clear() does not reset any of these on the reused plot.</summary>
+    private static void RestoreCartesianAxes(Plot plot)
     {
-        var clamped = Math.Clamp(gauge.Value, 0, gauge.Max);
-        var barPlot = plot.Add.Bars([0.0], [clamped]);
-        barPlot.Bars[0].Size = 0.55;
-        barPlot.Bars[0].FillColor = Palette[0].WithOpacity(0.85);
-        plot.Add.Annotation(
-            $"{gauge.Label}: {gauge.Value:F1} / {gauge.Max:F0}", Alignment.UpperCenter);
-        plot.Axes.Bottom.SetTicks([0.0], [gauge.Label]);
-        plot.Axes.SetLimitsY(0, gauge.Max);
-        plot.Axes.Left.Label.Text = _yLabel;
+        plot.Axes.Left.IsVisible = true;
+        plot.Axes.Right.IsVisible = true;
+        plot.Axes.Top.IsVisible = true;
+        plot.Axes.Bottom.IsVisible = true;
+        plot.Axes.SquareUnits(false);
+        plot.ShowGrid();
+    }
+
+    private static void RenderGauge(Plot plot, (string Label, double Value, double Max, bool InvertZones) gauge)
+    {
+        // v2.8.0 (item 11): the arc gauge replaces the v2.6.0 bar gauge.
+        // Zones are drawn as three thick arc segments (dim), the value as a
+        // full-strength arc in its zone colour, and the digital readout as
+        // centred text. The plot is frameless with square units so the arc
+        // stays circular; the limits are fixed, so RenderNow skips
+        // AutoScale for gauges. No axis ticks are installed here at all —
+        // the Phase 1 GaugeAxis fault (SetTicks on a reused date axis)
+        // cannot recur on this path; NumericTicksBottom is still restored
+        // defensively for whatever renders next on this plot.
+        plot.Axes.NumericTicksBottom();
+        plot.Axes.Frameless();
+        plot.HideGrid();
+        plot.Axes.SquareUnits(true);
+        var fraction = Math.Clamp(gauge.Value / gauge.Max, 0, 1);
+        double ZoneFraction(double f) => gauge.InvertZones ? 1 - f : f;
+        // Background zone arcs.
+        var boundaries = new[] { 0.0, ChartPalette.GaugeWarnFraction, ChartPalette.GaugeBadFraction, 1.0 };
+        for (var z = 0; z < 3; z++)
+        {
+            var mid = (boundaries[z] + boundaries[z + 1]) / 2;
+            AddArc(plot, boundaries[z], boundaries[z + 1], radius: 1.0,
+                PlotTheme.ZoneColor(ZoneFraction(mid)).WithAlpha(0.30), lineWidth: 24);
+        }
+        // Value arc.
+        if (fraction > 0.001)
+            AddArc(plot, 0, fraction, radius: 1.0,
+                PlotTheme.ZoneColor(ZoneFraction(fraction)), lineWidth: 24);
+        // Digital readout at the centre.
+        var readout = plot.Add.Text($"{gauge.Value:F1}", 0, 0.08);
+        readout.LabelFontSize = 30;
+        readout.LabelBold = true;
+        readout.LabelAlignment = Alignment.MiddleCenter;
+        readout.LabelFontColor = PlotTheme.CurrentTextColor;
+        var caption = plot.Add.Text(gauge.Label, 0, -0.28);
+        caption.LabelFontSize = 13;
+        caption.LabelAlignment = Alignment.MiddleCenter;
+        caption.LabelFontColor = PlotTheme.CurrentTextColor;
+        plot.Axes.SetLimits(-1.35, 1.35, -1.35, 1.35);
+    }
+
+    /// <summary>One arc segment of the gauge: fraction f maps to the angle
+    /// 225° − 270°·f (lower-left → top → lower-right, a 270° sweep).</summary>
+    private static void AddArc(Plot plot, double fromFraction, double toFraction,
+        double radius, ScottPlot.Color color, float lineWidth)
+    {
+        const int steps = 40;
+        var points = new Coordinates[Math.Max(2, (int)Math.Ceiling(steps * (toFraction - fromFraction))) + 1];
+        for (var i = 0; i < points.Length; i++)
+        {
+            var f = fromFraction + (toFraction - fromFraction) * i / (points.Length - 1);
+            var angle = (225 - 270 * f) * Math.PI / 180;
+            points[i] = new Coordinates(Math.Cos(angle) * radius, Math.Sin(angle) * radius);
+        }
+        var arc = plot.Add.Scatter(points);
+        arc.Color = color;
+        arc.LineWidth = lineWidth;
+        arc.MarkerSize = 0;
+        arc.Smooth = false;
     }
 
     /// <summary>Gauge kind over a time series: shows the latest value.</summary>
@@ -220,12 +503,12 @@ public partial class ChartView : UserControl
         if (series is null) return;
         var latest = series.Points[^1].Value;
         var max = Math.Max(10, _series.SelectMany(s => s.Points).Max(pt => pt.Value) * 1.2);
-        RenderGauge(plot, (series.Label, latest, max));
+        RenderGauge(plot, (series.Label, latest, max, false));
     }
 
     private void RenderPie(Plot plot)
     {
-        var slices = _pie.Select((s, i) => new PieSlice(s.Value, Palette[i % Palette.Length], s.Label)).ToList();
+        var slices = _pie.Select((s, i) => new PieSlice(s.Value, PlotTheme.SeriesColor(i), s.Label)).ToList();
         var pie = plot.Add.Pie(slices);
         pie.DonutFraction = 0.55;
         plot.Axes.Frameless();
@@ -235,12 +518,52 @@ public partial class ChartView : UserControl
 
     private void UpdateEmptyState()
     {
-        var hasData = _gauge is not null || _bars.Count > 0 || _pie.Count > 0 || _series.Any(s => s.Points.Count > 0);
+        var hasData = _gauge is not null || _bars.Count > 0 || _pie.Count > 0
+            || _band is { Count: > 0 } || _heatmap is not null
+            || _series.Any(s => s.Points.Count > 0);
         EmptyText.Visibility = hasData ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>The points of one series after the chart's time-range
+    /// selector (item 13) is applied: the window ends at the newest point
+    /// across ALL series so every series shares one window.</summary>
+    private List<TimePoint> ApplyRange(IReadOnlyList<TimePoint> points)
+    {
+        if (_range.Window() is not { } window || points.Count == 0) return [.. points];
+        var newest = _series.Count > 0
+            ? _series.SelectMany(s => s.Points).Max(p => p.Time)
+            : points[^1].Time;
+        var cutoff = newest - window;
+        var kept = points.Where(p => p.Time >= cutoff).ToList();
+        // Never filter a series into invisibility: keep its newest point.
+        if (kept.Count == 0) kept.Add(points[^1]);
+        return kept;
+    }
+
+    /// <summary>Layered-alpha gradient fill under a line (item 9): five
+    /// FillY bands between successive fractions of the line's height, the
+    /// most opaque band nearest the line. (ScottPlot 5.0.47's FillStyle
+    /// has no native gradient; the web canvas uses a true gradient with
+    /// the same colour.)</summary>
+    private static void AddGradientFill(Plot plot, double[] xs, double[] ys, double baseline,
+        ScottPlot.Color color, double maxAlpha)
+    {
+        const int layers = 5;
+        for (var layer = 1; layer <= layers; layer++)
+        {
+            var topFraction = (double)layer / layers;
+            var bottomFraction = (double)(layer - 1) / layers;
+            var top = ys.Select(y => baseline + (y - baseline) * topFraction).ToArray();
+            var bottom = ys.Select(y => baseline + (y - baseline) * bottomFraction).ToArray();
+            var fill = plot.Add.FillY(xs, top, bottom);
+            fill.FillStyle.Color = color.WithAlpha(maxAlpha * topFraction);
+            fill.LineWidth = 0;
+        }
     }
 
     private void RenderTimeSeries(Plot plot, double? yMin, double? yMax)
     {
+        RestoreCartesianAxes(plot);
         var hasAny = _series.Any(s => s.Points.Count > 0);
         if (!hasAny) return;
 
@@ -248,21 +571,22 @@ public partial class ChartView : UserControl
         for (var s = 0; s < _series.Count; s++)
         {
             var series = _series[s];
-            if (series.Points.Count == 0) continue;
-            var color = Palette[s % Palette.Length];
+            var ranged = ApplyRange(series.Points);
+            if (ranged.Count == 0) continue;
+            var color = PlotTheme.SeriesColor(s);
 
             // Decimate very large datasets; keep min/max per bucket so spikes
             // stay visible. v2.5 audit fix: this is a single index pass —
             // the old Skip/Take + OrderBy version was O(n²) and did not
             // actually emit the bucket min/max its comment promised.
-            var step = Math.Max(1, series.Points.Count / 4000);
-            var coordinates = new List<Coordinates>(series.Points.Count / step * 2 + 2);
-            for (var i = 0; i < series.Points.Count; i += step)
+            var step = Math.Max(1, ranged.Count / 4000);
+            var coordinates = new List<Coordinates>(ranged.Count / step * 2 + 2);
+            for (var i = 0; i < ranged.Count; i += step)
             {
-                var end = Math.Min(i + step, series.Points.Count);
+                var end = Math.Min(i + step, ranged.Count);
                 if (kind == ChartKind.Bar)
                 {
-                    var first = series.Points[i];
+                    var first = ranged[i];
                     coordinates.Add(new Coordinates(ToAxis(first.Time), first.Value));
                     continue;
                 }
@@ -270,17 +594,17 @@ public partial class ChartView : UserControl
                 var maxIndex = i;
                 for (var k = i + 1; k < end; k++)
                 {
-                    if (series.Points[k].Value < series.Points[minIndex].Value) minIndex = k;
-                    if (series.Points[k].Value > series.Points[maxIndex].Value) maxIndex = k;
+                    if (ranged[k].Value < ranged[minIndex].Value) minIndex = k;
+                    if (ranged[k].Value > ranged[maxIndex].Value) maxIndex = k;
                 }
                 // Emit in index order so the polyline stays monotonic in X.
                 var firstIndex = Math.Min(minIndex, maxIndex);
                 var secondIndex = Math.Max(minIndex, maxIndex);
-                coordinates.Add(new Coordinates(ToAxis(series.Points[firstIndex].Time), series.Points[firstIndex].Value));
+                coordinates.Add(new Coordinates(ToAxis(ranged[firstIndex].Time), ranged[firstIndex].Value));
                 if (secondIndex != firstIndex)
-                    coordinates.Add(new Coordinates(ToAxis(series.Points[secondIndex].Time), series.Points[secondIndex].Value));
+                    coordinates.Add(new Coordinates(ToAxis(ranged[secondIndex].Time), ranged[secondIndex].Value));
             }
-            var lastPoint = series.Points[^1];
+            var lastPoint = ranged[^1];
             if (coordinates.Count == 0 || coordinates[^1].X != ToAxis(lastPoint.Time))
                 coordinates.Add(new Coordinates(ToAxis(lastPoint.Time), lastPoint.Value));
 
@@ -312,25 +636,29 @@ public partial class ChartView : UserControl
             }
             else
             {
+                var xs = coordinates.Select(c => c.X).ToArray();
+                var ys = coordinates.Select(c => c.Y).ToArray();
+                // Gradient fill first (item 9), so the line draws on top.
+                if ((kind is ChartKind.Line or ChartKind.Area) && coordinates.Count > 1)
+                {
+                    var baseline = Math.Min(0, ys.Min());
+                    AddGradientFill(plot, xs, ys, baseline, color,
+                        kind == ChartKind.Area ? 0.55 : 0.30);
+                }
                 var scatter = plot.Add.Scatter(coordinates.ToArray());
                 scatter.LegendText = series.Label;
                 scatter.Color = color;
                 scatter.LineWidth = 2;
                 scatter.MarkerSize = coordinates.Count > 200 ? 0 : 4;
-
-                if (kind == ChartKind.Area && coordinates.Count > 1)
-                {
-                    var baseline = Math.Min(0, coordinates.Min(c => c.Y));
-                    var polygon = coordinates.ToList();
-                    polygon.Add(new Coordinates(coordinates[^1].X, baseline));
-                    polygon.Add(new Coordinates(coordinates[0].X, baseline));
-                    var fill = plot.Add.Polygon([.. polygon]);
-                    fill.FillStyle.Color = color.WithOpacity(0.22);
-                    fill.LineWidth = 0;
-                }
+                // Spline smoothing (item 9) for the flowing kinds; the
+                // step line keeps its hard steps by construction.
+                var smooth = kind is ChartKind.Line or ChartKind.Area;
+                scatter.Smooth = smooth;
+                if (smooth) scatter.SmoothTension = 0.5f;
             }
         }
 
+        RenderThresholdAndMarkers(plot);
         plot.Axes.Left.Label.Text = _yLabel;
         plot.Axes.DateTimeTicksBottom();
         plot.ShowLegend(Alignment.UpperLeft);
@@ -338,14 +666,100 @@ public partial class ChartView : UserControl
             plot.Axes.SetLimitsY(yMin ?? double.NaN, yMax ?? double.NaN);
     }
 
+    private void RenderBand(Plot plot)
+    {
+        RestoreCartesianAxes(plot);
+        var band = _band!;
+        if (band.Count == 0) return;
+        var ranged = ApplyBandRange(band);
+        var xs = ranged.Select(b => ToAxis(b.Time)).ToArray();
+        var maxScatter = plot.Add.Scatter(xs, ranged.Select(b => b.Max).ToArray());
+        var minScatter = plot.Add.Scatter(xs, ranged.Select(b => b.Min).ToArray());
+        foreach (var edge in new[] { maxScatter, minScatter })
+        {
+            edge.LineWidth = 0;
+            edge.MarkerSize = 0;
+        }
+        var fill = plot.Add.FillY(maxScatter, minScatter);
+        fill.FillStyle.Color = PlotTheme.SeriesColor(0).WithAlpha(0.22);
+        fill.LegendText = "Min–Max";
+        // The average line: smoothed, with its own gradient fill (item 9+15).
+        var avgYs = ranged.Select(b => b.Avg).ToArray();
+        AddGradientFill(plot, xs, avgYs, Math.Min(0, avgYs.Min()), PlotTheme.SeriesColor(0), 0.30);
+        var avg = plot.Add.Scatter(xs, avgYs);
+        avg.LegendText = "Avg";
+        avg.Color = PlotTheme.SeriesColor(0);
+        avg.LineWidth = 2;
+        avg.MarkerSize = 0;
+        avg.Smooth = true;
+        avg.SmoothTension = 0.5f;
+        RenderThresholdAndMarkers(plot);
+        plot.Axes.Left.Label.Text = _yLabel;
+        plot.Axes.DateTimeTicksBottom();
+        plot.ShowLegend(Alignment.UpperLeft);
+    }
+
+    private List<BandPoint> ApplyBandRange(List<BandPoint> band)
+    {
+        if (_range.Window() is not { } window || band.Count == 0) return band;
+        var cutoff = band[^1].Time - window;
+        var kept = band.Where(b => b.Time >= cutoff).ToList();
+        return kept.Count == 0 ? [band[^1]] : kept;
+    }
+
+    private void RenderHeatmap(Plot plot)
+    {
+        var (values, rowLabels) = _heatmap!.Value;
+        if (values.Length == 0) return;
+        plot.Axes.NumericTicksBottom();
+        var heat = plot.Add.Heatmap(values);
+        heat.Colormap = new ChartColormap();
+        heat.CellAlignment = Alignment.LowerLeft;
+        heat.FlipVertically = true;
+        // Manual ticks: hours across the bottom, day labels on the left.
+        // NumericTicksBottom above is the Phase 1 guard — SetTicks here
+        // must never land on a reused date axis.
+        var hourPositions = Enumerable.Range(0, 24).Select(h => (double)h).ToArray();
+        var hourLabels = Enumerable.Range(0, 24)
+            .Select(h => h.ToString("D2", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        plot.Axes.Bottom.SetTicks(hourPositions, hourLabels);
+        var rowPositions = Enumerable.Range(0, rowLabels.Count).Select(r => (double)r).ToArray();
+        plot.Axes.Left.SetTicks(rowPositions, [.. rowLabels]);
+        plot.Axes.SetLimits(-0.5, 23.5, -0.5, rowLabels.Count - 0.5);
+    }
+
+    /// <summary>Dashed threshold line + event markers (item 14), shared by
+    /// the time-series and band renderers.</summary>
+    private void RenderThresholdAndMarkers(Plot plot)
+    {
+        if (_threshold is { } threshold)
+        {
+            var line = plot.Add.HorizontalLine(threshold, 1.5f,
+                PlotTheme.BadColor, ScottPlot.LinePattern.Dashed);
+            line.LegendText = $"Threshold {threshold:F0}";
+        }
+        foreach (var marker in _markers.Take(50))
+        {
+            var x = ToAxis(marker.Time);
+            plot.Add.VerticalLine(x, 1f, PlotTheme.WarnColor.WithAlpha(0.55),
+                ScottPlot.LinePattern.Dashed);
+        }
+    }
+
     private void RenderBars(Plot plot, double? yMin, double? yMax)
     {
+        RestoreCartesianAxes(plot);
         if (_bars.Count == 0) return;
         var positions = Enumerable.Range(0, _bars.Count).Select(i => (double)i).ToArray();
         var barPlot = plot.Add.Bars(positions, _bars.Select(b => b.Value).ToArray());
         for (var i = 0; i < barPlot.Bars.Count; i++)
             barPlot.Bars[i].Size = 0.6;
-        barPlot.Color = Palette[0].WithOpacity(0.85);
+        barPlot.Color = PlotTheme.SeriesColor(0).WithOpacity(0.85);
+        // v2.8.0 (item 7, GaugeAxis fault): same reused-plot date-axis trap
+        // as RenderGauge — a categorical-bars render after a time-series
+        // render on this plot must restore the numeric bottom axis before
+        // installing manual ticks.
+        plot.Axes.NumericTicksBottom();
         plot.Axes.Bottom.SetTicks(positions, _bars.Select(b => b.Label).ToArray());
         plot.Axes.Left.Label.Text = _yLabel;
         if (yMin.HasValue || yMax.HasValue)
@@ -369,12 +783,13 @@ public partial class ChartView : UserControl
                 return;
             }
 
-            // Nearest-point lookup across all series, in pixel space.
-            // v2.5 audit fix: points are time-ordered, so binary-search each
-            // series for the mouse X and only test the two neighbours —
-            // the old code scanned every point of every series per mouse move.
-            TimePoint? best = null;
-            string? bestLabel = null;
+            // Unified crosshair (v2.8.0 item 12): find the anchor timestamp
+            // (the plotted point nearest the cursor, in pixel space, across
+            // all series — the pre-2.8 binary search per series), then list
+            // EVERY series' nearest value at that timestamp in one tooltip,
+            // via the same lookup the web tooltip uses
+            // (ChartSeriesMath.CrosshairValues).
+            TimePoint? anchor = null;
             double bestDistance = 24 * 24; // 24 px snap radius
             foreach (var series in _series)
             {
@@ -397,16 +812,24 @@ public partial class ChartView : UserControl
                     if (distance < bestDistance)
                     {
                         bestDistance = distance;
-                        best = point;
-                        bestLabel = series.Label;
+                        anchor = point;
                     }
                 }
             }
+            if (anchor is null)
+            {
+                CursorText.Text = string.Empty;
+                return;
+            }
+            var shared = _series
+                .Select(s => (s.Label, Points: (IReadOnlyList<ChartPoint>)[.. s.Points.Select(p => new ChartPoint(p.Time, p.Value))]))
+                .ToList();
+            var values = ChartSeriesMath.CrosshairValues(shared, anchor.Time);
+            var lines = values.Select(v => $"{v.Label}: {v.Point.Value:F2}");
             // Same single policy conversion as the axis (ToAxis), so the
             // tooltip and the axis always show the same local wall time.
-            CursorText.Text = best is null
-                ? string.Empty
-                : $"{TimestampPolicy.ToLocalWallClock(best.Time):HH:mm:ss} · {bestLabel}: {best.Value:F2}";
+            CursorText.Text = $"{TimestampPolicy.ToLocalWallClock(anchor.Time):HH:mm:ss} · "
+                + string.Join("  ·  ", lines);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -440,6 +863,20 @@ public partial class ChartView : UserControl
             }
         }
         if (_series.Count > 0) Render(null, null);
+    }
+
+    /// <summary>Time-range selector (item 13): 1m / 5m / 1h / 24h / All.
+    /// The labels are units, not prose — identical in every language.</summary>
+    private void RangeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && Enum.TryParse<ChartRange>(button.Tag?.ToString(), out var range))
+        {
+            _range = range;
+            foreach (var child in RangePanel.Children)
+                if (child is Button b)
+                    b.FontWeight = ReferenceEquals(b, button) ? FontWeights.Bold : FontWeights.Normal;
+            RenderNow(null, null);
+        }
     }
 
     private void ResetZoom_Click(object sender, RoutedEventArgs e)

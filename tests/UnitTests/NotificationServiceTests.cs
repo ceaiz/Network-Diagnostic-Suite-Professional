@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Http;
 using System.Text.Json;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
@@ -9,10 +7,10 @@ using Xunit;
 
 namespace UnitTests;
 
-/// <summary>Alert notifications: message building, channel enablement,
-/// fault isolation and the no-credentials-in-errors rule. No test touches the
-/// network — the HTTP transport is a fake <see cref="HttpMessageHandler"/>.
-/// Since v2.6.0 the webhook is the only outbound channel.</summary>
+/// <summary>Alert notifications: message building, gate behaviour, attempt
+/// recording and fault isolation. Since v2.8.0 no outbound channel remains:
+/// sends record an attempt and report that no channel is configured, and the
+/// local alert surfaces (desktop/sound) are covered separately.</summary>
 public sealed class NotificationServiceTests
 {
     private sealed class FakeSettingsService : ISettingsService
@@ -31,23 +29,6 @@ public sealed class NotificationServiceTests
         public AppSettings Reset() => Current = new AppSettings();
     }
 
-    private sealed class FakeHttpHandler : HttpMessageHandler
-    {
-        public List<HttpRequestMessage> Requests { get; } = [];
-        public List<string> RequestBodies { get; } = [];
-        public HttpStatusCode StatusCode { get; set; } = HttpStatusCode.OK;
-        public string ResponseBody { get; set; } = """{"ok":true}""";
-        public Exception? Throw { get; set; }
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            Requests.Add(request);
-            RequestBodies.Add(request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(ct));
-            if (Throw is not null) throw Throw;
-            return new HttpResponseMessage(StatusCode) { Content = new StringContent(ResponseBody) };
-        }
-    }
-
     private static NetworkEvent Alert(EventSeverity severity = EventSeverity.Critical) => new(
         new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero),
         EventCategory.Connectivity, severity, "internet",
@@ -60,108 +41,67 @@ public sealed class NotificationServiceTests
         return settings;
     }
 
-    private static NotificationService Service(
-        AppSettings settings, FakeHttpHandler? http = null) =>
-        new(new FakeSettingsService(settings),
-            http is null ? null : new HttpClient(http));
-
-    private static void EnableWebhook(NotificationSettings n)
-    {
-        n.WebhookEnabled = true;
-        n.WebhookUrl = "https://hooks.example.com/SECRET-WEBHOOK-TOKEN";
-    }
+    private static NotificationService Service(AppSettings settings) =>
+        new(new FakeSettingsService(settings));
 
     [Fact]
-    public void DefaultsAreOffAndEmpty()
+    public void DefaultsAreOff()
     {
         var n = new AppSettings().Notifications;
         Assert.False(n.Enabled);
-        Assert.False(n.WebhookEnabled);
-        Assert.Equal(string.Empty, n.WebhookUrl);
-        Assert.False(n.HasUsableChannel);
+        Assert.False(n.SoundOnAlert);
+        Assert.True(n.DesktopNotificationsEnabled);
     }
 
     [Fact]
-    public async Task SendAsync_WhenDisabled_SendsNothing()
+    public async Task SendAsync_WhenDisabled_ReturnsMasterSwitchOff()
     {
-        var http = new FakeHttpHandler();
-        var service = Service(new AppSettings(), http);
+        var service = Service(new AppSettings());
 
         var result = await service.SendAsync(Alert());
 
         Assert.False(result.Success);
+        Assert.Equal(NotificationResult.MasterSwitchOff, result);
         Assert.Empty(result.ChannelsAttempted);
-        Assert.Empty(http.Requests);
     }
 
     [Fact]
-    public async Task SendAsync_WebhookEnabled_PostsPayload()
+    public async Task SendAsync_WhenEnabled_ReportsNoChannelsConfigured()
     {
-        var http = new FakeHttpHandler();
-        var service = Service(Settings(n =>
-        {
-            n.Enabled = true;
-            EnableWebhook(n);
-        }), http);
-
-        var result = await service.SendAsync(Alert());
-
-        Assert.True(result.Success);
-        Assert.Equal(["Webhook"], result.ChannelsAttempted);
-        var request = Assert.Single(http.Requests);
-        Assert.Equal("hooks.example.com", request.RequestUri!.Host);
-        Assert.Contains("Internet connectivity lost.", Assert.Single(http.RequestBodies));
-    }
-
-    [Fact]
-    public async Task SendAsync_WebhookServerError_ReturnsFailureWithoutThrowingOrLeakingUrl()
-    {
-        var http = new FakeHttpHandler { StatusCode = HttpStatusCode.InternalServerError, ResponseBody = """{"ok":false}""" };
-        var service = Service(Settings(n =>
-        {
-            n.Enabled = true;
-            EnableWebhook(n);
-        }), http);
+        var service = Service(Settings(n => n.Enabled = true));
 
         var result = await service.SendAsync(Alert());
 
         Assert.False(result.Success);
-        Assert.Equal(["Webhook"], result.ChannelsAttempted);
-        // The webhook URL embeds a token and must never leak into an error string.
-        Assert.DoesNotContain("SECRET-WEBHOOK-TOKEN", string.Join(" ", result.Errors));
+        Assert.Equal(NotificationResult.NoChannelsConfigured, result);
+        Assert.Empty(result.ChannelsAttempted);
     }
 
     [Fact]
-    public async Task SendAsync_WebhookTransportThrows_ReturnsFailureWithoutThrowingOrLeakingUrl()
+    public async Task SendAsync_RecordsTheAttempt()
     {
-        var http = new FakeHttpHandler { Throw = new HttpRequestException("boom https://hooks.example.com/SECRET-WEBHOOK-TOKEN") };
-        var service = Service(Settings(n =>
-        {
-            n.Enabled = true;
-            EnableWebhook(n);
-        }), http);
+        var service = Service(Settings(n => n.Enabled = true));
+        NotificationAttempt? raised = null;
+        service.AttemptCompleted += (_, a) => raised = a;
 
         var result = await service.SendAsync(Alert());
 
-        Assert.False(result.Success);
-        Assert.DoesNotContain("SECRET-WEBHOOK-TOKEN", string.Join(" ", result.Errors));
+        Assert.NotNull(service.LastAttempt);
+        Assert.False(service.LastAttempt!.IsTest);
+        Assert.Equal(result, service.LastAttempt.Result);
+        Assert.Equal(service.LastAttempt, raised);
+        Assert.Contains("Critical alert", service.LastAttempt.Subject,
+            StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Notify_DoesNotThrow_WhenTransportFails()
+    public void Notify_DoesNotThrow()
     {
-        var http = new FakeHttpHandler { Throw = new HttpRequestException("down") };
-        var service = Service(Settings(n =>
-        {
-            n.Enabled = true;
-            EnableWebhook(n);
-        }), http);
+        var service = Service(Settings(n => n.Enabled = true));
 
-        // Must return immediately and never throw, even with the transport failing.
+        // Must return immediately and never throw.
         var exception = Record.Exception(() => service.Notify(Alert()));
         Assert.Null(exception);
-        await Task.Delay(500);
-        Assert.Single(http.Requests);
     }
 
     [Fact]
@@ -176,49 +116,51 @@ public sealed class NotificationServiceTests
     }
 
     [Fact]
-    public async Task SendTestAsync_UsesOverrideSettings_WhenSavedSettingsDisabled()
+    public async Task SendTestAsync_UsesOverrideSettings_AndRecordsTestAttempt()
     {
-        var http = new FakeHttpHandler();
-        var service = Service(new AppSettings(), http);
+        var service = Service(new AppSettings());
         var onScreen = new NotificationSettings { Enabled = true };
-        EnableWebhook(onScreen);
 
         var result = await service.SendTestAsync(onScreen);
 
-        Assert.True(result.Success);
-        Assert.Single(http.Requests);
-        Assert.Contains("test notification", Assert.Single(http.RequestBodies), StringComparison.OrdinalIgnoreCase);
+        // No outbound channel remains, so even a well-formed test attempt
+        // reports NoChannelsConfigured — but it IS recorded as a test.
+        Assert.Equal(NotificationResult.NoChannelsConfigured, result);
+        Assert.NotNull(service.LastAttempt);
+        Assert.True(service.LastAttempt!.IsTest);
     }
 
     [Fact]
     public async Task SendTestAsync_IgnoresMasterSwitch()
     {
-        // A test is an explicit user action: per-channel switches apply, the
-        // master switch does not.
-        var http = new FakeHttpHandler();
-        var service = Service(new AppSettings(), http);
+        // A test is an explicit user action: the master switch does not block
+        // it, so the result is the no-channel result, not MasterSwitchOff.
+        var service = Service(new AppSettings());
         var onScreen = new NotificationSettings { Enabled = false };
-        EnableWebhook(onScreen);
 
         var result = await service.SendTestAsync(onScreen);
 
-        Assert.True(result.Success);
+        Assert.Equal(NotificationResult.NoChannelsConfigured, result);
+        Assert.NotEqual(NotificationResult.MasterSwitchOff, result);
     }
 
-    /// <summary>v2.6.0 alert migration: a settings file written by an older
-    /// version carries sections/fields for channels and features that no
-    /// longer exist. Deserialization must not crash (System.Text.Json ignores
-    /// unknown properties with <see cref="AppSettings.JsonOptions"/>), the
-    /// surviving webhook channel must be preserved, and re-serializing must
-    /// not write the removed values back — so no saved setting can point at
-    /// a removed channel.</summary>
+    /// <summary>v2.8.0 outbound-channel removal: a settings file written by
+    /// an older version carries fields for the removed channel (plus the
+    /// sections removed in v2.6.0). Deserialization must not crash
+    /// (System.Text.Json ignores unknown properties with
+    /// <see cref="AppSettings.JsonOptions"/>), the surviving notification
+    /// settings must be preserved, and re-serializing must not write the
+    /// removed values back — so no saved setting can point at a removed
+    /// channel. The removed field names appear ONLY in this legacy JSON
+    /// fixture, as data, never as code references.</summary>
     [Fact]
-    public void OldSettingsJson_WithRemovedSections_LoadsAndKeepsWebhook()
+    public void OldSettingsJson_WithRemovedSections_LoadsAndDropsRemovedChannel()
     {
         const string oldJson = """
         {
           "Notifications": {
             "Enabled": true,
+            "SoundOnAlert": true,
             "LegacyChatEnabled": true,
             "LegacyChatToken": "old-token",
             "LegacyChatId": "42",
@@ -226,7 +168,7 @@ public sealed class NotificationServiceTests
             "LegacyMailHost": "mail.example.com",
             "LegacyMailPassword": "old-password",
             "WebhookEnabled": true,
-            "WebhookUrl": "https://hooks.example.com/kept",
+            "WebhookUrl": "https://hooks.example.com/removed",
             "WebhookFormat": "Generic"
           },
           "RemovedFeature": { "Enabled": true, "Folder": "removed" },
@@ -238,9 +180,8 @@ public sealed class NotificationServiceTests
 
         Assert.NotNull(loaded);
         Assert.True(loaded.Notifications.Enabled);
-        Assert.True(loaded.Notifications.WebhookEnabled);
-        Assert.Equal("https://hooks.example.com/kept", loaded.Notifications.WebhookUrl);
-        Assert.True(loaded.Notifications.HasUsableChannel);
+        Assert.True(loaded.Notifications.SoundOnAlert);
+        Assert.True(loaded.Notifications.DesktopNotificationsEnabled);
 
         var reserialized = JsonSerializer.Serialize(loaded, AppSettings.JsonOptions);
         Assert.DoesNotContain("LegacyChat", reserialized);
@@ -248,5 +189,7 @@ public sealed class NotificationServiceTests
         Assert.DoesNotContain("RemovedFeature", reserialized);
         Assert.DoesNotContain("old-token", reserialized);
         Assert.DoesNotContain("old-password", reserialized);
+        Assert.DoesNotContain("Webhook", reserialized);
+        Assert.DoesNotContain("hooks.example.com", reserialized);
     }
 }
