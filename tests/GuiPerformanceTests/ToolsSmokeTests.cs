@@ -53,16 +53,15 @@ public sealed class ToolsSmokeTests
                 vm.SelectedTool = tool;
                 ApplyFastInputs(vm, tool.Kind);
                 var run = vm.RunCommand.ExecuteAsync(null);
-                var finished = await Task.WhenAny(run, Task.Delay(PerToolTimeout));
-                if (finished != run)
+                try
+                {
+                    await run.WaitAsync(PerToolTimeout); // an escaping exception = the section died
+                }
+                catch (TimeoutException)
                 {
                     failures.Add($"{tool.Kind}: did not finish within {PerToolTimeout.TotalSeconds}s");
                     vm.CancelCommand.Execute(null);
                     continue;
-                }
-                try
-                {
-                    await run; // an escaping exception = the section died
                 }
                 catch (Exception ex)
                 {
