@@ -420,8 +420,7 @@ Honest, verifiable limitations — the application never claims more than it mea
   p95 < 250 ms). The STARTUP INIT figure is an in-process initialization proxy,
   **not** a cold-start measurement — no cold-start number is claimed (see the
   cold-start note under Platform).
-- **At v2.7.0 local verification time** (pre-release; Windows CI runs after
-  owner approval) this tree was compiled with the .NET 10 SDK in the Linux
+- **At v2.7.0 packaging time** this tree was compiled with the .NET 10 SDK in the Linux
   packaging sandbox (**0 warnings / 0 errors**) and verified locally with the
   standalone xUnit console runner: **756/756 unit tests, 36/36 GUI asset
   tests, 2/2 performance tests**, and integration **59 passing + 27
@@ -429,8 +428,20 @@ Honest, verifiable limitations — the application never claims more than it mea
   owner-reported defect fixes (chart clock, Multi-Target input, icons, Live
   Traffic pipeline) are proven in code with deterministic regression tests;
   their on-screen WPF behaviour — like all GUI behaviour — is verified on
-  Windows CI and by the owner, and is not claimed from the sandbox. The GUI
-  performance tests gained CAPTURE-TO-DISPLAY median/avg/p95/max lines; their
-  first measured values come from the 2.7.0 Windows CI run, so no
-  capture-to-display number is claimed here. PDFsharp remains on 6.2.2: PR #29
+  Windows CI and by the owner, and is not claimed from the sandbox. For
+  2.7.0 the full suite passed on Windows CI — both jobs green on PR #31
+  (run #127), **884 tests with 0 failures** in the Windows Test-step log
+  (unit 756, GUI asset 36, performance 2, GUI performance 4, integration 86;
+  the retained `test-results-windows` TRX holds only the last project's
+  results, the same pre-existing quirk as in 2.6.0; the first PR run, #126,
+  failed one sleep-based timing test, which was de-flaked without production
+  changes before run #127 passed in full). The GUI performance tests gained
+  CAPTURE-TO-DISPLAY median/avg/p95/max lines; measured on run #127 they sit
+  far below the 500 ms target (newest-packet consume p95 0.25 ms; full
+  2000-packet snapshot window p95 30.77 ms). One watch item is recorded, not
+  explained away: the STARTUP INIT in-process proxy measured 3,141.9 ms on
+  run #127 (and 3,964.1 ms on run #126) against 992.0 ms for 2.6.0 — an
+  observed elevation on the shared CI runner; it remains an initialization
+  proxy, not a cold-start measurement (see TESTING.md for the full measured
+  lines and the run-to-run variance notes). PDFsharp remains on 6.2.2: PR #29
   (6.5.0) is still open and was never fully green.
