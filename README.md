@@ -13,8 +13,10 @@ Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessiona
 > suite runs 67 passing with 31 failures that are purely environmental (the sandbox blocks
 > loopback TCP/UDP — dashboard-HTTP and SNMP live-agent tests; they pass where loopback works).
 > The full Windows CI totals (including the Windows-only GUI performance tests: composition,
-> per-tool smoke, end-to-end Traffic, gauge-axis and chart-overhaul suites) are **pending the
-> release CI run**. On-screen verification happens via the RC smoke checklist
+> per-tool smoke, end-to-end Traffic, gauge-axis and chart-overhaul suites) are confirmed by
+> Windows CI run #133 (PR #32, commit 5300339): **950 tests, 0 failures** — UnitTests 779,
+> GuiAssetTests 42, PerformanceTests 2, GuiPerformanceTests 29, IntegrationTests 98.
+> On-screen verification happens via the RC smoke checklist
 > (`docs/OWNER-SMOKE-CHECKLIST.md`) before tagging. The WPF GUI itself can only
 > *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.

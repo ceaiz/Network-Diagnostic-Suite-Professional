@@ -530,10 +530,11 @@ why. No entry is left open-ended.
   incl. the 4 new chart-endpoint cases + 1 SNMP live-agent case).
   **Sandbox-environment test failures are not a product limitation** — the
   sandbox blocks loopback listeners outright; the same cases run on Windows
-  CI, where the full 2.8.0 totals (incl. GuiPerformanceTests:
-  `StyledCharts_RenderWithinBudget`, `GaugeAxisTests`, `ChartOverhaulTests`,
-  composition/smoke/e2e) are **pending the release run** and are not claimed
-  here. On-screen behaviour is settled by the RC smoke gate before tagging.
+  CI, where run #133 (PR #32) passed the full 2.8.0 suite — **950 tests,
+  0 failures**, incl. GuiPerformanceTests 29/29
+  (`StyledCharts_RenderWithinBudget` p95 57.78 ms against the 250 ms
+  budget, `GaugeAxisTests`, `ChartOverhaulTests`, composition/smoke/e2e).
+  On-screen behaviour is settled by the RC smoke gate before tagging.
   **PR #29 (PDFsharp 6.5.0) — disposition: external, pending owner decision.**
   It remains open and was never fully green, so 2.8.0 builds against
   PDFsharp 6.2.2. The live-verification sequence, when the owner decides:

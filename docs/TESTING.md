@@ -102,25 +102,43 @@ The WPF segment (window creation, XAML/resource load, first render) cannot
 run off Windows and is **not** measured by ColdStartHost; on Windows it is
 recorded per launch by the app's own StartupTimeline in the Diagnostics Log.
 
-### Explicit CI-pending list for 2.8.0
+### Windows CI results for 2.8.0 (run #133, PR #32, commit 5300339)
 
-Nothing below is claimed from local runs; each item is produced by the
-release CI run or the RC smoke gate:
+The release CI run is fully green: **950 tests, 0 failures** in the Windows
+Test-step log — UnitTests 779, GuiAssetTests 42, PerformanceTests 2,
+GuiPerformanceTests 29, IntegrationTests 98 (the 31 sandbox-environmental
+integration cases all pass where loopback works). The path here was not
+direct: run #130 failed in the Windows Build step (analyzer CA2027 treated
+as error in the new `ToolsSmokeTests` timeout pattern — fixed by switching
+to `Task.WaitAsync`), and runs #131/#132 failed exactly 2 of 950 — the two
+composition tests constructing `MainWindow`, root-caused via the full
+exception chain to `Cannot locate resource 'assets/app.ico'` (the window
+icon's unqualified `pack://application` URI only resolves when the GUI
+assembly is the process entry assembly; the URI is now assembly-qualified).
+Run #133, with both fixes, passed in full.
 
-- Full Windows CI totals for every suite (the local counts above stand as
-  the verified local figures).
-- **GuiPerformanceTests execution**, including
-  `StyledCharts_RenderWithinBudget`, `GaugeAxisTests`, `ChartOverhaulTests`,
-  the composition / per-tool smoke / end-to-end Traffic tests, and the
-  INGEST / TICK / CHART RENDER / CAPTURE-TO-DISPLAY lines.
-- **STARTUP INIT on CI** (the in-process proxy line, for trend comparison
-  only — see the investigation above).
-- **WPF cold-start segment** (StartupTimeline "main window ready" line on
-  a Windows machine).
-- The 31 loopback-blocked integration cases, which run only where loopback
-  works (Windows CI).
-- On-screen behaviour of everything above, settled by the RC smoke gate
-  (`docs/OWNER-SMOKE-CHECKLIST.md`) before tagging.
+Exact `gui-performance.txt` lines from run #133:
+
+```
+CAPTURE-TO-DISPLAY (synthetic pipeline, newest packet per 500 ms consume): median 0.03 ms, avg 0.10 ms, p95 0.13 ms, max 2.73 ms over 50 samples
+CAPTURE-TO-DISPLAY (synthetic pipeline, full 2000-packet snapshot window): median 13.82 ms, avg 13.89 ms, p95 20.22 ms, max 20.88 ms over 2000 samples
+STARTUP INIT (in-process initialization, NOT cold start): 2758.6 ms
+CHART RENDER (4 Inspector charts, 60-point series, per 1 s tick): avg 25.64 ms, p95 45.93 ms, max 352.33 ms over 30 renders
+INGEST: 20000 packets in 49.2 ms = 406150 pkt/s
+TICK (snapshot+filter+rows+aggregator reads): avg 0.13 ms, p95 0.25 ms, max 0.61 ms over 30 ticks
+CHART RENDER STYLED (v2.8 arc gauge + band + heatmap + 6-series overlay, per tick): avg 21.92 ms, p95 57.78 ms, max 67.76 ms over 30 renders
+```
+
+All standing budgets hold (ingest > 20k pkt/s; tick p95 < 100 ms; chart
+render p95 < 250 ms — the new styled set included, p95 57.78 ms).
+STARTUP INIT read 1,009.1 ms on run #131 and 2,758.6 ms on run #133 of the
+same PR — the single-sample in-process proxy swinging by ~2.7× on identical
+code is itself the confirmation of the item-23 verdict (measurement
+artifact, not a regression); the true cold-start figures above stand.
+
+Still settled only by the RC smoke gate (`docs/OWNER-SMOKE-CHECKLIST.md`)
+before tagging: the **WPF cold-start segment** (StartupTimeline "main
+window ready" on a Windows machine) and all on-screen behaviour.
 
 Executed at v2.6.0 packaging time with the .NET 10 SDK. Local verification used the
 standalone xUnit console runner over the built assemblies (the sandbox cannot host
