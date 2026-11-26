@@ -40,6 +40,10 @@
     <SolidColorBrush x:Key="Brush.RowHover" Color="#FF1D2A3B"/>
     <SolidColorBrush x:Key="Brush.RowAlt" Color="#FF141D2A"/>
     <SolidColorBrush x:Key="Brush.GridLine" Color="#FF223046"/>
-    <!-- Surface behind ScottPlot canvases (TopologyView) — WCAG AA with Brush.TextPrimary. -->
+    <!-- Surface behind ScottPlot canvases — WCAG AA with Brush.TextPrimary. -->
     <SolidColorBrush x:Key="Brush.PlotSurface" Color="#FF141A24"/>
+    <!-- Floating mini-widget surface (v2.7.0): the window colour at ~90%
+         opacity, so the borderless overlay keeps its translucent look in
+         both themes instead of hardcoding the dark palette. -->
+    <SolidColorBrush x:Key="Brush.WidgetSurface" Color="#E610161F"/>
 </ResourceDictionary>

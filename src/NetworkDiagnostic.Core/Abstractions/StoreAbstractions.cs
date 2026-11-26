@@ -37,11 +37,6 @@ public interface IQualityScorer
     (int Score, IReadOnlyList<QualityComponentScore> Components) Score(SessionAnalysisInput input, ScoringWeights weights);
 }
 
-public interface ITopologyService
-{
-    Task<TopologyGraph> BuildAsync(NetworkInventory inventory, IReadOnlyList<LanHost> lanHosts, CancellationToken ct = default);
-}
-
 public interface IEventRecorder
 {
     Task RecordAsync(NetworkEvent e);

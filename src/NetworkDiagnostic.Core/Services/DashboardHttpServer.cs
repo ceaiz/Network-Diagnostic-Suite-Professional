@@ -25,7 +25,7 @@ public sealed class DashboardServerOptions
     public string AccessToken { get; init; } = string.Empty;
     /// <summary>Read-only share token (v2.1.0): requests carrying this token
     /// (query "t" or X-Dashboard-Token header) may use the read routes
-    /// (/api/snapshot, /api/topology, /events) but every POST control route
+    /// (/api/snapshot, /events) but every POST control route
     /// answers 403. Empty = share mode disabled.</summary>
     public string ReadOnlyToken { get; init; } = string.Empty;
     /// <summary>LAN access (v2.1.0): also bind the wildcard prefix so other
@@ -43,7 +43,6 @@ public sealed class DashboardServerOptions
     public byte[]? PwaIconPng { get; init; }
     public string Html { get; init; } = string.Empty;
     public Func<CancellationToken, Task<object?>> SnapshotProvider { get; init; } = _ => Task.FromResult<object?>(null);
-    public Func<CancellationToken, Task<object?>> TopologyProvider { get; init; } = _ => Task.FromResult<object?>(null);
     /// <summary>
     /// Optional monitoring-control handlers, supplied by the WPF adapter (WebDashboardService),
     /// which runs the existing MonitoringViewModel start/stop commands on the UI thread.
@@ -319,9 +318,6 @@ public sealed class DashboardHttpServer : IDisposable
                     break;
                 case "/api/snapshot":
                     await WriteJsonAsync(context, await Safe(_options.SnapshotProvider, ct), ct);
-                    break;
-                case "/api/topology":
-                    await WriteJsonAsync(context, await Safe(_options.TopologyProvider, ct), ct);
                     break;
                 case "/events":
                     await HandleEventsAsync(context, ct);

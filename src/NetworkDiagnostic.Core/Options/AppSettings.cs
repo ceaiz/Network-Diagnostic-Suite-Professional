@@ -41,6 +41,19 @@ public sealed class AppSettings
     public string DashboardLanguage { get; set; } = "en";
     public bool CheckUpdatesOnStart { get; set; } = true;
 
+    /// <summary>Low-resource mode (v2.7.0, Phase 2): reduces UI refresh work
+    /// on low-end machines. EXACT behaviour (implemented via
+    /// <see cref="LowResourcePolicy"/> at the consumption points):
+    /// (a) the Live Monitoring chart re-render timer runs at 3× its normal
+    /// 500 ms interval (1500 ms); (b) the Traffic Inspector packet-list timer
+    /// runs at 3× 500 ms (1500 ms) and its chart/aggregation timer at 3× 1 s
+    /// (3 s). What NEVER changes: monitoring probe intervals, packet capture
+    /// itself, the capture ring-buffer capacity and its drop policy — no data
+    /// is discarded or sampled away; only how often the UI repaints slows.
+    /// Applied live on settings save (the consumers subscribe to
+    /// ISettingsService.SettingsChanged). Off by default.</summary>
+    public bool LowResourceMode { get; set; }
+
     // Monitoring probe targets (defaults match the values hard-coded before v1.5.0).
     public string InternetProbeHost { get; set; } = "1.1.1.1";
     public string DnsProbeHost { get; set; } = "cloudflare.com";
@@ -51,6 +64,15 @@ public sealed class AppSettings
     // means the global values are used exactly as before.
     public List<MonitoringProfile> MonitoringProfiles { get; set; } = [];
     public string ActiveMonitoringProfile { get; set; } = string.Empty;
+
+    // Settings profiles (v2.7.0, Phase 2 §2.5): named snapshots of the
+    // ENTIRE settings object (see SettingsProfile) — unlike the monitoring
+    // profiles above, which only override probe targets/thresholds. Stored
+    // inside AppSettings so they persist in the same settings.json through
+    // the same ISettingsService save path. Empty active name = the built-in
+    // "Default" (the live values are not a stored snapshot).
+    public List<SettingsProfile> SettingsProfiles { get; set; } = [];
+    public string ActiveSettingsProfileName { get; set; } = string.Empty;
     public double WeightLatency { get; set; } = 0.24;
     public double WeightPacketLoss { get; set; } = 0.24;
     public double WeightJitter { get; set; } = 0.14;
@@ -129,18 +151,9 @@ public sealed class AppSettings
     /// see docs/LIMITATIONS.md.</summary>
     public bool DashboardAllowLan { get; set; }
 
-    /// <summary>Dashboard widget order (v2.1.0): card keys in the user's chosen
-    /// order for the desktop Dashboard page. Empty = built-in order.</summary>
-    public List<string> DashboardWidgetOrder { get; set; } = [];
-
     /// <summary>Floating mini widget (v2.1.0): a small always-on-top window with
     /// the current ping/status, shown at startup when true.</summary>
     public bool FloatingWidgetEnabled { get; set; }
-
-    /// <summary>Live topology (v2.1.0): while the Topology page's live mode is on,
-    /// a full LAN re-discovery runs on this interval (seconds, clamped 30–3600)
-    /// in addition to the 5-second per-node ping probes.</summary>
-    public int TopologyRediscoverySeconds { get; set; } = 120;
 
     // ---- v2.2.0 additions. Defaults preserve pre-2.2 behaviour. ----
 

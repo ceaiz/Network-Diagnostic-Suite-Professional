@@ -56,24 +56,9 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Grid>
-                                <local:StatCard Title="{Binding Title}" Value="{Binding Value}"
-                                                Status="{Binding Status}" Detail="{Binding Detail}"
-                                                SparkPoints="{Binding Spark}"/>
-                                <!-- Widget reorder (v2.1.0): ◀ ▶ move the card; the order persists in settings. -->
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,6,0">
-                                    <Button Content="◀" Padding="5,1" FontSize="10" Background="Transparent" BorderThickness="0"
-                                            Foreground="{DynamicResource Brush.TextSecondary}"
-                                            ToolTip="{DynamicResource Str.Dashboard.MoveLeft}"
-                                            Command="{Binding DataContext.MoveCardLeftCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            CommandParameter="{Binding Title}"/>
-                                    <Button Content="▶" Padding="5,1" FontSize="10" Background="Transparent" BorderThickness="0"
-                                            Foreground="{DynamicResource Brush.TextSecondary}"
-                                            ToolTip="{DynamicResource Str.Dashboard.MoveRight}"
-                                            Command="{Binding DataContext.MoveCardRightCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            CommandParameter="{Binding Title}"/>
-                                </StackPanel>
-                            </Grid>
+                            <local:StatCard Title="{Binding Title}" Value="{Binding Value}"
+                                            Status="{Binding Status}" Detail="{Binding Detail}"
+                                            SparkPoints="{Binding Spark}"/>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

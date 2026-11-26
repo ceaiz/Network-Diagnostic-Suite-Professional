@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.Network;
@@ -128,6 +130,17 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     private bool _operationInFlight;
     private bool _enriching;
     private bool _disposed;
+    // v2.7.0 Phase 0.4: last packet whose capture-to-display latency was
+    // recorded, so an unchanged buffer head is not re-counted every tick.
+    private DecodedPacket? _lastLatencyPacket;
+    // v2.7.0 Phase 0.4: chart-tick reentrancy guard + snapshot sequencing.
+    // OnChartTick is async void (it awaits destination enrichment); without
+    // the guard, ticks overlapped and a slow older tick could publish its
+    // enrichment after a newer tick's fresh data — charts showing stale
+    // values. A tick that finds the previous one still running is skipped:
+    // the next tick reads a fresh aggregator snapshot anyway.
+    private bool _chartTickInFlight;
+    private readonly SnapshotSequenceGate _chartSequence = new();
     // v2.6.0: packets loaded from a pcapng file for offline analysis (oldest
     // first, as read). Null while the Inspector shows the live buffer only.
     private IReadOnlyList<DecodedPacket>? _offlinePackets;
@@ -148,10 +161,30 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         _geoIpStatusText = _geoDatabase.IsAvailable
             ? L("Str.Vm.Traffic.GeoIpReady", "GeoIP: DB-IP databases ready — destinations are enriched locally.")
             : L("Str.Vm.Traffic.GeoIpPending", "GeoIP: databases not downloaded yet — destinations show without country/organization.");
-        _packetTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
+        // v2.7.0 Phase 0.4: Normal priority, not Background. Background sits
+        // below Render/Loaded in the dispatcher queue, so under rendering
+        // load (other pages animating, window resizing) the refresh ticks
+        // were starved for seconds — the reported "traffic appears several
+        // seconds late / charts look stale" delay. The handlers only read
+        // in-memory snapshots and mutate collections (measured at well
+        // under 1 ms of data work per tick), so running them at Normal —
+        // with ordinary UI work, ahead of render passes — cannot jank the
+        // UI, and rendering of the changes still happens at Render priority
+        // right after. Intervals are unchanged (500 ms packets / 1 s charts):
+        // the cadence was never the problem, the starvation was.
+        _packetTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(500) };
         _packetTimer.Tick += OnPacketTick;
-        _chartTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+        _chartTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
         _chartTimer.Tick += OnChartTick;
+        // v2.7.0 (Phase 2): low-resource mode — the two UI refresh timers
+        // run at 3× their normal interval (packets 500 ms → 1500 ms,
+        // charts 1 s → 3 s) via LowResourcePolicy. Priority stays Normal
+        // (Phase 0.4). Capture itself, the ring buffer and its drop policy
+        // are NOT touched: every packet is still captured and buffered;
+        // only how often this view model reads snapshots slows. Applied at
+        // construction and live on every settings save.
+        ApplyRefreshIntervals();
+        _settings.SettingsChanged += OnSettingsChangedForRefreshRate;
 
         _allProcessesLabel = L("Str.Traffic.AllProcesses", "All processes");
         ProcessFilterOptions.Add(_allProcessesLabel);
@@ -161,6 +194,24 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     }
 
     private static string L(string key, string fallback) => LocalizationService.Get(key, fallback);
+
+    /// <summary>Normal (non-low-resource) refresh intervals for the two UI
+    /// timers; the low-resource values are derived, never stored.</summary>
+    private static readonly TimeSpan PacketIntervalNormal = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan ChartIntervalNormal = TimeSpan.FromSeconds(1);
+
+    private void OnSettingsChangedForRefreshRate(object? sender, AppSettings settings) =>
+        ApplyRefreshIntervals();
+
+    /// <summary>Re-derives both timer intervals from the current
+    /// LowResourceMode setting (×3 when on). Safe to call while the timers
+    /// run — DispatcherTimer picks the new interval up on the next tick.</summary>
+    private void ApplyRefreshIntervals()
+    {
+        var lowResource = _settings.Current.LowResourceMode;
+        _packetTimer.Interval = LowResourcePolicy.ScaleRefreshInterval(PacketIntervalNormal, lowResource);
+        _chartTimer.Interval = LowResourcePolicy.ScaleRefreshInterval(ChartIntervalNormal, lowResource);
+    }
 
     /// <summary>GeoIP database folder (DB-IP lite .mmdb files), under the
     /// per-user local app-data folder for this app.</summary>
@@ -921,6 +972,14 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         {
             snapshot = _capture.Buffer.Snapshot(SnapshotWindow);
         }
+        // v2.7.0 Phase 0.4 instrumentation: the capture-to-display latency
+        // of the newest live packet, recorded once per distinct head packet.
+        if (_offlinePackets is null && snapshot.Count > 0 &&
+            !ReferenceEquals(snapshot[0], _lastLatencyPacket))
+        {
+            _lastLatencyPacket = snapshot[0];
+            _capture.Latency.RecordPacket(snapshot[0], Stopwatch.GetTimestamp());
+        }
         var protocol = ProtocolFilter;
         var process = ProcessFilter;
         var address = AddressFilterText;
@@ -994,11 +1053,21 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     private async void OnChartTick(object? sender, EventArgs e)
     {
         if (!IsRunning || IsPaused) return;
-        // v2.6.0: the Conversations view refreshes on the same 1 s cadence;
-        // the early return above is what keeps it frozen while paused.
-        RefreshConversations();
+        // v2.7.0 Phase 0.4: never overlap chart ticks. The tick awaits
+        // enrichment (up to the 2 s reverse-DNS timeout), so without this
+        // guard a second tick started while the first was still awaiting —
+        // and the first tick's older results could land after the second
+        // tick's fresh ones. Skipping is safe: every tick reads a FRESH
+        // aggregator snapshot (nothing is cached between ticks), so the
+        // next tick publishes strictly newer data.
+        if (_chartTickInFlight) return;
+        _chartTickInFlight = true;
+        var sequence = _chartSequence.Next();
         try
         {
+            // v2.6.0: the Conversations view refreshes on the same 1 s cadence;
+            // the early return above is what keeps it frozen while paused.
+            RefreshConversations();
             var aggregator = _capture.Aggregator;
             Throughput = aggregator.ThroughputSeries(60);
 
@@ -1017,7 +1086,7 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             DestinationBars = [.. tops.Select(r => (r.DestinationAddress, (double)r.Bytes))];
 
             ChartTick++;
-            await RefreshEnrichmentAsync(tops);
+            await RefreshEnrichmentAsync(tops, sequence);
         }
         catch (Exception ex)
         {
@@ -1025,6 +1094,10 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             // the dispatcher (v2.5 audit fix): log the detail; the next tick
             // retries, and enrichment faults surface separately above.
             _diagnostics.Add(DiagnosticsCategories.Traffic, $"Chart refresh faulted: {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            _chartTickInFlight = false;
         }
     }
 
@@ -1075,7 +1148,7 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             .Select(r => new TimeSeries(r.ProcessName, [.. _processHistory[r.ProcessName]]))];
     }
 
-    private async Task RefreshEnrichmentAsync(IReadOnlyList<DestinationRow> tops)
+    private async Task RefreshEnrichmentAsync(IReadOnlyList<DestinationRow> tops, long sequence)
     {
         if (_enriching || _disposed) return;
         if (tops.Count == 0)
@@ -1092,6 +1165,10 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             // instead of up to ~20 s of sequential reverse-DNS per tick.
             var enriched = await Task.WhenAll(tops.Select(top => enricher.EnrichAsync(top, _geoCancellation.Token)));
             if (_disposed) return;
+            // v2.7.0 Phase 0.4: drop this result when a newer chart tick has
+            // already published — an older snapshot must never overwrite a
+            // newer one, however long its enrichment took.
+            if (!_chartSequence.TryApply(sequence)) return;
             EnrichedDestinations.Clear();
             foreach (var item in enriched)
             {
@@ -1132,6 +1209,7 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         _chartTimer.Stop();
         _packetTimer.Tick -= OnPacketTick;
         _chartTimer.Tick -= OnChartTick;
+        _settings.SettingsChanged -= OnSettingsChangedForRefreshRate;
         _geoCancellation.Cancel();
         _geoCancellation.Dispose();
         _geoDatabase?.Dispose();

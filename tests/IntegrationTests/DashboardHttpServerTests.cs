@@ -29,7 +29,6 @@ public sealed class DashboardHttpServerTests
             AccessToken = "testtoken123",
             Html = "<html>dashboard-test</html>",
             SnapshotProvider = snapshot ?? (_ => Task.FromResult<object?>(new { hello = "world", n = 1 })),
-            TopologyProvider = _ => Task.FromResult<object?>(new { nodes = Array.Empty<object>(), edges = Array.Empty<object>() }),
             Log = log
         });
 

@@ -114,7 +114,7 @@ public partial class App : Application
         services.AddSingleton<ISettingsService>(sp =>
             new JsonSettingsService(null, null, sp.GetRequiredService<AppDiagnosticsLog>()));
         // App diagnostics log (v2.2.0): the in-memory record of dashboard /
-        // notification / multi-target / discovery / topology events
+        // notification / multi-target / discovery events
         // that used to fail silently; shown on the Diagnostics Log page.
         services.AddSingleton<AppDiagnosticsLog>();
         // Alert notifications (generic webhook). The factory form is used so
@@ -176,12 +176,12 @@ public partial class App : Application
         services.AddSingleton<IAnalyticsEngine>(sp => new AnalyticsEngine(
             new HistoryTrendAdapter(sp.GetRequiredService<HistoryTrendRepository>())));
         services.AddSingleton<IQualityScorer, QualityScorer>();
-        services.AddSingleton<ITopologyService, TopologyService>();
         services.AddSingleton<DiagnosticOrchestrator>();
         services.AddSingleton<MonitoringEngine>();
         services.AddSingleton<ReportService>();
 
         services.AddSingleton<ThemeService>();
+        services.AddSingleton<NetworkHealthService>();
         services.AddSingleton<LocalizationService>();
         services.AddSingleton<DialogService>();
         services.AddSingleton<UiNotifier>();
@@ -189,6 +189,7 @@ public partial class App : Application
         services.AddSingleton<WebDashboardService>();
         services.AddSingleton<FloatingWidgetService>();
         services.AddSingleton<DeviceWatchService>();
+        services.AddSingleton<RetentionService>();
         services.AddSingleton<ScheduledRunService>();
         services.AddSingleton<CliRunner>();
         services.AddSingleton<TaskSchedulerService>();
@@ -198,9 +199,7 @@ public partial class App : Application
         services.AddSingleton<DashboardViewModel>();
         services.AddSingleton<DiagnosticsViewModel>();
         services.AddSingleton<MonitoringViewModel>();
-        services.AddSingleton<TopologyViewModel>();
         services.AddSingleton<ToolsViewModel>();
-        services.AddSingleton<AnalyticsViewModel>();
         services.AddSingleton<TimelineViewModel>();
         services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<ReportsViewModel>();
@@ -208,6 +207,7 @@ public partial class App : Application
         services.AddSingleton<AboutViewModel>();
         services.AddSingleton<AppDiagnosticsViewModel>();
         services.AddSingleton<TrafficInspectorViewModel>();
+        services.AddSingleton<SystemStatusViewModel>();
         services.AddSingleton<MainWindow>();
 
         _services = services.BuildServiceProvider();
@@ -425,13 +425,25 @@ public partial class App : Application
         // Automatic history retention (v1.9.0): purge sessions older than the
         // configured window once at startup; 0 keeps everything. Best-effort —
         // a failing purge must never block startup (the queue logs it).
-        if (settings.HistoryRetentionDays > 0)
+        // v2.7.0 (§2.8): the pass now also purges network events/anomalies
+        // (they previously survived as orphans), both through the
+        // bounded-batch repository methods, and the RetentionService below
+        // re-runs the same pass every few hours while the app runs.
+        if (HistoryRetention.ComputeCutoff(settings.HistoryRetentionDays, DateTimeOffset.UtcNow) is { } startupCutoff)
         {
             var store = services.GetRequiredService<ISessionStore>();
-            var retentionDays = settings.HistoryRetentionDays;
-            deferred.EnqueueAsync("history retention purge",
-                () => store.PurgeOlderThanAsync(DateTimeOffset.UtcNow.AddDays(-retentionDays)));
+            var events = services.GetRequiredService<EventRepository>();
+            deferred.EnqueueAsync("history retention purge", async () =>
+            {
+                await store.PurgeOlderThanAsync(startupCutoff);
+                await events.DeleteOlderThanAsync(startupCutoff);
+            });
         }
+
+        // Periodic history retention (v2.7.0, §2.8): unconditional start —
+        // each pass re-reads HistoryRetentionDays and no-ops at 0.
+        deferred.Enqueue("history retention service",
+            () => services.GetRequiredService<RetentionService>().Start());
 
         if (settings.CheckUpdatesOnStart)
             deferred.Enqueue("update check", () => { _ = CheckForUpdatesAsync(delaySeconds: 15); });
@@ -494,7 +506,7 @@ public partial class App : Application
             (_services?.GetService<MainWindow>())?.PrepareRealExit();
             _services?.GetService<TrayService>()?.Dispose();
             _services?.GetService<FloatingWidgetService>()?.Hide();
-            var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger), StopSchedulerSafeAsync(logger), StopDeviceWatchSafeAsync(logger));
+            var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger), StopSchedulerSafeAsync(logger), StopDeviceWatchSafeAsync(logger), StopRetentionSafeAsync(logger));
             try
             {
                 await cleanup.WaitAsync(TimeSpan.FromSeconds(5));
@@ -548,6 +560,16 @@ public partial class App : Application
             if (scheduler is { IsRunning: true }) await scheduler.StopAsync();
         }
         catch (Exception ex) { logger?.LogWarning(ex, "Scheduler stop failed during exit"); }
+    }
+
+    private async Task StopRetentionSafeAsync(ILogger<App>? logger)
+    {
+        try
+        {
+            var retention = _services?.GetService<RetentionService>();
+            if (retention is { IsRunning: true }) await retention.StopAsync();
+        }
+        catch (Exception ex) { logger?.LogWarning(ex, "Retention service stop failed during exit"); }
     }
 
     private async Task StopDeviceWatchSafeAsync(ILogger<App>? logger)

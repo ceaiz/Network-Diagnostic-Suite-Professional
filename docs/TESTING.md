@@ -13,7 +13,36 @@ the full suite passed on Windows CI — both jobs green on PR #30 (runs #120 and
 #121). The retained `test-results-windows` artifact held only the 3-test
 GuiPerformanceTests TRX, so an exact single CI test total was not preserved and
 none is claimed; the per-project local counts above stand as the verified
-figures. The GUI performance tests compile locally but execute only on Windows
+figures. ## v2.7.0 local verification (pre-release)
+
+Executed at v2.7.0 packaging time with the .NET 10 SDK, same method as above
+(standalone xUnit console runner; Windows CI runs after owner approval, so no
+CI totals are claimed yet): **build 0 warnings / 0 errors**, **unit 756/756
+pass**, **GUI asset 36/36 pass** (FA/EN dictionary parity at **958 keys** per
+dictionary), **performance 2/2 pass**, and **integration 59 pass + 27
+environmental failures** of 86 discovered — the 27 are the same sandbox
+loopback set as every prior release. New 2.7.0 coverage: **timestamp policy**
+(8 deterministic tests under controlled timezones — UTC, UTC+3:30, UTC−5, DST
+parametrized — pinning the chart-axis local-time fix), **Inspector pipeline**
+(pipeline-latency tracker percentiles, snapshot sequence gating against stale
+overwrites, last-known-owner cache TTL, wildcard-listener matching, PID-reuse
+name cache, honest attribution classification), **target-host validation**
+(hostname/IPv4/IPv6 accept/reject matrix + duplicate handling) and the
+settings-grid read-only guards, **icon system** (every nav/tool icon is a
+well-formed vector path; no hex color literals in page XAML; theme dictionary
+key parity), **network health** (band mapping, live-input building from engine
+samples with multi-target fallback, end-to-end scoring through the real
+`QualityScorer`), **command palette + profiles** (action build/filter ranking,
+profile validation and create/rename/delete/switch transitions), and
+**retention** (batched session + event purges across the 500-row batch
+boundary, exact totals, records at the cutoff kept). One watch item: a single
+transient failure was observed once in the Inspector streaming tests during
+development and did not recur in five subsequent runs; the streaming p95 bound
+stands at < 100 ms and the suite is watched on Windows CI. The GUI performance
+tests gained **CAPTURE-TO-DISPLAY** median/avg/p95/max lines for the release
+CI artifact; no local values exist (Windows-only suite).
+
+The GUI performance tests compile locally but execute only on Windows
 CI (no WPF runtime in the sandbox); since 2.6.0 they also write their measured
 lines to `gui-performance.txt`, which CI uploads as a dedicated
 `gui-performance-results` artifact so the exact numbers survive the run (in

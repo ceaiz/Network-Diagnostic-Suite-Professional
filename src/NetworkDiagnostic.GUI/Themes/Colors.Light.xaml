@@ -40,4 +40,7 @@
     <SolidColorBrush x:Key="Brush.RowAlt" Color="#FFF5F8FB"/>
     <SolidColorBrush x:Key="Brush.GridLine" Color="#FFD3DCE6"/>
     <SolidColorBrush x:Key="Brush.PlotSurface" Color="#FFFFFFFF"/>
+    <!-- Floating mini-widget surface (v2.7.0): the window colour at ~90%
+         opacity — see Colors.Dark.xaml. -->
+    <SolidColorBrush x:Key="Brush.WidgetSurface" Color="#E6F2F5F9"/>
 </ResourceDictionary>

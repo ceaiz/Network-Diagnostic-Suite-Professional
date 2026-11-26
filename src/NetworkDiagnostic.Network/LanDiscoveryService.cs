@@ -125,7 +125,7 @@ public sealed class LanDiscoveryService : ILanDiscoveryService
     /// Pre-2.0 LAN sweep returning <see cref="LanHost"/> rows: scans the
     /// primary adapter's subnet capped at a /24, by design, to remain inside
     /// authorized local scope. Kept for the diagnostic orchestrator, the
-    /// topology view and existing call sites; new code should use
+    /// existing call sites; new code should use
     /// <see cref="ScanAsync(DiscoverySettings, CancellationToken)"/>.
     /// </summary>
     public async Task<IReadOnlyList<LanHost>> DiscoverAsync(int timeoutMs, int concurrency, CancellationToken ct = default)

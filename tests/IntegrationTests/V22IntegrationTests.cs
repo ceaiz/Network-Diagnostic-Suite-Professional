@@ -11,44 +11,6 @@ using Xunit;
 
 namespace IntegrationTests;
 
-public sealed class V22TopologyStorageTests
-{
-    [Fact]
-    public async Task Topology_snapshot_save_load_round_trip()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), "ndsp-v22-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var db = new Database(Path.Combine(dir, "data.db"), NullLogger<Database>.Instance);
-            await db.InitializeAsync();
-            var writer = new MeasurementWriter(db);
-            Assert.Null(await writer.LoadLatestTopologySnapshotAsync());
-
-            var graph = new TopologyGraph(
-                [new TopologyNode("lan_192.168.1.2", "dev", "192.168.1.2", "AA:BB:CC:DD:EE:01", "Lan", true, 12.5, 0.5, 0.5, TopologyNodeHealth.Ok)],
-                [new TopologyEdge("local", "lan_192.168.1.2", "lan", true)],
-                DateTimeOffset.UtcNow);
-            var taken = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
-            var id = await writer.SaveTopologySnapshotAsync(graph, taken);
-            Assert.True(id > 0);
-
-            var latest = await writer.LoadLatestTopologySnapshotAsync();
-            Assert.NotNull(latest); Assert.Equal(taken, latest!.TakenUtc);
-            var loadedGraph = latest.DeserializeGraph();
-            Assert.NotNull(loadedGraph);
-            var node = Assert.Single(loadedGraph!.Nodes);
-            Assert.Equal("AA:BB:CC:DD:EE:01", node.MacAddress);
-            Assert.Equal(TopologyNodeHealth.Ok, node.Health);
-
-            var byId = await writer.LoadTopologySnapshotAsync(id);
-            Assert.Equal(latest.GraphJson, byId!.GraphJson);
-            Assert.Null(await writer.LoadTopologySnapshotAsync(99999));
-        }
-        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
-    }
-}
-
 public sealed class V22DashboardControlRouteTests
 {
     private static int FreePort()

@@ -65,7 +65,6 @@ public partial class SettingsViewModel : ObservableObject
     /// INotificationService.LastAttempt; refreshed on load and on AttemptCompleted.</summary>
     [ObservableProperty] private string _lastNotificationAttemptText = "";
     [ObservableProperty] private bool _floatingWidgetEnabled;
-    [ObservableProperty] private int _topologyRediscoverySeconds = 120;
     [ObservableProperty] private string _dashboardShareUrl = "";
     [ObservableProperty] private string _dashboardLanUrl = "";
     [ObservableProperty] private string _dashboardLanguage = "en";
@@ -109,6 +108,186 @@ public partial class SettingsViewModel : ObservableObject
         if (string.Equals(ActiveMonitoringProfile, removed.Name.Trim(), StringComparison.OrdinalIgnoreCase))
             ActiveMonitoringProfile = "";
     }
+
+    // ---- Settings profiles (v2.7.0, Phase 2 §2.5) -------------------------
+    // Named snapshots of the ENTIRE settings object (SettingsProfile /
+    // SettingsProfileManager in Core) — distinct from the monitoring
+    // profiles above, which only override probe targets. All operations go
+    // through ISettingsService.Save, so a switch raises SettingsChanged and
+    // the live multi-target session is re-applied by MonitoringViewModel's
+    // existing subscription (ApplySettingsAsync + RetainTargets inside
+    // MultiTargetMonitor) — there is deliberately no second apply path
+    // here, and ApplySettingsAsync replaces the monitor's loop instead of
+    // adding one, so switching cannot duplicate monitoring tasks/handlers.
+
+    /// <summary>Names of the stored settings profiles, for the list box.</summary>
+    public ObservableCollection<string> SettingsProfileNames { get; } = [];
+    [ObservableProperty] private string? _selectedSettingsProfileName;
+    /// <summary>Name box: the new profile's name for Create, the new name for Rename.</summary>
+    [ObservableProperty] private string _settingsProfileNameInput = "";
+    /// <summary>"Active profile: X" line (X = the localized "Default" when none is active).</summary>
+    [ObservableProperty] private string _activeSettingsProfileText = "";
+    /// <summary>Outcome of the last profile operation, shown in the section.</summary>
+    [ObservableProperty] private string _settingsProfileStatus = "";
+
+    private void RefreshSettingsProfiles()
+    {
+        var current = _settings.Current;
+        SettingsProfileNames.Clear();
+        foreach (var profile in current.SettingsProfiles ?? [])
+            if (profile is not null && !string.IsNullOrWhiteSpace(profile.Name))
+                SettingsProfileNames.Add(profile.Name.Trim());
+        if (SelectedSettingsProfileName is not null
+            && !SettingsProfileNames.Contains(SelectedSettingsProfileName))
+            SelectedSettingsProfileName = null;
+        var active = current.ActiveSettingsProfileName?.Trim();
+        ActiveSettingsProfileText = string.Format(CultureInfo.CurrentCulture,
+            LocalizationService.Get("Str.Vm.Settings.ProfileActive", "Active profile: {0}"),
+            string.IsNullOrEmpty(active)
+                ? LocalizationService.Get("Str.Health.Profile.Default", "Default")
+                : active);
+    }
+
+    private void SetProfileStatus(string key, string fallback, params object[] args)
+    {
+        SettingsProfileStatus = string.Format(CultureInfo.CurrentCulture,
+            LocalizationService.Get(key, fallback), args);
+        _notifier.SetStatus(SettingsProfileStatus);
+    }
+
+    /// <summary>Persists a profile-operation result through the one save
+    /// path and resyncs the page. Returns false (with the reason shown)
+    /// when the settings service rejects the save.</summary>
+    private bool SaveProfileChange(AppSettings next)
+    {
+        var result = _settings.Save(next);
+        if (!result.Valid)
+        {
+            SettingsProfileStatus = result.Error;
+            return false;
+        }
+        LoadFromSettings();
+        return true;
+    }
+
+    [RelayCommand]
+    private void CreateSettingsProfile()
+    {
+        // The snapshot captures the settings AS SHOWN on this page
+        // (BuildSettings), registered alongside the stored profiles.
+        var basis = BuildSettings();
+        var error = SettingsProfileManager.ValidateName(basis, SettingsProfileNameInput);
+        if (error == SettingsProfileNameError.Empty)
+        {
+            SetProfileStatus("Str.Vm.Settings.ProfileNameRequired", "Enter a name for the new profile first.");
+            return;
+        }
+        if (error == SettingsProfileNameError.Duplicate)
+        {
+            SetProfileStatus("Str.Vm.Settings.ProfileDuplicate", "A profile named '{0}' already exists.", SettingsProfileNameInput.Trim());
+            return;
+        }
+        if (!SaveProfileChange(SettingsProfileManager.Create(basis, SettingsProfileNameInput))) return;
+        SelectedSettingsProfileName = SettingsProfileNameInput.Trim();
+        SetProfileStatus("Str.Vm.Settings.ProfileCreated", "Profile '{0}' created from the current settings.", SettingsProfileNameInput.Trim());
+        SettingsProfileNameInput = "";
+    }
+
+    [RelayCommand]
+    private void RenameSettingsProfile()
+    {
+        if (SelectedSettingsProfileName is null)
+        {
+            SetProfileStatus("Str.Vm.Settings.ProfileSelectFirst", "Select a profile in the list first.");
+            return;
+        }
+        var error = SettingsProfileManager.ValidateName(_settings.Current, SettingsProfileNameInput,
+            excludingName: SelectedSettingsProfileName);
+        if (error == SettingsProfileNameError.Empty)
+        {
+            SetProfileStatus("Str.Vm.Settings.ProfileNameRequired", "Enter a name for the new profile first.");
+            return;
+        }
+        if (error == SettingsProfileNameError.Duplicate)
+        {
+            SetProfileStatus("Str.Vm.Settings.ProfileDuplicate", "A profile named '{0}' already exists.", SettingsProfileNameInput.Trim());
+            return;
+        }
+        var next = SettingsProfileManager.Rename(_settings.Current, SelectedSettingsProfileName, SettingsProfileNameInput);
+        if (next is null)
+        {
+            SetProfileStatus("Str.Vm.Settings.ProfileNotFound", "Profile '{0}' no longer exists.", SelectedSettingsProfileName);
+            return;
+        }
+        if (!SaveProfileChange(next)) return;
+        SelectedSettingsProfileName = SettingsProfileNameInput.Trim();
+        SetProfileStatus("Str.Vm.Settings.ProfileRenamed", "Profile renamed to '{0}'.", SettingsProfileNameInput.Trim());
+        SettingsProfileNameInput = "";
+    }
+
+    [RelayCommand]
+    private void DeleteSettingsProfile()
+    {
+        if (SelectedSettingsProfileName is null)
+        {
+            SetProfileStatus("Str.Vm.Settings.ProfileSelectFirst", "Select a profile in the list first.");
+            return;
+        }
+        var wasActive = string.Equals(_settings.Current.ActiveSettingsProfileName?.Trim(),
+            SelectedSettingsProfileName, StringComparison.OrdinalIgnoreCase);
+        var next = SettingsProfileManager.Delete(_settings.Current, SelectedSettingsProfileName);
+        if (next is null)
+        {
+            SetProfileStatus("Str.Vm.Settings.ProfileNotFound", "Profile '{0}' no longer exists.", SelectedSettingsProfileName);
+            return;
+        }
+        var removedName = SelectedSettingsProfileName;
+        if (!SaveProfileChange(next)) return;
+        // Deleting the active profile removes only its snapshot: the live
+        // values stay as they are and the active marker falls back to
+        // Default (SettingsProfileManager.Delete) — say so when it happens.
+        if (wasActive)
+            SetProfileStatus("Str.Vm.Settings.ProfileDeletedActive",
+                "Profile '{0}' deleted. It was the active profile, so the active profile is now Default; your current settings were not changed.", removedName);
+        else
+            SetProfileStatus("Str.Vm.Settings.ProfileDeleted", "Profile '{0}' deleted.", removedName);
+        App.GetService<MainViewModel>().RefreshNetworkHealth();
+    }
+
+    [RelayCommand]
+    private void SwitchSettingsProfile()
+    {
+        if (SelectedSettingsProfileName is null)
+        {
+            SetProfileStatus("Str.Vm.Settings.ProfileSelectFirst", "Select a profile in the list first.");
+            return;
+        }
+        var next = SettingsProfileManager.BuildSwitch(_settings.Current, SelectedSettingsProfileName);
+        if (next is null)
+        {
+            SetProfileStatus("Str.Vm.Settings.ProfileNotFound", "Profile '{0}' no longer exists.", SelectedSettingsProfileName);
+            return;
+        }
+        // THE apply path (§2.5): Save raises SettingsChanged, which drives
+        // the exact live-apply a normal Settings save gets — the running
+        // multi-target session is reconfigured via
+        // MultiTargetMonitor.ApplySettingsAsync (which retains tracker
+        // state via TargetStatusTracker.RetainTargets). Nothing else to
+        // call here; theme/language follow like SaveAsync applies them.
+        if (!SaveProfileChange(next)) return;
+        try
+        {
+            App.GetService<ThemeService>().ApplyTheme(next.Theme);
+            App.GetService<LocalizationService>().Apply(next.GuiLanguage);
+        }
+        catch (Exception ex)
+        {
+            _diagnostics?.Add(DiagnosticsCategories.Dashboard,
+                $"Theme/language apply after profile switch failed: {ex.GetType().Name}: {ex.Message}");
+        }
+        App.GetService<MainViewModel>().RefreshNetworkHealth();
+        SetProfileStatus("Str.Vm.Settings.ProfileSwitched", "Switched to profile '{0}'.", next.ActiveSettingsProfileName);
+    }
     [ObservableProperty] private bool _schedulingEnabled;
     [ObservableProperty] private string _schedulingRunKind = "Quick";
     [ObservableProperty] private string _schedulingTarget = "";
@@ -133,6 +312,11 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _weeklyReportOutputFolder = "";
     public string[] WeekDays { get; } = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
     [ObservableProperty] private string _dashboardStatus = "";
+
+    /// <summary>Low-resource mode (v2.7.0, Phase 2): slows UI refresh
+    /// cadence only — see AppSettings.LowResourceMode for the exact
+    /// behaviour. Applied live on save via ISettingsService.SettingsChanged.</summary>
+    [ObservableProperty] private bool _lowResourceMode;
 
     // ---- v2.0.0 settings ----
     [ObservableProperty] private string _theme = "Dark";
@@ -206,7 +390,6 @@ public partial class SettingsViewModel : ObservableObject
         RequireDashboardToken = s.RequireDashboardToken;
         DashboardAllowLan = s.DashboardAllowLan;
         FloatingWidgetEnabled = s.FloatingWidgetEnabled;
-        TopologyRediscoverySeconds = s.TopologyRediscoverySeconds;
         DashboardLanguage = string.Equals(s.DashboardLanguage, "fa", StringComparison.OrdinalIgnoreCase) ? "fa" : "en";
         InternetProbeHost = s.InternetProbeHost; DnsProbeHost = s.DnsProbeHost; HttpProbeUrl = s.HttpProbeUrl;
         Profiles.Clear();
@@ -252,6 +435,7 @@ public partial class SettingsViewModel : ObservableObject
         DesktopNotificationsEnabled = n.DesktopNotificationsEnabled;
         NotificationsEnabled = n.Enabled;
         Theme = string.Equals(s.Theme, "Light", StringComparison.OrdinalIgnoreCase) ? "Light" : "Dark";
+        LowResourceMode = s.LowResourceMode;
         GuiLanguage = string.Equals(s.GuiLanguage, "fa", StringComparison.OrdinalIgnoreCase) ? "fa" : "en";
         GeoIpEndpoint = s.GeoIpEndpoint ?? "";
         DashboardAutoRefresh = s.DashboardAutoRefresh;
@@ -297,6 +481,7 @@ public partial class SettingsViewModel : ObservableObject
             });
         }
         SelectedSnmpDevice = SnmpDeviceEdits.Count > 0 ? SnmpDeviceEdits[0] : null;
+        RefreshSettingsProfiles();
         SettingsPath = _settings.SettingsFilePath;
         RefreshDashboardStatus();
         RefreshNotificationStatus();
@@ -348,8 +533,6 @@ public partial class SettingsViewModel : ObservableObject
         DashboardPort = DashboardPort, RequireDashboardToken = RequireDashboardToken,
         DashboardAllowLan = DashboardAllowLan,
         FloatingWidgetEnabled = FloatingWidgetEnabled,
-        TopologyRediscoverySeconds = TopologyRediscoverySeconds,
-        DashboardWidgetOrder = _settings.Current.DashboardWidgetOrder ?? [],
         DashboardLanguage = DashboardLanguage,
         CheckUpdatesOnStart = CheckUpdatesOnStart,
         InternetProbeHost = InternetProbeHost, DnsProbeHost = DnsProbeHost, HttpProbeUrl = HttpProbeUrl,
@@ -358,6 +541,12 @@ public partial class SettingsViewModel : ObservableObject
         // the resolver's case-insensitive first-match behaviour.
         MonitoringProfiles = BuildProfiles(),
         ActiveMonitoringProfile = ActiveMonitoringProfile,
+        // Settings profiles (v2.7.0, §2.5) are managed by their own section
+        // below, not edited as page fields — carry the stored registry over
+        // verbatim (deep-cloned, so the new object never aliases the live
+        // one) or every ordinary Settings save would wipe the profiles.
+        SettingsProfiles = SettingsProfileManager.Clone(_settings.Current).SettingsProfiles ?? [],
+        ActiveSettingsProfileName = _settings.Current.ActiveSettingsProfileName,
         Scheduling = new SchedulingSettings
         {
             Enabled = SchedulingEnabled, RunKind = SchedulingRunKind, Target = SchedulingTarget,
@@ -379,6 +568,7 @@ public partial class SettingsViewModel : ObservableObject
         GuiLanguage = GuiLanguage,
         GeoIpEndpoint = GeoIpEndpoint.Trim(),
         DashboardAutoRefresh = DashboardAutoRefresh,
+        LowResourceMode = LowResourceMode,
         MultiTargetEnabled = MultiTargetEnabled,
         MultiTargetIntervalSeconds = MultiTargetIntervalSeconds,
         MutedTargetGroups = [.. MutedTargetGroupsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
@@ -412,24 +602,23 @@ public partial class SettingsViewModel : ObservableObject
         }
     };
 
+    /// <summary>Duplicate-row count from the most recent <see cref="BuildMonitorTargets"/> (v2.7.0).</summary>
+    private int _lastDuplicateTargetCount;
+
     private List<MonitorTarget> BuildMonitorTargets()
     {
-        var result = new List<MonitorTarget>();
-        foreach (var edit in MonitorTargetEdits)
-        {
-            if (string.IsNullOrWhiteSpace(edit.Host)) continue;
-            result.Add(new MonitorTarget
-            {
-                Name = edit.Name.Trim(),
-                Host = edit.Host.Trim(),
-                Group = edit.Group.Trim(),
-                Kind = Enum.TryParse<MonitorTargetKind>(edit.Kind, ignoreCase: true, out var kind) ? kind : MonitorTargetKind.Ping,
-                HttpUrl = edit.HttpUrl.Trim(),
-                Port = edit.Port,
-                AlertsEnabled = edit.AlertsEnabled
-            });
-        }
-        return result;
+        // v2.7.0 (Phase 0.2): building goes through the Core validator —
+        // blank rows are dropped (counted by SaveAsync), duplicates keep the
+        // first row and are counted here, and invalid non-blank hosts are
+        // blocked by SaveAsync before this runs.
+        var rows = MonitorTargetEdits
+            .Where(e => !string.IsNullOrWhiteSpace(e.Host))
+            .Select(e => (e.Name, e.Host, e.Group,
+                Enum.TryParse<MonitorTargetKind>(e.Kind, ignoreCase: true, out var kind) ? kind : MonitorTargetKind.Ping,
+                e.HttpUrl, e.Port, e.AlertsEnabled));
+        var built = TargetHostValidator.BuildMonitorTargets(rows);
+        _lastDuplicateTargetCount = built.Issues.Count(i => i.Reason == TargetHostValidationReason.Duplicate);
+        return [.. built.Targets];
     }
 
     private List<SnmpDevice> BuildSnmpDevices()
@@ -526,6 +715,22 @@ public partial class SettingsViewModel : ObservableObject
                 return;
             }
         }
+        // v2.7.0 (Phase 0.2): a non-blank but invalid Host (not a hostname,
+        // IPv4 or IPv6 address) blocks the save with a localized message
+        // naming the row — it must not be silently dropped.
+        foreach (var edit in MonitorTargetEdits)
+        {
+            if (string.IsNullOrWhiteSpace(edit.Host)) continue;
+            var validation = TargetHostValidator.Validate(edit.Host);
+            if (!validation.IsValid)
+            {
+                SaveStatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.InvalidTargetHost",
+                    "Cannot save: target '{0}' has an invalid Host '{1}' ({2}). Fix the host (a hostname, IPv4 or IPv6 address) and save again."),
+                    string.IsNullOrWhiteSpace(edit.Name) ? edit.Host.Trim() : edit.Name.Trim(), edit.Host.Trim(), validation.Reason);
+                _notifier.SetStatus(SaveStatusText);
+                return;
+            }
+        }
         // Rows with a blank Host are dropped by BuildMonitorTargets; count them
         // so the save result can say so instead of dropping them silently.
         var droppedBlankHosts = MonitorTargetEdits.Count(e => string.IsNullOrWhiteSpace(e.Host));
@@ -573,6 +778,9 @@ public partial class SettingsViewModel : ObservableObject
         if (droppedBlankHosts > 0)
             SaveStatusText += string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.DroppedBlankHosts",
                 " {0} target row(s) with an empty Host were dropped."), droppedBlankHosts);
+        if (_lastDuplicateTargetCount > 0)
+            SaveStatusText += string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.DuplicateTargets",
+                " {0} duplicate target row(s) were skipped (same host, kind and port as an earlier row)."), _lastDuplicateTargetCount);
         // v2.6.0 (Phase 0, item 6): when a multi-target session is live, the
         // saved multi-target settings are applied to it by MonitoringViewModel
         // (restart with the new targets/interval, or stop when disabled) —

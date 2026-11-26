@@ -44,6 +44,13 @@ public sealed class ThemeService(Core.Abstractions.ISettingsService settings)
         {
             Source = new Uri(CurrentTheme == "Light" ? LightSource : DarkSource, UriKind.Relative)
         });
+        // v2.7.0 (Phase 2, Chunk E1): PlotTheme.Apply had NO caller before
+        // this — PlotTheme.IsDark stayed at its initial value forever, so
+        // code-rendered charts (ScottPlot hosts, route map) never followed a
+        // runtime theme switch and only looked right in the dark theme.
+        // Push every swap (startup included) into PlotTheme; its
+        // ThemeChanged event repaints the subscribed chart hosts.
+        Visualization.PlotTheme.Apply(CurrentTheme);
         if (persist)
         {
             var current = settings.Current;

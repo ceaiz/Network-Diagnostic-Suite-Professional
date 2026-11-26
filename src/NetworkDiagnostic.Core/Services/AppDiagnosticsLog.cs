@@ -9,7 +9,6 @@ public static class DiagnosticsCategories
     public const string MultiTarget = "MultiTarget";
     public const string Discovery = "Discovery";
     public const string SpeedTest = "SpeedTest";
-    public const string Topology = "Topology";
     public const string Service = "Service";
     public const string Traffic = "Traffic";
 }

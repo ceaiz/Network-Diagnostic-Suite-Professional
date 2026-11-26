@@ -306,10 +306,10 @@ Honest, verifiable limitations — the application never claims more than it mea
   too, so Persian mode covers the pages' labels, headers and buttons. Since 2.2.0
   the floating mini widget and the main view models' status/toast text use the
   dictionaries, and since 2.3.0 (**834 keys per dictionary**, parity- and
-  placeholder-verified; **877 since 2.4.0**, +43 for the Traffic Inspector; **898 since 2.5.0**, +21 for the Traffic error/filter/export strings; **963 since 2.6.0**, net of the removed features' keys and the new Inspector/smart-brain strings) so do the Tools view model's tool-output surface (the
+  placeholder-verified; **877 since 2.4.0**, +43 for the Traffic Inspector; **898 since 2.5.0**, +21 for the Traffic error/filter/export strings; **963 since 2.6.0**, net of the removed features' keys and the new Inspector/smart-brain strings; **958 since 2.7.0**, net of the Topology/Analysis removals and the health-bar/palette/profiles/System Status strings) so do the Tools view model's tool-output surface (the
   template-built lines of its ~168 `Append(...)` sites) and tool catalogue, the
-  Dashboard/History/Reports/Timeline/About/Analytics runtime strings, Topology
-  node details, Diagnostics stage/result text, and the gateway-target warnings.
+  Dashboard/History/Reports/Timeline/About runtime strings,
+  Diagnostics stage/result text, and the gateway-target warnings.
   What still remains English, precisely: **protocol identifiers that code matches
   literally** — the 11 Diagnostics stage names, the 5 report-type and 12 section
   names in the Reports pickers, the Timeline severity/category filter values, and
@@ -392,8 +392,8 @@ Honest, verifiable limitations — the application never claims more than it mea
   WPF first-frame and Windows single-file extraction are not measurable here, and
   the app now records real startup milestones per machine on the Diagnostics Log
   page. The WPF runtime behaviors — window
-  launch, keyboard focus visuals, tray icon, chart rendering on screen, the floating
-  widget and the topology map's live colours — require a Windows machine
+  launch, keyboard focus visuals, tray icon, chart rendering on screen and the floating
+  widget — require a Windows machine
   and were verified only by compilation and code review. Build and run on Windows first:
   `dotnet run --project src\NetworkDiagnostic.GUI`.
 - **At v2.6.0 packaging time** this tree was compiled with the .NET 10 SDK in the Linux
@@ -420,3 +420,17 @@ Honest, verifiable limitations — the application never claims more than it mea
   p95 < 250 ms). The STARTUP INIT figure is an in-process initialization proxy,
   **not** a cold-start measurement — no cold-start number is claimed (see the
   cold-start note under Platform).
+- **At v2.7.0 local verification time** (pre-release; Windows CI runs after
+  owner approval) this tree was compiled with the .NET 10 SDK in the Linux
+  packaging sandbox (**0 warnings / 0 errors**) and verified locally with the
+  standalone xUnit console runner: **756/756 unit tests, 36/36 GUI asset
+  tests, 2/2 performance tests**, and integration **59 passing + 27
+  environmental failures** (the same loopback set as above). The four
+  owner-reported defect fixes (chart clock, Multi-Target input, icons, Live
+  Traffic pipeline) are proven in code with deterministic regression tests;
+  their on-screen WPF behaviour — like all GUI behaviour — is verified on
+  Windows CI and by the owner, and is not claimed from the sandbox. The GUI
+  performance tests gained CAPTURE-TO-DISPLAY median/avg/p95/max lines; their
+  first measured values come from the 2.7.0 Windows CI run, so no
+  capture-to-display number is claimed here. PDFsharp remains on 6.2.2: PR #29
+  (6.5.0) is still open and was never fully green.

@@ -14,7 +14,7 @@
      └──────┬───────┘   └───────┬──────┘  └───┬────────────┘
             │                   │             │
      ┌──────▼───────────────────▼─────────────▼─────┐
-     │ Analytics (rules, stability, topology)       │
+     │ Analytics (rules, stability)                 │
      │ Core (abstractions, options, scoring, utils) │
      └──────┬───────────────────────────────────────┘
             │
@@ -50,7 +50,7 @@
 - **Core** additionally hosts the framework-free **DashboardHttpServer** (HttpListener + SSE with
   per-client bounded channels and access tokens) and **OutputPaths** (structured export runs).
 - **Visualization** hosts the unified chart control (Line/Area/Bar over a real time axis with
-  nearest-point tooltips) and the interactive topology canvas (drag, zoom, pan, live colors).
+  nearest-point tooltips) and the traceroute route map.
 
 ## Key flows
 

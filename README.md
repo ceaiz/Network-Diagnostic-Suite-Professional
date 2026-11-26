@@ -1,7 +1,7 @@
 # Network Diagnostic Suite Professional
 
 A professional, production-ready **Windows desktop application** for network diagnostics,
-real-time monitoring, interactive topology, analytics and reporting — plus a **local web
+real-time monitoring, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
 **Version 2.6.0** · Created by **Amir (ceaiz)** and **Muse** ·
@@ -17,6 +17,17 @@ Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessiona
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 2.7.0
+
+Headline: **cleanup, stability and UI modernization** — all four owner-reported defects fixed at their root causes, the Topology section and Analysis tab removed, and the interface unified: completed light/dark themes, one vector icon system, a global network health bar, a Ctrl+K command palette, named settings profiles, a low-resource mode and a System Status page.
+
+- **Live Monitoring clock fixed** — chart axes plotted UTC values against wall-clock labels, so the axis disagreed with the system clock (and with the app's own tooltips). All chart time conversion now goes through a single timestamp policy, with deterministic timezone-controlled regression tests.
+- **Multi-Target input fixed** — a global DataGrid style silently forced every grid read-only, so the settings target grid could not be edited at all. The grid is editable again, display grids declare read-only explicitly, and invalid hostnames/IPs now block the save with a clear localized message instead of being silently dropped.
+- **Live Traffic (Inspector) overhaul** — the pipeline was instrumented end-to-end first: the in-process path is sub-millisecond, and the real causes were UI-side. Refresh timers no longer run at background dispatcher priority, chart ticks can no longer overwrite fresh data with stale snapshots, and process attribution keeps last-known owners, matches wildcard listeners, and classifies honestly (System / Unknown) instead of dropping programs. Capture-to-display latency is now measured into the Windows performance artifact.
+- **Icons unified** — navigation and tools now share one 24×24 stroke vector icon system; the old mixed font-glyph set (and a navigation template that could hide icons when titles changed) is gone.
+- **Removals** — dashboard card rearrangement (fixed layout instead), the entire Topology section (page, service, web view/API — the historical database table stays so existing databases keep loading), and the Analysis tab. The analytics engine and smart-brain services stay: Diagnostics and Reporting depend on them.
+- **UI modernization** — light + dark themes completed (no hardcoded page colors; charts now follow a theme switch live), a slim **network health bar** on every page (0–100 score from the existing quality engine over live signals, plain-language status, active profile, low-resource indicator), **Ctrl+K command palette**, **named settings profiles** that switch through the existing live-apply path, **low-resource mode** (UI refresh cadences ×3 — capture itself never drops data), a **System Status page** (version, OS, Npcap, GeoIP, database, recent errors), and **automatic history retention** (configurable period; sessions and network events pruned in bounded batches at startup and every few hours).
 
 ## What's new in 2.6.0
 
@@ -224,14 +235,13 @@ A stability + performance release — no new features; it fixes what real use ex
 | **Dashboard** | Live snapshot: Internet status, gateway, DNS, public/local IP, latency, jitter, loss, quality score, recent events |
 | **Diagnostics (Debug)** | Ping, DNS benchmark, traceroute, HTTP/HTTPS probe with phase timings, TLS certificate check, TCP port scan, LAN discovery, bandwidth test, path-MTU estimate — **with live per-test status** |
 | **Live Monitoring** | Continuous gateway + Internet monitoring, start/pause/resume/stop, threshold alerts, outage detection, real-time Line/Area/Bar charts |
-| **Topology** | Interactive canvas map of local machine, gateway and ICMP-verified devices; drag, zoom, live status colors, latency labels |
 | **Tools** | 17 real diagnostic tools in one hub (see the list above) |
 | **Analytics** | Evidence-based rule engine (facts vs inferred causes, confidence %), configurable 0–100 quality score |
 | **Event Timeline** | All network events with search, severity/category filters, JSON export |
 | **History** | SQLite-backed session history: search, details, JSON export/import, DB backup |
 | **Reports** | Executive / Technical / Monitoring / Comparison reports in **JSON, TXT, XLSX** |
 | **Settings** | Dark-only UI, probe targets, probe defaults, alert thresholds, tray behaviour, web dashboard (port/token/on-off), update checks, data retention |
-| **Web dashboard** | Browser view of live monitoring, topology and events at `http://localhost:8787` (configurable) |
+| **Web dashboard** | Browser view of live monitoring and events at `http://localhost:8787` (configurable) |
 
 The application **never fabricates measurements**: every number shown comes from a probe run
 on your machine. Demo data exists only behind an explicit, labeled setting (off by default).
@@ -302,7 +312,6 @@ Documents\NetworkDiagnosticSuite\Exports\
 └── Test_2026-11-08_14-30-00\
     ├── Monitoring\   ← monitoring series snapshot (JSON)
     ├── Debug\        ← diagnostic run result (JSON)
-    ├── Topology\     ← topology map (PNG) + graph (JSON)
     ├── Network\      ← tool outputs (TXT + JSON)
     ├── Logs\         ← event exports + run manifest
     └── Reports\      ← report files (JSON, TXT, XLSX)
@@ -320,11 +329,11 @@ NetworkDiagnosticSuiteProfessional/
 │   ├── NetworkDiagnostic.Core/            Abstractions, options, scoring, statistics, validation, subnet math, version tags
 │   ├── NetworkDiagnostic.Network/         Ping, DNS (+cache), traceroute, TCP, HTTP/TLS, LAN, bandwidth, MTU, inventory, WHOIS, GeoIP, MAC vendor, WiFi survey
 │   ├── NetworkDiagnostic.Diagnostics/     Orchestrator with live stage progress events
-│   ├── NetworkDiagnostic.Analytics/       Rule engine, stability, topology graph builder
+│   ├── NetworkDiagnostic.Analytics/       Rule engine, stability
 │   ├── NetworkDiagnostic.Monitoring/      Monitor loop (single-flight, pause/resume) + alert rules
 │   ├── NetworkDiagnostic.Infrastructure/  SQLite (migrations, repositories), JSON settings, file logging
 │   ├── NetworkDiagnostic.Reporting/       Report engine — JSON / TXT / XLSX writers (ClosedXML)
-│   ├── NetworkDiagnostic.Visualization/   Unified chart control (Line/Area/Bar) + interactive topology canvas (ScottPlot.WPF)
+│   ├── NetworkDiagnostic.Visualization/   Unified chart control (Line/Area/Bar) + traceroute route map (ScottPlot.WPF)
 │   └── NetworkDiagnostic.GUI/             WPF application: themes, shell, 11 pages, MVVM view models, tray, web dashboard, update service
 ├── tests/
 │   ├── UnitTests/                         Scoring, statistics, validation, analytics, alert rules, subnet math, DNS cache, MAC vendor, WiFi parsing

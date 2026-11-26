@@ -18,8 +18,9 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal" Margin="1,2">
-                                <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="14"
-                                           Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <Viewbox Width="15" Height="15" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <Canvas Width="24" Height="24"><Path Style="{StaticResource VectorIconStroke}" Data="{Binding IconPath}"/></Canvas>
+                                </Viewbox>
                                 <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DataTemplate>

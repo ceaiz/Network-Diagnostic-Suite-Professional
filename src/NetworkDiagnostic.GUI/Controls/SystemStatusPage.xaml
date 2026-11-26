@@ -1,0 +1,60 @@
+<UserControl x:Class="NetworkDiagnostic.GUI.Controls.SystemStatusPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="{DynamicResource Str.Nav.SystemStatus}" Style="{StaticResource PageTitle}"/>
+            <Button DockPanel.Dock="Right" Command="{Binding RefreshCommand}" Content="{DynamicResource Str.Refresh}"
+                    VerticalAlignment="Top" Margin="4,0"/>
+        </DockPanel>
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="220"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Str.Status.AppVersion}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding AppVersion}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Str.Status.OsVersion}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding OsVersion}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Str.Status.Npcap}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding NpcapStatus}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Str.Status.NpcapVersion}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding NpcapVersion}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Str.Status.GeoIp}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding GeoIpStatus}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource Str.Status.GeoIpLastRefresh}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding GeoIpLastRefresh}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource Str.Status.Database}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding DatabaseStatus}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource Str.Status.DatabaseSize}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding DatabaseSize}" FontSize="12.5" Margin="0,2"/>
+            </Grid>
+        </Border>
+        <TextBlock Grid.Row="2" Text="{DynamicResource Str.Status.RecentErrors}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <DataGrid Grid.Row="3" ItemsSource="{Binding RecentEntries}" AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="{DynamicResource Str.DiagLog.Time}" Binding="{Binding Time}" Width="150"/>
+                <DataGridTextColumn Header="{DynamicResource Str.DiagLog.Category}" Binding="{Binding Category}" Width="130"/>
+                <DataGridTextColumn Header="{DynamicResource Str.DiagLog.Message}" Binding="{Binding Message}" Width="*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>
