@@ -49,7 +49,7 @@ public sealed class CompositionTests
                 }
                 catch (Exception ex)
                 {
-                    failures.Add($"{type.FullName}: {ex.GetType().Name}: {ex.Message}");
+                    failures.Add($"{type.FullName}: {ex}");
                     continue;
                 }
                 if (instance is null)
@@ -96,7 +96,7 @@ public sealed class CompositionTests
                 }
                 catch (Exception ex)
                 {
-                    failures.Add($"{type.Name}: {ex.GetType().Name}: {ex.Message}");
+                    failures.Add($"{type.Name}: {ex}");
                 }
             }
             return failures;
