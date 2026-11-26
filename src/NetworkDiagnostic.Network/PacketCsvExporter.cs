@@ -14,12 +14,18 @@ public sealed record PacketExportRow(DecodedPacket Packet, string? ProcessName);
 /// text writer to receive them. Columns are stable English machine-readable
 /// headers (a data format, like the session JSON export); values follow
 /// RFC 4180 quoting. Timestamps are UTC ISO-8601 with millisecond precision.
+/// v2.8.0 (item 21): a trailing Info column carries the packet's application
+/// summary — the same one-line dissection text the Inspector's Application
+/// column shows (<see cref="AppProtocolDisplay.Summarize(DecodedPacket)"/>),
+/// which for DNS packets includes the query name and type (the owner's
+/// 2.6-era export had no Info/DNS names at all). Appended last so every
+/// pre-existing column keeps its position.
 /// </summary>
 public static class PacketCsvExporter
 {
     /// <summary>The CSV header row.</summary>
     public const string Header =
-        "TimestampUtc,Source,SourcePort,Destination,DestinationPort,Protocol,LengthBytes,Direction,Process";
+        "TimestampUtc,Source,SourcePort,Destination,DestinationPort,Protocol,LengthBytes,Direction,Process,Info";
 
     /// <summary>Writes the header and one line per row to <paramref name="writer"/>.</summary>
     public static void WriteTo(TextWriter writer, IEnumerable<PacketExportRow> rows)
@@ -40,6 +46,7 @@ public static class PacketCsvExporter
             sb.Append(',').Append(p.Length.ToString(CultureInfo.InvariantCulture));
             sb.Append(',').Append(p.IsOutbound ? "Out" : "In");
             sb.Append(',').Append(Escape(row.ProcessName ?? ""));
+            sb.Append(',').Append(Escape(AppProtocolDisplay.Summarize(p)));
             writer.WriteLine(sb.ToString());
         }
     }

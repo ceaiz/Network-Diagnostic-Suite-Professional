@@ -11,6 +11,8 @@ public static class DiagnosticsCategories
     public const string SpeedTest = "SpeedTest";
     public const string Service = "Service";
     public const string Traffic = "Traffic";
+    public const string Tools = "Tools";
+    public const string Charts = "Charts";
 }
 
 /// <summary>Thread-safe in-memory ring buffer (cap 500) for app diagnostics.

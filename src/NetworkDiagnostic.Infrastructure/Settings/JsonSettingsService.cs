@@ -14,11 +14,12 @@ namespace NetworkDiagnostic.Infrastructure.Settings;
 /// <see cref="File.Replace"/>/<see cref="File.Move"/>), and unreadable or corrupt files
 /// fall back to defaults instead of crashing the app.
 ///
-/// Notification credentials (the webhook URL) are never written
-/// in plain text: on save they are DPAPI-protected via <see cref="SecretProtection"/>,
-/// and on load they are unprotected back into memory. A settings file written before
-/// v1.8.0 (plain-text secrets) is migrated automatically — the constructor re-saves
-/// it in protected form after a successful load.
+/// Stored credentials (SNMP community strings and v3 passwords) are never
+/// written in plain text: on save they are DPAPI-protected via
+/// <see cref="SecretProtection"/>, and on load they are unprotected back into
+/// memory. A settings file written before v1.8.0 (plain-text secrets) is
+/// migrated automatically — the constructor re-saves it in protected form
+/// after a successful load.
 /// </summary>
 public sealed class JsonSettingsService : ISettingsService
 {
@@ -153,12 +154,7 @@ public sealed class JsonSettingsService : ISettingsService
 
     private static void ProtectSecretsCore(AppSettings settings)
     {
-        if (settings.Notifications is { } n)
-        {
-            // v2.0.0: webhook URLs embed a token for Discord/Slack endpoints — protect like a password.
-            n.WebhookUrl = SecretProtection.Protect(n.WebhookUrl);
-        }
-        // v2.0.0: SNMP community strings are credentials too.
+        // v2.0.0: SNMP community strings are credentials.
         // v2.1.0: SNMP v3 auth/privacy passwords get the same protection.
         foreach (var device in settings.SnmpDevices)
         {
@@ -178,11 +174,6 @@ public sealed class JsonSettingsService : ISettingsService
 
     private void UnprotectSecretsCore(AppSettings settings)
     {
-        if (settings.Notifications is { } n)
-        {
-            if (SecretProtection.IsLegacyPlaintext(n.WebhookUrl)) _loadedLegacySecrets = true;
-            n.WebhookUrl = SecretProtection.Unprotect(n.WebhookUrl);
-        }
         foreach (var device in settings.SnmpDevices)
         {
             if (SecretProtection.IsLegacyPlaintext(device.Community)

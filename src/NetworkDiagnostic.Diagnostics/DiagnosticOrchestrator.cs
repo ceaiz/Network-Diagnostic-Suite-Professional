@@ -233,6 +233,19 @@ public sealed class DiagnosticOrchestrator
                         ct), warnings);
                 if (leak is not null)
                     Report("DNS leak check", DiagnosticStageState.Completed, $"{leak.Verdict}: {leak.Detail}", encryptedWatch.Elapsed.TotalMilliseconds);
+
+                // v2.8.0 (item 24): real egress check on top of the answer
+                // comparison above — the myaddr probe name's A record IS the
+                // egress resolver's address as seen by the authoritative
+                // server, so a system path that bypasses the configured
+                // servers is detected by identity, not by answer content.
+                var egress = await SafeAsync("DNS leak check (resolver egress)",
+                    () => DnsEgressLeakCheck.CheckAsync(configuredServers,
+                        (server, c) => _dns.QueryAsync(DnsEgressLeakCheck.EgressProbeName, "A", server, options.DnsTimeoutMs, c),
+                        c => _dns.QueryAsync(DnsEgressLeakCheck.EgressProbeName, "A", null, options.DnsTimeoutMs, c),
+                        ct), warnings);
+                if (egress is not null)
+                    Report("DNS leak check (resolver egress)", DiagnosticStageState.Completed, $"{egress.Verdict}: {egress.Detail}", encryptedWatch.Elapsed.TotalMilliseconds);
             }
             else
             {

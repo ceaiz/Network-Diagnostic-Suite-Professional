@@ -43,19 +43,24 @@ public sealed class MultiTargetMonitor
     // default) leaves behaviour exactly as before.
     private readonly AnomalyDetector? _anomalyDetector;
     private readonly IBaselineProvider? _baselineProvider;
+    // v2.8.0 (item 6 follow-through): optional per-probe latency sample
+    // persistence. Null (the default) leaves behaviour exactly as before.
+    private readonly IMultiTargetSampleStore? _samples;
     private readonly object _sync = new();
     private CancellationTokenSource? _cts;
     private Task? _loop;
     private volatile bool _paused;
 
     public MultiTargetMonitor(IPingService ping, IHttpProbeService http, IEventRecorder? events = null,
-        AnomalyDetector? anomalyDetector = null, IBaselineProvider? baselineProvider = null)
+        AnomalyDetector? anomalyDetector = null, IBaselineProvider? baselineProvider = null,
+        IMultiTargetSampleStore? samples = null)
     {
         _ping = ping ?? throw new ArgumentNullException(nameof(ping));
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _events = events;
         _anomalyDetector = anomalyDetector;
         _baselineProvider = baselineProvider;
+        _samples = samples;
     }
 
     /// <summary>The tracker holding live per-target/per-group state. It is
@@ -293,6 +298,24 @@ public sealed class MultiTargetMonitor
         if (ct.IsCancellationRequested) return;
 
         var transition = Tracker.Apply(target, outcome);
+        // v2.8.0 (item 6 follow-through): persist EVERY probe's latency
+        // sample (not just alert transitions), so the desktop overlay
+        // chart, the grid sparklines and the web multi-target section can
+        // plot persisted per-target latency history. Fault-isolated like
+        // everything else in this method: a failing store surfaces through
+        // Faulted and never stops the loop or the other targets.
+        if (_samples is not null)
+        {
+            try
+            {
+                await _samples.RecordAsync(transition.Current.Name, transition.Current.Host,
+                    outcome.Timestamp, outcome.LatencyMs, outcome.Reachable);
+            }
+            catch (Exception ex)
+            {
+                RaiseFault(ex);
+            }
+        }
         try
         {
             TargetSampleCollected?.Invoke(this, new TargetSample(target, transition.Current, outcome));

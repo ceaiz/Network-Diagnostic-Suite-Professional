@@ -590,12 +590,17 @@ public sealed class SessionRepository : ISessionStore
         await cmd.ExecuteNonQueryAsync();
     }
 
-    internal static async Task InsertEvent(SqliteConnection c, SqliteTransaction tx, long sessionId, NetworkEvent e)
+    internal static async Task InsertEvent(SqliteConnection c, SqliteTransaction tx, long? sessionId, NetworkEvent e)
     {
         await using var cmd = c.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "INSERT INTO network_events(session_id,timestamp,category,severity,target,message,evidence) VALUES($s,$ts,$cat,$sev,$target,$msg,$ev)";
-        cmd.Parameters.AddWithValue("$s", sessionId);
+        // v2.8.0 (bug-museum item 26): a sessionless event (SessionId null —
+        // everything the MultiTargetMonitor records, device-watch events,
+        // dashboard/tool events) must store NULL: the column is nullable
+        // with ON DELETE SET NULL precisely for sessionless rows. Binding a
+        // placeholder id instead FK-fails against sessions(id).
+        cmd.Parameters.AddWithValue("$s", sessionId.HasValue ? sessionId.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("$ts", e.Timestamp.ToString("O"));
         cmd.Parameters.AddWithValue("$cat", e.Category.ToString());
         cmd.Parameters.AddWithValue("$sev", e.Severity.ToString());

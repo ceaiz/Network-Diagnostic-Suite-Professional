@@ -15,5 +15,6 @@
     <ProjectReference Include="..\..\src\NetworkDiagnostic.Infrastructure\NetworkDiagnostic.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\NetworkDiagnostic.Reporting\NetworkDiagnostic.Reporting.csproj" />
     <ProjectReference Include="..\..\src\NetworkDiagnostic.Diagnostics\NetworkDiagnostic.Diagnostics.csproj" />
+    <ProjectReference Include="..\..\src\NetworkDiagnostic.Monitoring\NetworkDiagnostic.Monitoring.csproj" />
   </ItemGroup>
 </Project>

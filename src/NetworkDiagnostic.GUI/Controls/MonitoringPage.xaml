@@ -86,10 +86,20 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Header="{DynamicResource Str.Common.Latency}" Binding="{Binding LatencyText}" Width="90"/>
+                        <DataGridTemplateColumn Header="{DynamicResource Str.Monitoring.Sparkline}" Width="76">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Polyline Points="{Binding SparklinePoints}" Stroke="{Binding StatusColor}" StrokeThickness="1.4" Width="64" Height="18" VerticalAlignment="Center"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTextColumn Header="{DynamicResource Str.Monitoring.LastChecked}" Binding="{Binding LastChecked}" Width="100"/>
                         <DataGridTextColumn Header="{DynamicResource Str.Common.Error}" Binding="{Binding Error}" Width="*"/>
                     </DataGrid.Columns>
                 </DataGrid>
+                <!-- v2.8.0 (item 17): combined multi-target overlay chart,
+                     plotting the persisted per-target latency history. -->
+                <vis:ChartView x:Name="MultiTargetChart" MinHeight="190" Margin="0,8,0,0"/>
             </StackPanel>
         </Border>
         <Border Grid.Row="3" Style="{StaticResource CardBorder}" Margin="0,0,0,12">

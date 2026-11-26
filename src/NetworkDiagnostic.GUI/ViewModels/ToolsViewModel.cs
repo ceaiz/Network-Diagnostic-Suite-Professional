@@ -57,6 +57,10 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
     private readonly PacketCaptureService _capture;
     private readonly HistoryTrendRepository _history;
     private readonly IEventRecorder _eventRecorder;
+    // v2.7.1: diagnostics log + bundle for the error banner (optional so
+    // existing direct constructions keep working; DI supplies both).
+    private readonly AppDiagnosticsLog? _diagnostics;
+    private readonly DiagnosticsBundleService? _bundle;
     private CancellationTokenSource? _cancellation;
 
     private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
@@ -77,10 +81,12 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
         WiFiSurveyService wifiSurvey, WakeOnLanService wakeOnLan, NtpService ntp,
         ISettingsService settings, IUiNotifier notifier,
         LanDiscoveryService discovery, SpeedTestService speedTest, SnmpMonitorService snmp,
-        PacketCaptureService capture, HistoryTrendRepository history, IEventRecorder eventRecorder)
+        PacketCaptureService capture, HistoryTrendRepository history, IEventRecorder eventRecorder,
+        AppDiagnosticsLog? diagnostics = null, DiagnosticsBundleService? bundle = null)
     {
         _discovery = discovery; _speedTest = speedTest; _snmp = snmp; _capture = capture;
         _history = history; _eventRecorder = eventRecorder;
+        _diagnostics = diagnostics; _bundle = bundle;
         _ping = ping; _trace = trace; _dns = dns; _dnsCache = dnsCache; _ports = ports; _lan = lan; _http = http;
         _bandwidth = bandwidth; _inventory = inventory; _geoIp = geoIp; _whois = whois;
         _wifiSurvey = wifiSurvey; _wakeOnLan = wakeOnLan; _ntp = ntp;
@@ -158,6 +164,23 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _detailInput = string.Empty;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string _statusText = LocalizationService.Get("Str.Vm.Tools.InitialStatus", "Pick a tool, provide the input and press Run.");
+
+    /// <summary>
+    /// v2.7.1 (item 9): the in-section error banner text. Set when a tool
+    /// run fails; the failure is ALSO written to the Diagnostics Log —
+    /// before the hotfix a failed tool only changed the output text and
+    /// could look like the whole section was dead.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSectionError))]
+    private string? _sectionError;
+
+    /// <summary>True while <see cref="SectionError"/> carries a failure to show.</summary>
+    public bool HasSectionError => SectionError is not null;
+
+    /// <summary>v2.7.1: copies the diagnostics bundle from the error banner.</summary>
+    [RelayCommand]
+    private void CopyDiagnostics() => _bundle?.CopyBundleToClipboard();
     [ObservableProperty] private string _resultHeader = "";
 
     public bool IsNotBusy => !IsBusy;
@@ -242,6 +265,7 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
         if (IsBusy) return;
         var tool = SelectedTool;
         var s = _settings.Current;
+        SectionError = null; // v2.7.1: a new run clears the previous banner.
         IsBusy = true;
         _cancellation = new CancellationTokenSource();
         var ct = _cancellation.Token;
@@ -297,6 +321,11 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
         {
             StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.StatusFailed", "{0} failed: {1}"), tool.Name, ex.Message);
             Append(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Tools.ErrorLine", "[error] {0}"), ex.Message));
+            // v2.7.1: a failed tool also raises the section banner and a
+            // Diagnostics Log entry — output text alone read as "the whole
+            // Tools section is dead" in the v2.7.0 regression report.
+            SectionError = StatusText;
+            _diagnostics?.Add(DiagnosticsCategories.Tools, $"Tool {tool.Name} failed: {ex.GetType().Name}: {ex.Message}");
         }
         finally
         {

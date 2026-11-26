@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Visualization.Controls;
@@ -96,5 +97,21 @@ public partial class TrafficInspectorPage : UserControl
             LocalizationService.Get("Str.Vm.Traffic.DestinationsTitle", "Top destinations (bytes)"),
             LocalizationService.Get("Str.Vm.Traffic.UnitBytes", "bytes"),
             vm.DestinationBars);
+        // v2.8.0 (item 18): GeoIP destination map as a stylized country
+        // bar-map — bytes per destination country, from the same DB-IP
+        // lite aggregation as the enriched destination rows.
+        CountryChart.SetBars(
+            LocalizationService.Get("Str.Vm.Traffic.CountryTitle", "Traffic by destination country (bytes)"),
+            LocalizationService.Get("Str.Vm.Traffic.UnitBytes", "bytes"),
+            vm.CountryBars);
+        // v2.8.0 (item 16): traffic heatmap — session throughput summed
+        // into hour-of-day × day cells (shared ChartSeriesMath.Heatmap).
+        var heatPoints = vm.ThroughputHistory
+            .Select(b => new ChartPoint(b.Timestamp, b.InBytes + b.OutBytes))
+            .ToList();
+        var (heatValues, heatLabels) = ChartSeriesMath.Heatmap(heatPoints, days: 7);
+        HeatmapChart.SetHeatmap(
+            LocalizationService.Get("Str.Vm.Traffic.HeatmapTitle", "Traffic heatmap (bytes by hour of day)"),
+            heatValues, heatLabels);
     }
 }

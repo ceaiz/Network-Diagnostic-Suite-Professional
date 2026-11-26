@@ -21,7 +21,7 @@ using NetworkDiagnostic.Service;
 // alerts flow to the same NotificationService, and settings/database are the
 // GUI's own files (explicit app-data directory below), so the two hosts read
 // and write one configuration — run the service under the SAME user account
-// as the GUI or DPAPI-protected secrets (webhook URL, SNMP passwords) will
+// as the GUI or DPAPI-protected secrets (SNMP credentials) will
 // read back empty (see install-service.ps1).
 
 var appData = Path.Combine(
@@ -46,7 +46,7 @@ services.AddSingleton<ISettingsService>(sp => new JsonSettingsService(appData, n
     sp.GetRequiredService<AppDiagnosticsLog>()));
 services.AddSingleton<AppDiagnosticsLog>();
 services.AddSingleton<INotificationService>(sp =>
-    new NotificationService(sp.GetRequiredService<ISettingsService>(), null,
+    new NotificationService(sp.GetRequiredService<ISettingsService>(),
         sp.GetRequiredService<AppDiagnosticsLog>()));
 // v2.6.0 (Phase 2): smart-brain composition, mirroring the GUI host — the
 // engines pick the detector + baseline provider up through their optional

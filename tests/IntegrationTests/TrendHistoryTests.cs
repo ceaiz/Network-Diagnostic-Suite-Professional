@@ -55,18 +55,21 @@ public sealed class TrendHistoryTests : IDisposable
     }
 
     [Fact]
-    public async Task MigrationV4_CreatesSpeedTestAndTopologyTables_AndInitializeIsIdempotent()
+    public async Task MigrationV5_CreatesSpeedTestTopologyAndMultiTargetSamplesTables_AndInitializeIsIdempotent()
     {
         await _db.InitializeAsync(); // second run must be a no-op (migration idempotency)
         await _db.InitializeAsync();
         await using var c = _db.OpenConnection();
         await using var cmd = c.CreateCommand();
         cmd.CommandText = "PRAGMA user_version";
+        // v5 added multi_target_samples (v2.8.0, item 6 follow-through);
         // v4 added topology_snapshots (v2.2.0); v3 added speedtest_results.
-        Assert.Equal(4, Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(5, Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
         cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='speedtest_results'";
         Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
         cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='topology_snapshots'";
+        Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
+        cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='multi_target_samples'";
         Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
         cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='index' AND name='idx_ping_created'";
         Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));

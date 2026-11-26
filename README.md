@@ -4,19 +4,42 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 2.6.0** · Created by **Amir (ceaiz)** and **Muse** ·
+**Version 2.8.0** · Created by **Amir (ceaiz)** and **Muse** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
 > — 0 errors, 0 warnings). Local verification (xUnit console runner, packaging sandbox):
-> **674 unit tests, 20 GUI asset tests and 2 performance tests, all passing**; the integration
-> suite runs 56 passing with 27 failures that are purely environmental (the sandbox blocks
+> **779 unit tests, 42 GUI asset tests and 2 performance tests, all passing**; the integration
+> suite runs 67 passing with 31 failures that are purely environmental (the sandbox blocks
 > loopback TCP/UDP — dashboard-HTTP and SNMP live-agent tests; they pass where loopback works).
-> The full Windows CI totals (including the Windows-only GUI performance tests) are produced by
-> the release CI run. The WPF GUI itself can only *run* on Windows 10/11.
+> The full Windows CI totals (including the Windows-only GUI performance tests: composition,
+> per-tool smoke, end-to-end Traffic, gauge-axis and chart-overhaul suites) are **pending the
+> release CI run**. On-screen verification happens via the RC smoke checklist
+> (`docs/OWNER-SMOKE-CHECKLIST.md`) before tagging. The WPF GUI itself can only
+> *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 2.8.0
+
+Headline: the release that **settles 2.7.x** — the unshipped 2.7.1 hardening, both new 2.7.0 defects root-caused, the webhook channel removed, a full chart overhaul, and Live Traffic in the web dashboard.
+
+- **Multi-Target fixed end to end** — the "SQLite Error 19: FOREIGN KEY constraint failed" fault is root-caused (sessionless events recorded `session_id = 0` against a real FK) and fixed (NULL, as the schema intends); per-target samples now **persist** (schema v5, `multi_target_samples`), so the multi-target charts render real history: a combined overlay chart and per-row sparklines on desktop, and the same history in the web dashboard's grid.
+- **Gauge / date-axis error fixed** — a reused chart plot kept its DateTime axis into the gauge/bar renderers, whose `SetTicks` then threw ("Date axis must have a ITickGenerator generator") as an Unexpected-error popup. The renderers restore a numeric axis first, and any chart construction failure now goes to the Diagnostics Log + inline text instead of a popup.
+- **Chart overhaul (desktop + web)** — one shared palette/math core for both surfaces: gradient area fills, spline smoothing, animated transitions, arc gauges with color zones, a unified crosshair tooltip (one timestamp, every series), a 1m/5m/1h/24h/All range selector, threshold lines and disconnect markers — plus new chart types: min/avg/max bands, a traffic hour-of-day heatmap, multi-target sparklines/overlay, and a GeoIP country chart.
+- **Web dashboard Live Traffic parity** — a full Live Traffic section (throughput, protocol donut, destinations, GeoIP countries, heatmap) fed by new token-guarded `/api/traffic` and `/api/multi-targets` endpoints, and Multi-Target history in the web Live Monitoring view.
+- **Webhook alerts removed** — the generic webhook channel (settings, payload shaping, credential storage) is gone; the remaining alert channels are in-app alerts and desktop notifications with optional sound. Older settings files load cleanly and drop the removed keys.
+- **Carried in from the unshipped 2.7.1 hotfix** — capture silent-death hardening (per-packet fault containment; capture can now only fail *visibly*), Tools silent-failure elimination (error banner + Diagnostics Log + startup self-check + per-tool smoke tests), the DI composition / end-to-end guardrail tests, section health on System Status, and the Copy diagnostics bundle. Both hardening fixes are marked *fixed by hardening — pending owner verification*, settled by the RC smoke gate before tagging.
+- **Small items** — the Traffic CSV export gains an **Info** column (dissection summary incl. DNS query names); the remaining sleep-based tests are de-flaked; the elevated STARTUP INIT CI figure is investigated and shown to be a **measurement artifact** (true fresh-process non-UI init: 106–146 ms fresh DB / 90–97 ms warm, sandbox CPU — see `docs/TESTING.md`); a **real DNS egress leak check** joins the answer-comparison check; Settings gains an in-app **HTTPS certificate-trust guide**; the four 2.7 defects are pinned by named **bug-museum** tests; and an upgrade gate proves 2.7.0 settings + a v4 database upgrade cleanly to 2.8.0/v5.
+
+## What's new in 2.7.1 (hotfix, shipped as part of 2.8.0)
+
+Hotfix for the two v2.7.0 regressions — **Live Traffic completely dead** (no packets, no charts, no error) and the **Tools section not working** — and for the silence that hid them:
+
+- **Capture can no longer die silently** — per-packet processing in both capture loops is fault-contained: an isolated bad packet is counted and skipped, and a sustained failure stops capture *visibly* (error state, banner, log entry) instead of leaving a blank page behind a loop that reports itself running.
+- **Failures are visible by design now** — a startup self-check (capture service + Tools/Inspector composition) recorded on the System Status page, a reusable **in-section error banner** (Traffic Inspector + Tools) with a **Copy diagnostics** action, section-health indicators, and a one-click **diagnostics bundle** (version, OS, Npcap, GeoIP, section health, recent log entries).
+- **New guardrail tests** — a DI composition test over the app's real registration code path, an end-to-end Traffic test through the real ingest pipeline, per-tool smoke tests, and adversarial attribution tests. The 2.7.0 root causes were *not* a broken composition (proven against the baseline registrations) — see the CHANGELOG for the full investigation record. Both fixes are marked *fixed by hardening — pending owner verification* on the installed build.
 
 ## What's new in 2.7.0
 

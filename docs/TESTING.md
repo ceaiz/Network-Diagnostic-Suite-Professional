@@ -1,5 +1,127 @@
 # Testing
 
+## v2.8.0 local verification (final pass)
+
+Executed at v2.8.0 packaging time with the .NET 10 SDK, same method as the
+releases below (standalone xUnit console runner over the built assemblies;
+GuiAssetTests run with the runner copied into the test bin directory,
+IntegrationTests with the runner outside it): **build 0 warnings / 0 errors**,
+**unit 779/779 pass**, **GUI asset 42/42 pass** (FA/EN dictionary parity at
+**975 keys** per dictionary), **performance 2/2 pass**, and **integration
+67 pass + 31 environmental failures** of 98 discovered — the 31 are exactly
+the loopback-blocked set, identical by name to the pre-existing set: 30
+dashboard-HTTP cases (including the 4 new `DashboardChartEndpointsTests`,
+blocked by the same loopback-TCP gate as every dashboard case since 1.5.x)
+plus the SNMP v3 live-agent case (loopback UDP blocked, EPERM). They pass
+where loopback works, as they did on the 2.7.0 Windows CI run.
+
+New 2.8.0 coverage, by group:
+
+- **MultiTargetFkFault** (IntegrationTests): sessionless multi-target events
+  record with a NULL `session_id` instead of FK-failing on `0`; a monitor
+  alert for a UI-created target persists and reads back; an event with a
+  real session still records that session.
+- **MultiTargetSamplesPersistence** (IntegrationTests): per-target samples
+  write to the new `multi_target_samples` table (schema v5), read back, and
+  feed the chart query the desktop overlay, sparklines and web history use.
+- **GaugeAxis** (GuiPerformanceTests, Windows-only): every chart kind —
+  line/area/bar/step-line/gauge/categorical bars/pie — constructs and
+  renders on a reused plot, including time-series→gauge→time-series kind
+  cycles, and a healthy kind cycle reports no render failure. This pins the
+  "Date axis must have a ITickGenerator generator" defect.
+- **ChartOverhaul** (unit `ChartOverhaulMathTests` + GuiPerformanceTests
+  `ChartOverhaulTests`, Windows-only for the render half): band bucketing,
+  Catmull-Rom smoothing, range filtering, hour-of-day × day heatmap
+  aggregation, sparkline normalization, unified-crosshair lookup and
+  threshold-crossing markers over the shared Core math; the render half
+  drives the new ChartView content (band, heatmap, arc gauge, overlay).
+- **BugMuseum** (UnitTests): the four 2.7 defects pinned under explicit
+  permanent names with a defect-to-suite mapping in the file header —
+  `BugMuseum_ClockAxisMismatch_*`, `BugMuseum_MultiTargetInput_*`,
+  `BugMuseum_TrafficSilentDeath_*`, `BugMuseum_ToolsSilentFailure_*`. The
+  two 2.8 defects carry their own defect-named suites (MultiTargetFkFault,
+  GaugeAxis above).
+- **UpgradeFrom270** (IntegrationTests): a real 2.7.0 `settings.json` loads
+  preserving values and dropping the removed webhook/legacy keys (the
+  reserialized settings contain no "Webhook"); a v4 database migrates to v5
+  with sessions and events intact.
+- **DnsEgressLeakCheck** (UnitTests): the egress verdict matrix over
+  test-double probe answers — matching egress = consistent, differing
+  egress = leak, failed/absent probe = inconclusive (never "no leak") —
+  plus egress extraction from A/TXT answers and junk rejection.
+- **Composition / smoke / e2e** (GuiPerformanceTests, Windows-only, carried
+  from 2.7.1): the DI container built through `AppServices` resolves every
+  registered service + all 12 navigation view-models + MainWindow; every
+  tool's primary command executes against the real composition (DnsApply
+  excluded from execution only); synthetic frames through
+  `LiveCaptureService.IngestFrame` land in the Inspector's bound list model.
+- **CSV Info column** (UnitTests): the Traffic CSV export's appended `Info`
+  column carries the dissection summary, with a DNS-row regression test.
+- **Cert-trust guide** (GuiAssetTests): the Settings dashboard section's
+  guide strings exist in both dictionaries (parity at 975 keys).
+- **De-flaked MonitoringEngineTests** (item 22): the remaining sleep-based
+  waits now poll (`WaitUntilAsync`); no production code changed.
+
+### Local headless chart-performance measurements (Part D)
+
+Measured locally in the packaging sandbox with the headless chart-perf
+harness over the new styled renderers — **sandbox CPU, shared and
+unrepresentative of any real PC**; the Windows numbers come from
+GuiPerformanceTests on CI (pending, below). Budget: p95 < 250 ms.
+
+```
+styled line:            avg 18.05 ms, p95 52.25 ms
+min/avg/max band:                   p95 39.40 ms
+arc gauge:                          p95  8.87 ms
+heatmap:                            p95 31.75 ms
+6-series overlay:                   p95 77.83 ms
+combined styled tick:   avg 63.39 ms, p95 162.27 ms   (budget 250 ms)
+```
+
+### STARTUP INIT investigation (item 23) + ColdStartHost
+
+The 2.7.0 CI STARTUP INIT elevation (3,141.9 ms on run #127, 3,964.1 ms on
+run #126, against 992.0 ms for 2.6.0) was investigated in 2.8.0. Finding:
+**measurement artifact.** STARTUP INIT is an in-process proxy — it
+constructs two objects inside an already-warm test host on a shared CI
+runner — so it prices host warm-up and runner contention, not the app's
+cold start, and no code path in the app regressed to explain a 3× move.
+To measure the real thing, 2.8.0 adds `tests/ColdStartHost` (a standalone
+harness, not part of the solution build): a fresh process per run doing
+the non-UI init work `App.OnStartup` performs — settings load, database
+open + full migration chain, capture/GeoIP construction. Measured locally
+(sandbox CPU):
+
+```
+process wall-clock (launch → exit):        153–187 ms
+in-process init, fresh database:           106–146 ms
+in-process init, warm (already migrated):   90–97 ms
+```
+
+The WPF segment (window creation, XAML/resource load, first render) cannot
+run off Windows and is **not** measured by ColdStartHost; on Windows it is
+recorded per launch by the app's own StartupTimeline in the Diagnostics Log.
+
+### Explicit CI-pending list for 2.8.0
+
+Nothing below is claimed from local runs; each item is produced by the
+release CI run or the RC smoke gate:
+
+- Full Windows CI totals for every suite (the local counts above stand as
+  the verified local figures).
+- **GuiPerformanceTests execution**, including
+  `StyledCharts_RenderWithinBudget`, `GaugeAxisTests`, `ChartOverhaulTests`,
+  the composition / per-tool smoke / end-to-end Traffic tests, and the
+  INGEST / TICK / CHART RENDER / CAPTURE-TO-DISPLAY lines.
+- **STARTUP INIT on CI** (the in-process proxy line, for trend comparison
+  only — see the investigation above).
+- **WPF cold-start segment** (StartupTimeline "main window ready" line on
+  a Windows machine).
+- The 31 loopback-blocked integration cases, which run only where loopback
+  works (Windows CI).
+- On-screen behaviour of everything above, settled by the RC smoke gate
+  (`docs/OWNER-SMOKE-CHECKLIST.md`) before tagging.
+
 Executed at v2.6.0 packaging time with the .NET 10 SDK. Local verification used the
 standalone xUnit console runner over the built assemblies (the sandbox cannot host
 `dotnet test`/vstest): **unit 674/674 pass**, **GUI asset 20/20 pass** (including
@@ -111,10 +233,62 @@ full 2000-packet snapshot window). Three honesty notes:
 | Project | Count | What is covered |
 | --- | --- | --- |
 | GuiPerformanceTests | 3 | **(2.5, Windows-only)** the Traffic Inspector's real rendering path on the Windows CI runner: a synthetic 20,000-packet flood through the capture buffer + aggregator (ingest rate), 30 simulated display ticks (snapshot 2000 → filter → 500 rows → all aggregator snapshot reads; avg/p95/max), and 30 renders of the four Inspector ChartViews (throughput/process time series, protocol donut, destination bars) inside a real window (avg/p95/max). **(2.6)** the measured lines are additionally written to `gui-performance.txt`, uploaded by CI as its own artifact so the exact numbers survive; a third test measures startup-critical view-model/service initialization in-process (an initialization proxy, explicitly NOT a cold-start measurement) and records it in the same file. Budgets (ingest > 20k pkt/s, tick p95 < 100 ms, render p95 < 250 ms) are sanity gates for shared CI hardware, not the deliverable |
-| UnitTests | 674 | Statistics (median/jitter/loss/stability), quality-score range/weights/neutral fallback, input validation (incl. scoring weights, chart points, cert-expiry, report directory, probe targets), settings threshold ordering, thread-safe time-series buffer, analytics rules, alert transitions, subnet calculator (parse/split/class/scope), version-tag parsing, DNS cache hits/misses/expiry, MAC vendor lookup + normalization, Wi-Fi survey netsh parsing, **monitoring-engine fault tolerance (persistence/recorder failures, pause/resume, stop during a blocked probe, state transitions, probe-target normalization)**, **WHOIS query/referral validation, GeoIP payload mapping, CommandLineRunner outcome distinction, OutputPaths boundary safety**, **monitoring-profile resolution (per-field fallback, invalid values ignored)**, **MTR per-hop statistics aggregation + fault-isolated run loop**, **schedule planner due-time arithmetic**, **(2.0) multi-target status tracker transitions/group rollup/mute + maintenance suppression, LAN discovery CIDR math + ARP parsing + baseline diff, speed-test math/URI/history, SNMP varbind mapping + uptime formatting, PCAP writer byte layout, webhook payload shapes (Generic/Discord/Slack) + channel fault isolation, update asset selection + SHA-256 parsing/verification, GeoIP projection/framing + public-IP classification**, **(2.1) outage correlation thresholds, TCP port probe loopback behaviour, bufferbloat grade bands, DNS resolver catalog merge, system-DNS netsh argument building, SNMP v3 configuration validation, Telegram /status parsing + chat gating, topology health bands + radial layout, dashboard widget ordering**, **(2.2) notification attempt recording + master-switch/no-channel gate distinction + real-alert gate evaluation, Telegram deleteWebhook/409 + offset-after-reply + /targets//report parsing, multi-target gate reasons, MonitorTargets Kind/Port save/load round-trip, dashboard certificate generation + netsh command shape, LAN device watcher join/leave (silent first-poll baseline), topology snapshot JSON round-trip + differ (MAC/IP matching, position-only = no diff), speed-quality baseline evaluator, encrypted-DNS catalog endpoints + DoH framing, DNS leak verdict matrix, SNMP live-agent env gating**, **(2.3) session close-on-stop with engine-owned completion + quality score, gateway target classifier (same-as-internet, public hostname/address, private/loopback ranges, latency plausibility, session-19 shape), lightweight HTTP probe request shape (HEAD first, ranged-GET fallback on 405/501, zero body bytes consumed, 2xx/3xx success), silent-failure surfacing (throwing probe raises engine Faulted, throwing Telegram provider recorded)**, **(2.4) Phase 0 regressions (multi-target stop timeout surfacing, dashboard server dispose safety/idempotence, GeoIP/inventory dispose idempotence, DNS cache expired-entry eviction, invariant export-folder format under fa-IR culture), packet decoding (Ethernet/IPv4/IPv6/TCP/UDP/DNS qname, TLS ClientHello SNI, plaintext HTTP, truncation/garbage fuzz safety), ring-buffer cap + drop counting + concurrent adds, process-attribution matching (TCP exact/local-only/inbound, UDP out/in, short-lived miss), GeoIP record mapping + private-IP short-circuit + real-database lookups when the DB-IP files are present (no-op on CI), traffic aggregator bucketing/per-process/protocol/destination ordering with an injected clock, 100k-packet flood through buffer + aggregator, SNMP ifXTable mapping (Counter64, per-interface HC preference, ifXTable-only rows), counter math (32-bit wrap, 64-bit reset via plausibility cap)**, **(2.5) packet-decoder link types (raw-IP via DLT_RAW/LINKTYPE_RAW, the screenshot's exact 45-00-00-28 fixture decoded as raw IP AND mislabelled as Ethernet, BSD-null headers, LLDP/non-IP staying Other, bad-length IP-like frames staying Other, IPv6 extension-header walking), link-type mapping per capture source, capture failure classification + invalid-interface handling (hostname input never throws), packet CSV export (header, RFC 4180 escaping, empty fields), packet-list filter (protocol/process/address criteria), aggregator per-second series pruning + reverse-DNS cache bound, GeoIP updater failure kinds (404/500/transport), audit round-2 core regressions (caller cancellation propagating out of the HTTP probe/certificate/bandwidth/WHOIS services instead of becoming a failed result, encrypted-DNS resolver disposing only the HttpClient it owns, dashboard start-after-dispose rejection, two settings instances saving to one directory without temp-file leftovers, faulted database initialization being retried)** — and the 2.4 rate-tracker tests removed together with the dead `SnmpRateTracker` class (net unit delta +33)**, **(2.6) removal regressions (legacy settings JSON with the removed Telegram/SMTP/plugin sections loads and keeps the webhook channel), multi-target live-apply (settings persist through the real settings service; a running monitor switches to the new targets/interval, stops when disabled, stays paused when paused; tracker prunes removed targets), deep packet analysis (DNS/HTTP/TLS parsers incl. compression pointers and truncated sweeps, dissection-tree shape/offsets, conversation aggregation math, TCP reconstruction with out-of-order + retransmitted segments, pcapng round-trips incl. raw-IP/mixed/big-endian, 3,800 fuzz mutations with no-throw assertions), Inspector wiring (app-protocol summaries + filter criteria + copy-details text), smart brain (baseline math + SQL-moment equivalence + insufficient-history silence, anomaly persistence thresholds, root-cause decision table, history Q&A intents in EN + FA incl. Arabic-letter/Persian-digit variants against real SQLite fixtures, engine integration recording anomalies as events), GUI wiring prose renderers + desktop/sound alert gate, global-search matching, speed-test chart data with trailing 7-day averages** — Telegram/SMTP/plugin test classes were deleted with their features (net unit delta +112 vs 2.5.0)** |
-| IntegrationTests | 83 discovered by the local console runner (vstest/CI count produced by the release run) | SQLite migrations idempotence (now through schema v4, incl. topology_snapshots) + **WAL journal mode**, session lifecycle round-trip, cascade delete, retention purge, backup (VACUUM INTO) restore, JSON export/import, settings persistence + corrupt-file recovery, all four report types × five formats (JSON/TXT/HTML/XLSX/**PDF**), orchestrator end-to-end against a local HTTP server, **dashboard HTTP/SSE server (snapshot, 404, token enforcement via query/header, generic 500, SSE client isolation, monitoring start/stop control)**, **DPAPI secret protection (round-trip, protected at rest, legacy plaintext migration, undecryptable value handling)**, **(2.0) history trend bucketing + speed-test persistence + legacy JSON session import (idempotent), plugin manifest/catalog/runner incl. dual-gate refusal, real run and timeout kill, PDF generation (header, pagination, hostile input)**, **(2.1) dashboard share-token read/control split + PWA asset routes**, **(2.2) topology snapshot storage round-trip, dashboard control routes driven in the SPA shape (owner token via query string, 409/403/401 outcomes), HTTPS start surfacing, DPAPI unprotect-failure visibility, env-gated SNMP v3 live-agent test (dormant without NDSP_SNMP_TEST_AGENT)**, **(2.3) session crash-recovery (orphaned session closed at last-activity time, scored, [Recovered]-marked, idempotent; closed sessions untouched), exit close without the marker, first-close-wins completion, monitor-session JSON export carrying sample-derived ping/DNS/HTTP detail seeded with session 19's exact values, startup initialization coordination (idempotent StartInitialization, ReadyTask completing only after the full migration chain)**, **(2.4) SNMP v3 live test against a self-hosted simulator agent (hand-rolled on SharpSnmpLib messaging/security types, SHA-256 + AES-128, serving ifXTable counters above 2^32; production poll path asserted incl. the exact 64-bit values, wrong-password negative case; runs wherever loopback UDP works — CI/dev machines — and fails environmentally in the UDP-blocked packaging sandbox)**, **(2.6) the plugin manifest/catalog/runner cases were deleted together with the plugin system; settings-transfer gains a corrupt-import validation case; smart-brain repository coverage lives in UnitTests (real temp SQLite)** |
-| GuiAssetTests | 20 | **(2.2, Windows-only)** the REAL served dashboard assets: script-tag balance (the 2.1.0 dead-buttons regression), no literal `<script>` inside script bodies, document completeness, no unresolved placeholders, service-worker cache hygiene, FA/EN dictionary parity + referenced-key coverage, **(2.3) assets served from Core after the DashboardAssets move, "HTTP response (HEAD)" label assertions, per-key placeholder-set parity, round-3 key presence (834 keys per dictionary)**, **(2.4) dictionary parity at 877 keys incl. the 43 Traffic Inspector keys**, **(2.5) parity at 898 keys incl. the 21 new Traffic error/filter/export keys, with placeholder sets matching per key**, **(2.6) parity at 963 keys (removed features' keys deleted; Inspector deep-analysis, anomaly/hint, Q&A, search and chart keys added), placeholder sets matching per key** |
+| UnitTests | 779 | Statistics (median/jitter/loss/stability), quality-score range/weights/neutral fallback, input validation (incl. scoring weights, chart points, cert-expiry, report directory, probe targets), settings threshold ordering, thread-safe time-series buffer, analytics rules, alert transitions, subnet calculator (parse/split/class/scope), version-tag parsing, DNS cache hits/misses/expiry, MAC vendor lookup + normalization, Wi-Fi survey netsh parsing, **monitoring-engine fault tolerance (persistence/recorder failures, pause/resume, stop during a blocked probe, state transitions, probe-target normalization)**, **WHOIS query/referral validation, GeoIP payload mapping, CommandLineRunner outcome distinction, OutputPaths boundary safety**, **monitoring-profile resolution (per-field fallback, invalid values ignored)**, **MTR per-hop statistics aggregation + fault-isolated run loop**, **schedule planner due-time arithmetic**, **(2.0) multi-target status tracker transitions/group rollup/mute + maintenance suppression, LAN discovery CIDR math + ARP parsing + baseline diff, speed-test math/URI/history, SNMP varbind mapping + uptime formatting, PCAP writer byte layout, webhook payload shapes (Generic/Discord/Slack) + channel fault isolation, update asset selection + SHA-256 parsing/verification, GeoIP projection/framing + public-IP classification**, **(2.1) outage correlation thresholds, TCP port probe loopback behaviour, bufferbloat grade bands, DNS resolver catalog merge, system-DNS netsh argument building, SNMP v3 configuration validation, Telegram /status parsing + chat gating, topology health bands + radial layout, dashboard widget ordering**, **(2.2) notification attempt recording + master-switch/no-channel gate distinction + real-alert gate evaluation, Telegram deleteWebhook/409 + offset-after-reply + /targets//report parsing, multi-target gate reasons, MonitorTargets Kind/Port save/load round-trip, dashboard certificate generation + netsh command shape, LAN device watcher join/leave (silent first-poll baseline), topology snapshot JSON round-trip + differ (MAC/IP matching, position-only = no diff), speed-quality baseline evaluator, encrypted-DNS catalog endpoints + DoH framing, DNS leak verdict matrix, SNMP live-agent env gating**, **(2.3) session close-on-stop with engine-owned completion + quality score, gateway target classifier (same-as-internet, public hostname/address, private/loopback ranges, latency plausibility, session-19 shape), lightweight HTTP probe request shape (HEAD first, ranged-GET fallback on 405/501, zero body bytes consumed, 2xx/3xx success), silent-failure surfacing (throwing probe raises engine Faulted, throwing Telegram provider recorded)**, **(2.4) Phase 0 regressions (multi-target stop timeout surfacing, dashboard server dispose safety/idempotence, GeoIP/inventory dispose idempotence, DNS cache expired-entry eviction, invariant export-folder format under fa-IR culture), packet decoding (Ethernet/IPv4/IPv6/TCP/UDP/DNS qname, TLS ClientHello SNI, plaintext HTTP, truncation/garbage fuzz safety), ring-buffer cap + drop counting + concurrent adds, process-attribution matching (TCP exact/local-only/inbound, UDP out/in, short-lived miss), GeoIP record mapping + private-IP short-circuit + real-database lookups when the DB-IP files are present (no-op on CI), traffic aggregator bucketing/per-process/protocol/destination ordering with an injected clock, 100k-packet flood through buffer + aggregator, SNMP ifXTable mapping (Counter64, per-interface HC preference, ifXTable-only rows), counter math (32-bit wrap, 64-bit reset via plausibility cap)**, **(2.5) packet-decoder link types (raw-IP via DLT_RAW/LINKTYPE_RAW, the screenshot's exact 45-00-00-28 fixture decoded as raw IP AND mislabelled as Ethernet, BSD-null headers, LLDP/non-IP staying Other, bad-length IP-like frames staying Other, IPv6 extension-header walking), link-type mapping per capture source, capture failure classification + invalid-interface handling (hostname input never throws), packet CSV export (header, RFC 4180 escaping, empty fields), packet-list filter (protocol/process/address criteria), aggregator per-second series pruning + reverse-DNS cache bound, GeoIP updater failure kinds (404/500/transport), audit round-2 core regressions (caller cancellation propagating out of the HTTP probe/certificate/bandwidth/WHOIS services instead of becoming a failed result, encrypted-DNS resolver disposing only the HttpClient it owns, dashboard start-after-dispose rejection, two settings instances saving to one directory without temp-file leftovers, faulted database initialization being retried)** — and the 2.4 rate-tracker tests removed together with the dead `SnmpRateTracker` class (net unit delta +33)**, **(2.6) removal regressions (legacy settings JSON with the removed Telegram/SMTP/plugin sections loads and keeps the webhook channel), multi-target live-apply (settings persist through the real settings service; a running monitor switches to the new targets/interval, stops when disabled, stays paused when paused; tracker prunes removed targets), deep packet analysis (DNS/HTTP/TLS parsers incl. compression pointers and truncated sweeps, dissection-tree shape/offsets, conversation aggregation math, TCP reconstruction with out-of-order + retransmitted segments, pcapng round-trips incl. raw-IP/mixed/big-endian, 3,800 fuzz mutations with no-throw assertions), Inspector wiring (app-protocol summaries + filter criteria + copy-details text), smart brain (baseline math + SQL-moment equivalence + insufficient-history silence, anomaly persistence thresholds, root-cause decision table, history Q&A intents in EN + FA incl. Arabic-letter/Persian-digit variants against real SQLite fixtures, engine integration recording anomalies as events), GUI wiring prose renderers + desktop/sound alert gate, global-search matching, speed-test chart data with trailing 7-day averages** — Telegram/SMTP/plugin test classes were deleted with their features (net unit delta +112 vs 2.5.0)** |
+| IntegrationTests | 98 discovered by the local console runner (vstest/CI count produced by the release run) | SQLite migrations idempotence (now through schema v4, incl. topology_snapshots) + **WAL journal mode**, session lifecycle round-trip, cascade delete, retention purge, backup (VACUUM INTO) restore, JSON export/import, settings persistence + corrupt-file recovery, all four report types × five formats (JSON/TXT/HTML/XLSX/**PDF**), orchestrator end-to-end against a local HTTP server, **dashboard HTTP/SSE server (snapshot, 404, token enforcement via query/header, generic 500, SSE client isolation, monitoring start/stop control)**, **DPAPI secret protection (round-trip, protected at rest, legacy plaintext migration, undecryptable value handling)**, **(2.0) history trend bucketing + speed-test persistence + legacy JSON session import (idempotent), plugin manifest/catalog/runner incl. dual-gate refusal, real run and timeout kill, PDF generation (header, pagination, hostile input)**, **(2.1) dashboard share-token read/control split + PWA asset routes**, **(2.2) topology snapshot storage round-trip, dashboard control routes driven in the SPA shape (owner token via query string, 409/403/401 outcomes), HTTPS start surfacing, DPAPI unprotect-failure visibility, env-gated SNMP v3 live-agent test (dormant without NDSP_SNMP_TEST_AGENT)**, **(2.3) session crash-recovery (orphaned session closed at last-activity time, scored, [Recovered]-marked, idempotent; closed sessions untouched), exit close without the marker, first-close-wins completion, monitor-session JSON export carrying sample-derived ping/DNS/HTTP detail seeded with session 19's exact values, startup initialization coordination (idempotent StartInitialization, ReadyTask completing only after the full migration chain)**, **(2.4) SNMP v3 live test against a self-hosted simulator agent (hand-rolled on SharpSnmpLib messaging/security types, SHA-256 + AES-128, serving ifXTable counters above 2^32; production poll path asserted incl. the exact 64-bit values, wrong-password negative case; runs wherever loopback UDP works — CI/dev machines — and fails environmentally in the UDP-blocked packaging sandbox)**, **(2.6) the plugin manifest/catalog/runner cases were deleted together with the plugin system; settings-transfer gains a corrupt-import validation case; smart-brain repository coverage lives in UnitTests (real temp SQLite)** |
+| GuiAssetTests | 42 | **(2.2, Windows-only)** the REAL served dashboard assets: script-tag balance (the 2.1.0 dead-buttons regression), no literal `<script>` inside script bodies, document completeness, no unresolved placeholders, service-worker cache hygiene, FA/EN dictionary parity + referenced-key coverage, **(2.3) assets served from Core after the DashboardAssets move, "HTTP response (HEAD)" label assertions, per-key placeholder-set parity, round-3 key presence (834 keys per dictionary)**, **(2.4) dictionary parity at 877 keys incl. the 43 Traffic Inspector keys**, **(2.5) parity at 898 keys incl. the 21 new Traffic error/filter/export keys, with placeholder sets matching per key**, **(2.6) parity at 963 keys (removed features' keys deleted; Inspector deep-analysis, anomaly/hint, Q&A, search and chart keys added), placeholder sets matching per key** |
 | PerformanceTests | 2 | 500k thread-safe buffer writes, 5k-sample bulk insert + full session read |
+
+## v2.7.1 hotfix verification
+
+Executed at v2.7.1 packaging time with the .NET 10 SDK, same method as
+above (standalone xUnit console runner): **build 0 warnings / 0 errors**,
+**unit 769/769 pass** (756 at 2.7.0 + 13 new), **GUI asset 36/36 pass**
+(FA/EN dictionary parity at **969 keys** per dictionary), **performance
+2/2 pass**, and **integration 59 pass + 27 environmental failures** of 86
+— the same sandbox loopback set as every prior release. Windows CI totals
+for 2.7.1 are **pending the release run** and are not claimed here.
+
+New 2.7.1 coverage:
+
+- **PacketIngestGuard** (unit): a throwing per-packet action never
+  escapes, failures are counted with the first error kept, a success
+  resets the consecutive counter (intermittent bad packets can never
+  stop capture), and the stop signal fires only at 50 consecutive
+  failures — the exact containment the capture loops now run under.
+- **End-to-end Traffic ingest** (unit): synthetic Ethernet/IPv4 UDP+TCP
+  frames through the real pipeline entry point
+  (`LiveCaptureService.IngestFrame` — decode → attribution → ring buffer
+  → aggregator), asserting the snapshot is non-empty with the data
+  intact and every aggregator read (protocol share, top destinations,
+  throughput, per-process) carries the traffic; raw-IP frames likewise;
+  malformed/truncated/non-IP frames never throw and leave the pipeline
+  healthy. Before 2.7.1 no test exercised this path (the latency tests
+  fed the buffer directly).
+- **Adversarial attribution** (unit): IPv6 endpoints with an IPv6 owner
+  row, port-less ICMP, packets with no parsed IPs, wildcard/edge owner
+  rows (0.0.0.0, ::, PID 0 / 4 / int.MaxValue) — `ResolveAttribution`
+  classifies every shape and never throws.
+- **DI composition** (GuiPerformanceTests, Windows-only; the project now
+  has 8 tests): the container is built through `AppServices` — the same
+  registration code path `App.OnStartup` uses — and EVERY registered
+  service is resolved, plus all 12 navigation view-models and
+  MainWindow explicitly. Authoring note: against the v2.7.0 baseline
+  registrations this passes (verified during the investigation by
+  resolving the verbatim baseline registration block in a harness —
+  every service resolved; composition was not the 2.7.0 root cause).
+  The test is a permanent guardrail, not a regression pin.
+- **Per-tool smoke** (GuiPerformanceTests, Windows-only): the Tools
+  view-model from the real composition; every tool's primary command
+  executed with fast local inputs; completion without an escaping
+  exception is required of all, and locally-deterministic tools (subnet
+  calculator, MAC lookup, ARP/route/interface tables, localhost DNS)
+  must finish without a section error. DnsApply is excluded from
+  execution only (it writes the machine's DNS configuration).
+- **Inspector end-to-end at the composition level**
+  (GuiPerformanceTests, Windows-only): view-model + capture service
+  from the real composition, synthetic frames via `IngestFrame`, the
+  view-model's real packet refresh invoked, and the bound list model
+  asserted non-empty with both destinations present.
 
 ## Conventions
 

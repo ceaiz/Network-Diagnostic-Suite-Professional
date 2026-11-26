@@ -249,7 +249,27 @@ public sealed class PacketCsvExporterTests
         var csv = PacketCsvExporter.ToCsv([new PacketExportRow(Packet(), "chrome")]);
         var lines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.Equal(PacketCsvExporter.Header, lines[0]);
-        Assert.Equal("2026-11-24T20:15:30.250Z,192.168.1.10,51000,1.1.1.1,443,Https,40,Out,chrome", lines[1]);
+        Assert.Equal("2026-11-24T20:15:30.250Z,192.168.1.10,51000,1.1.1.1,443,Https,40,Out,chrome,", lines[1]);
+    }
+
+    /// <summary>v2.8.0 (item 21): the Info column carries the application
+    /// dissection summary; for a DNS packet that includes the query name —
+    /// the owner's 2.6-era export had no Info column and no DNS names.</summary>
+    [Fact]
+    public void ToCsv_DnsPacket_InfoColumnContainsQueryName()
+    {
+        var dns = new AppProtocolInfo(AppProtocolKind.Dns, new DnsInfo(
+            TransactionId: 0x1234, IsResponse: false, ResponseCode: 0, ResponseCodeName: "NoError",
+            QueryName: "example.org", QueryType: 1, QueryTypeName: "A", Answers: []), null, null);
+        var packet = new DecodedPacket(Ts, "192.168.1.10", "1.1.1.1", 53000, 53,
+            TrafficProtocol.Dns, 40, true, [], IPAddress.Parse("192.168.1.10"), IPAddress.Parse("1.1.1.1"),
+            AppInfo: dns);
+        var csv = PacketCsvExporter.ToCsv([new PacketExportRow(packet, null)]);
+        var lines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.EndsWith(",Info", lines[0]);
+        // Info is the last column: the row ends with the DNS summary incl. the query name.
+        Assert.EndsWith(",DNS example.org A", lines[1]);
+        Assert.Contains("example.org", lines[1]);
     }
 
     [Fact]

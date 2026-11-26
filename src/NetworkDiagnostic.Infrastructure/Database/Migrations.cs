@@ -123,6 +123,25 @@ public static class Migrations
             graph_json TEXT NOT NULL);
         ---
         CREATE INDEX IF NOT EXISTS idx_topology_snapshots_taken ON topology_snapshots(taken_utc);
+        """),
+        // v2.8.0 (item 6 follow-through): per-target latency samples for the
+        // multi-target monitor. Deliberately sessionless (the monitor owns
+        // no session — the same reason its events record a NULL session_id):
+        // NO foreign key to sessions, so a sample can never FK-fault the
+        // way sessionless events did before the item 6 fix. Target identity
+        // is the (name, host) pair the grid rows use.
+        new(5, """
+        CREATE TABLE IF NOT EXISTS multi_target_samples(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            target_name TEXT NOT NULL,
+            host TEXT NOT NULL,
+            timestamp TEXT NOT NULL,
+            latency_ms REAL,
+            reachable INTEGER NOT NULL);
+        ---
+        CREATE INDEX IF NOT EXISTS idx_mt_samples_target_ts ON multi_target_samples(target_name, host, timestamp);
+        ---
+        CREATE INDEX IF NOT EXISTS idx_mt_samples_ts ON multi_target_samples(timestamp);
         """)
     ];
 }

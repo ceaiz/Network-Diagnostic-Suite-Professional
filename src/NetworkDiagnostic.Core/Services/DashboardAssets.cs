@@ -27,10 +27,27 @@ public static class DashboardAssets
 <link rel="apple-touch-icon" href="/icon.png">
 <title>Network Diagnostic Suite Professional</title>
 <style>
+/* v2.8.0 (Part D): these tokens ARE Core's ChartPalette values (the single
+   design-language source the desktop ScottPlot charts consume via
+   PlotTheme) — GuiAssetTests pins the literals so the two cannot drift. */
 :root{
   --window:#10161F; --sidebar:#0B1017; --card:#172130; --card-border:#263449;
   --text:#E7EEF7; --text2:#93A5BC; --accent:#3E93DD; --accent2:#5CA9EC;
   --good:#37B26C; --warn:#D9A13B; --bad:#D95757; --info:#5B9BD5; --input:#131C29;
+  --grid:#223046;
+}
+/* Light theme (v2.8.0): the same ChartPalette light tokens the desktop
+   charts use, applied when the OS/browser prefers light. */
+@media (prefers-color-scheme: light){
+  :root{
+    --window:#F4F7FB; --sidebar:#E8EEF5; --card:#FFFFFF; --card-border:#D5DEE9;
+    --text:#17293C; --text2:#5C6C82; --input:#EDF2F8; --grid:#E0E7EF;
+  }
+  .nav button:hover{background:#DCE6F0} .nav button.active{background:#CFE0F0}
+  .seg button.active{background:#CFE0F0}
+  .chart-tip{background:#FFFFFF}
+  th{background:#EDF2F8} th,td{border-bottom-color:#E0E7EF}
+  .list .row{border-bottom-color:#E0E7EF}
 }
 *{box-sizing:border-box; margin:0; padding:0}
 body{background:var(--window); color:var(--text); font:14px/1.5 "Segoe UI",system-ui,sans-serif;}
@@ -98,6 +115,9 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
 .sse-banner{display:flex; gap:10px; align-items:center; background:#3A2A12; border:1px solid #7A5A1E; color:#F5D9A0; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:13px; flex-wrap:wrap}
 .sse-banner[hidden]{display:none}
 .sse-banner .btn{background:#7A5A1E; color:#fff; padding:5px 12px; font-size:12px}
+.spark{display:inline-block; vertical-align:middle}
+.heat-legend{display:flex; gap:6px; align-items:center; font-size:11px; color:var(--text2); margin-top:6px}
+.heat-legend .sw{width:14px; height:10px; border-radius:2px; display:inline-block}
 @media (max-width:880px){
   .app{flex-direction:column}
   .sidebar{width:100%; flex-direction:row; align-items:center; overflow-x:auto; padding:10px}
@@ -127,6 +147,7 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
     <nav class="nav" id="nav">
       <button data-view="dashboard" class="active"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg></span>Dashboard</button>
       <button data-view="monitoring"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>Live Monitoring</button>
+      <button data-view="traffic"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17V7M9 17V4M14 17v-8M19 17V6"/><path d="M2 20h20"/></svg></span>Live Traffic</button>
       <button data-view="about"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span>About</button>
     </nav>
     <div class="conn"><span class="lamp" id="lamp"></span><span id="connText" aria-live="polite">connecting…</span></div>
@@ -136,9 +157,10 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
     <section class="view active" id="view-dashboard">
       <h2>Dashboard</h2>
       <div class="cards" id="statCards"></div>
-      <div class="toolbar"><span class="hint">Window:</span><div class="seg" role="group" aria-label="Chart time window"><button type="button" data-mins="10" class="active">10 min</button><button type="button" data-mins="60">1 h</button><button type="button" data-mins="360">6 h</button></div><span class="hint window-note"></span></div>
+      <div class="toolbar"><span class="hint">Window:</span><div class="seg" role="group" aria-label="Chart time window"><button type="button" data-mins="1">1m</button><button type="button" data-mins="5" class="active">5m</button><button type="button" data-mins="60">1h</button><button type="button" data-mins="1440">24h</button></div><span class="hint window-note"></span></div>
       <div class="chart"><h3>Internet latency (ms)</h3><canvas id="c-lat"></canvas></div>
       <div class="chart"><h3>Packet loss (%)</h3><canvas id="c-loss"></canvas></div>
+      <div class="chart"><h3>Stability score</h3><canvas id="c-gauge" style="height:190px"></canvas></div>
     </section>
     <section class="view" id="view-monitoring">
       <h2>Live monitoring <span class="muted" id="monState" style="font-size:13px"></span></h2>
@@ -161,14 +183,26 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
         </div>
         <pre id="toolResult" class="muted" style="white-space:pre-wrap;font-size:12.5px" hidden></pre>
       </div>
-      <div class="toolbar"><span class="hint">Window:</span><div class="seg" role="group" aria-label="Chart time window"><button type="button" data-mins="10" class="active">10 min</button><button type="button" data-mins="60">1 h</button><button type="button" data-mins="360">6 h</button></div><span class="hint window-note"></span></div>
+      <div class="toolbar"><span class="hint">Window:</span><div class="seg" role="group" aria-label="Chart time window"><button type="button" data-mins="1">1m</button><button type="button" data-mins="5" class="active">5m</button><button type="button" data-mins="60">1h</button><button type="button" data-mins="1440">24h</button></div><span class="hint window-note"></span></div>
       <div class="chart"><h3>Internet latency (ms)</h3><canvas id="c-lat2"></canvas></div>
       <div class="chart"><h3>Packet loss (%)</h3><canvas id="c-loss2"></canvas></div>
       <div class="chart"><h3>Jitter (ms)</h3><canvas id="c-jit"></canvas></div>
       <div class="chart"><h3>DNS response (ms)</h3><canvas id="c-dns"></canvas></div>
       <div class="chart"><h3>HTTP response (HEAD) (ms)</h3><canvas id="c-http"></canvas></div>
+      <h2 style="margin-top:20px">Multi-Target</h2>
+      <div class="table-scroll"><table id="mtTable"><thead><tr><th>Target</th><th>Host</th><th>Status</th><th>Latency</th><th>Trend</th><th>Last checked</th></tr></thead><tbody></tbody></table></div>
+      <div class="chart" style="margin-top:14px"><h3>Multi-target latency (ms)</h3><canvas id="c-mt"></canvas></div>
       <h2 style="margin-top:20px">Events</h2>
       <div class="list" id="eventList"></div>
+    </section>
+    <section class="view" id="view-traffic">
+      <h2>Live Traffic</h2>
+      <div class="muted" id="trafficNote" style="margin-bottom:12px"></div>
+      <div class="chart"><h3>Throughput (bytes/s)</h3><canvas id="c-tput"></canvas></div>
+      <div class="chart"><h3>Protocol share (bytes)</h3><canvas id="c-proto" style="height:190px"></canvas></div>
+      <div class="chart"><h3>Top destinations (bytes)</h3><canvas id="c-dest" style="height:190px"></canvas></div>
+      <div class="chart"><h3>Traffic by destination country (bytes)</h3><canvas id="c-country" style="height:190px"></canvas></div>
+      <div class="chart"><h3>Traffic heatmap (bytes by hour of day)</h3><canvas id="c-heat" style="height:190px"></canvas><div class="heat-legend"><span>low</span><span class="sw" style="background:#1D4E6B"></span><span class="sw" style="background:#2E7D9E"></span><span class="sw" style="background:#37B26C"></span><span class="sw" style="background:#D9A13B"></span><span class="sw" style="background:#D95757"></span><span>high</span></div></div>
     </section>
     <section class="view" id="view-about">
       <h2>About</h2>
@@ -228,11 +262,13 @@ const api = p => p + (TOKEN ? (p.includes("?") ? "&" : "?") + "t=" + encodeURICo
 let lastSnap = null;
 let lastMessageAt = 0;
 let es = null;
-// Chart window in minutes. The server sends the whole series buffer (up to 6,000 samples,
-// i.e. ~100 min at a 1 s interval, ~8 h at the default 5 s interval); the selector only
-// ever shows what actually arrived, and the note under it says how much that is.
-let windowMinutes = 10;
-const MAX_KEEP_SECONDS = 6 * 3600 + 300; // keep a little more than the longest window
+// Chart window in minutes (v2.8.0 item 13: the same 1m / 5m / 1h / 24h
+// ranges as the desktop charts). The server sends the whole series buffer
+// (up to 6,000 samples, i.e. ~100 min at a 1 s interval, ~8 h at the
+// default 5 s interval); the selector only ever shows what actually
+// arrived, and the note under it says how much that is.
+let windowMinutes = 5;
+const MAX_KEEP_SECONDS = 24 * 3600 + 300; // keep a little more than the longest window
 document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll("#nav button").forEach(x => x.classList.remove("active"));
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
@@ -249,6 +285,233 @@ document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click"
 // without redrawing from scratch. X/Y match draw() exactly (left gutter 30, right 10).
 const chartGeom = {};
 const chartArgs = {};
+// --- v2.8.0 (Part D/E): the shared design language, web side ---------------
+// PAL / HEAT are Core ChartPalette's series + heat-ramp values (pinned by
+// GuiAssetTests against the C# source, so desktop and web cannot drift).
+// The drawing algorithms mirror ChartSeriesMath: midpoint-quadratic
+// smoothing (the canvas counterpart of the desktop spline), bucket
+// min/avg/max banding, threshold crossings, sparkline normalization.
+const PAL = ["#5B9BD5", "#D95757", "#37B26C", "#D9A13B", "#9B6FD0", "#4EC9D4"];
+const HEAT = ["#172130", "#1D4E6B", "#2E7D9E", "#37B26C", "#D9A13B", "#D95757"];
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function smoothPath(ctx, points, X, Y){
+  if(!points.length) return;
+  ctx.moveTo(X(points[0].t), Y(points[0].v));
+  for(let i = 1; i < points.length; i++){
+    const xc = (X(points[i-1].t) + X(points[i].t)) / 2, yc = (Y(points[i-1].v) + Y(points[i].v)) / 2;
+    ctx.quadraticCurveTo(X(points[i-1].t), Y(points[i-1].v), xc, yc);
+  }
+  ctx.lineTo(X(points[points.length-1].t), Y(points[points.length-1].v));
+}
+function bucketBand(points, buckets){
+  if(points.length <= buckets) return points.map(p => ({ t: p.t, min: p.v, avg: p.v, max: p.v }));
+  const t0 = points[0].t, span = (points[points.length-1].t - t0) || 1, out = [];
+  let i = 0;
+  for(let b = 0; b < buckets && i < points.length; b++){
+    const end = t0 + span * (b + 1) / buckets;
+    let min = Infinity, max = -Infinity, sum = 0, n = 0;
+    while(i < points.length && (b === buckets - 1 || points[i].t < end)){
+      const v = points[i].v; if(v < min) min = v; if(v > max) max = v; sum += v; n++; i++;
+    }
+    if(n) out.push({ t: t0 + span * b / buckets, min, avg: sum / n, max });
+  }
+  return out;
+}
+function crossings(points, threshold){
+  const out = []; let above = false;
+  for(const p of points){ const a = p.v >= threshold; if(a && !above) out.push(p.t); above = a; }
+  return out;
+}
+function fmtBytes(v){ if(v >= 1e9) return (v/1e9).toFixed(1) + " GB"; if(v >= 1e6) return (v/1e6).toFixed(1) + " MB"; if(v >= 1e3) return (v/1e3).toFixed(1) + " KB"; return v.toFixed(0) + " B"; }
+function setupCanvas(canvas){
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if(canvas.width !== w*dpr || canvas.height !== h*dpr){ canvas.width = w*dpr; canvas.height = h*dpr; }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  ctx.font = "10px system-ui";
+  return { ctx, w, h };
+}
+// Multi-series chart (item 12/17): smoothed lines, a true linear-gradient
+// fill under the first series, dashed threshold line, event markers, and a
+// unified crosshair tooltip (showTipMulti) listing EVERY series' value at
+// the anchor timestamp. Null values break the line (gaps = unreachable).
+const multiGeom = {};
+function drawMulti(canvas, seriesList, opts){
+  if(!canvas) return;
+  opts = opts || {};
+  chartArgs[canvas.id] = { multi: seriesList, opts };
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.fillStyle = cssVar("--text2"); ctx.strokeStyle = cssVar("--grid"); ctx.lineWidth = 1;
+  for(let g=0; g<5; g++){ const y = h*(g/4)+0.5; ctx.beginPath(); ctx.moveTo(30,y); ctx.lineTo(w-6,y); ctx.stroke(); }
+  const all = [];
+  for(const s of seriesList) for(const p of s.points) if(p.v != null) all.push(p);
+  if(!all.length){ ctx.fillStyle = cssVar("--text2"); ctx.fillText(t("no samples yet"), 36, h/2); multiGeom[canvas.id] = null; return; }
+  let max = 0, t0 = Infinity, t1 = -Infinity;
+  for(const p of all){ if(p.v > max) max = p.v; if(p.t < t0) t0 = p.t; if(p.t > t1) t1 = p.t; }
+  if(opts.threshold != null) max = Math.max(max, opts.threshold * 1.1);
+  max = max * 1.15 || 1; t1 = Math.max(t1, t0 + 1);
+  const X = t => 30 + (w-40)*(t-t0)/(t1-t0);
+  const Y = v => h-14 - (h-24)*(v/max);
+  multiGeom[canvas.id] = { seriesList, t0, t1, max, w, h, X, Y };
+  ctx.fillStyle = cssVar("--text2");
+  for(let g=0; g<5; g++){ const v = max - (max/4)*g; ctx.fillText(v >= 100 ? v.toFixed(0) : v.toFixed(1), 2, h*(g/4)+10); }
+  if(opts.threshold != null){
+    ctx.save(); ctx.strokeStyle = "#D95757"; ctx.setLineDash([6,4]); ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(30, Y(opts.threshold)); ctx.lineTo(w-6, Y(opts.threshold)); ctx.stroke(); ctx.restore();
+  }
+  if(opts.markers) for(const mt of opts.markers){
+    if(mt < t0 || mt > t1) continue;
+    ctx.save(); ctx.strokeStyle = "#D9A13B99"; ctx.setLineDash([4,3]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(X(mt), 6); ctx.lineTo(X(mt), h-14); ctx.stroke(); ctx.restore();
+  }
+  seriesList.forEach((s, si) => {
+    const color = s.color || PAL[si % PAL.length];
+    let seg = [];
+    const flush = () => {
+      if(seg.length > 1){
+        if(si === 0){
+          const grad = ctx.createLinearGradient(0,0,0,h);
+          grad.addColorStop(0, color + "40"); grad.addColorStop(1, color + "05");
+          ctx.beginPath(); smoothPath(ctx, seg, X, Y);
+          ctx.lineTo(X(seg[seg.length-1].t), h-14); ctx.lineTo(X(seg[0].t), h-14); ctx.closePath();
+          ctx.fillStyle = grad; ctx.fill();
+        }
+        ctx.beginPath(); smoothPath(ctx, seg, X, Y); ctx.strokeStyle = color; ctx.lineWidth = 1.7; ctx.stroke();
+      } else if(seg.length === 1){
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(X(seg[0].t), Y(seg[0].v), 2.5, 0, 7); ctx.fill();
+      }
+      seg = [];
+    };
+    for(const p of s.points){ if(p.v == null) flush(); else seg.push(p); }
+    flush();
+  });
+  ctx.font = "11px system-ui";
+  let lx = 36;
+  seriesList.forEach((s, si) => {
+    const color = s.color || PAL[si % PAL.length];
+    ctx.fillStyle = color; ctx.fillRect(lx, 6, 14, 3);
+    ctx.fillStyle = cssVar("--text2"); ctx.fillText(s.label, lx + 18, 11);
+    lx += 18 + ctx.measureText(s.label).width + 14;
+  });
+}
+function showTipMulti(canvas, clientX, clientY){
+  const g = multiGeom[canvas.id];
+  const tip = $("chartTip");
+  if(!g){ tip.hidden = true; return; }
+  const rect = canvas.getBoundingClientRect();
+  const mx = clientX - rect.left;
+  let bestT = null, bestDx = Infinity;
+  for(const s of g.seriesList) for(const p of s.points){
+    if(p.v == null) continue;
+    const dx = Math.abs(g.X(p.t) - mx); if(dx < bestDx){ bestDx = dx; bestT = p.t; }
+  }
+  if(bestT == null || bestDx > 40){ tip.hidden = true; return; }
+  let html = '<div class="tt-t">' + fmtWhen(bestT) + '</div>';
+  g.seriesList.forEach((s, si) => {
+    let best = null, bd = Infinity;
+    for(const p of s.points){ if(p.v == null) continue; const d = Math.abs(p.t - bestT); if(d < bd){ bd = d; best = p; } }
+    const color = s.color || PAL[si % PAL.length];
+    html += '<div class="tt-v" style="color:' + color + '">' + esc(s.label) + ": " + (best ? best.v.toFixed(best.v >= 100 ? 0 : 1) : "—") + '</div>';
+  });
+  tip.innerHTML = html; tip.hidden = false;
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.max(8, Math.min(clientX + 14, window.innerWidth - tw - 8)) + "px";
+  tip.style.top = Math.max(8, Math.min(clientY + 14, window.innerHeight - th - 8)) + "px";
+}
+// Arc gauge (item 11): 270° zones + centre digital readout, same zone
+// fractions as the desktop gauge (ChartPalette 0.60 / 0.85).
+function drawGauge(canvas, value, max, label, invert){
+  if(!canvas) return;
+  const { ctx, w, h } = setupCanvas(canvas);
+  const cx = w/2, cy = h/2 + 16, r = Math.min(w/2 - 16, h - 44);
+  const frac = Math.max(0, Math.min(1, value / (max || 1)));
+  const a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
+  const zone = f => { const z = invert ? 1 - f : f; return z < 0.6 ? "#37B26C" : z < 0.85 ? "#D9A13B" : "#D95757"; };
+  const bounds = [0, 0.6, 0.85, 1];
+  for(let z = 0; z < 3; z++){
+    ctx.beginPath(); ctx.arc(cx, cy, r, a0 + sweep * bounds[z], a0 + sweep * bounds[z+1]);
+    ctx.strokeStyle = zone((bounds[z] + bounds[z+1]) / 2) + "4D"; ctx.lineWidth = 17; ctx.stroke();
+  }
+  if(frac > 0.003){ ctx.beginPath(); ctx.arc(cx, cy, r, a0, a0 + sweep * frac); ctx.strokeStyle = zone(frac); ctx.lineWidth = 17; ctx.stroke(); }
+  ctx.fillStyle = cssVar("--text"); ctx.textAlign = "center";
+  ctx.font = "700 30px system-ui"; ctx.fillText(value >= 100 ? value.toFixed(0) : value.toFixed(1), cx, cy + 4);
+  ctx.font = "12px system-ui"; ctx.fillStyle = cssVar("--text2"); ctx.fillText(label, cx, cy + 24);
+  ctx.textAlign = "left";
+}
+function drawBars(canvas, items){
+  if(!canvas) return;
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.font = "11px system-ui";
+  if(!items.length){ ctx.fillStyle = cssVar("--text2"); ctx.fillText(t("no data yet"), 6, 20); return; }
+  const max = Math.max(...items.map(i => i.value)) || 1;
+  const rowH = Math.min(24, (h - 8) / items.length), labelW = Math.min(180, w * 0.34);
+  items.forEach((it, i) => {
+    const y = 6 + i * rowH;
+    ctx.fillStyle = cssVar("--text2");
+    const label = it.label.length > 26 ? it.label.slice(0, 25) + "…" : it.label;
+    ctx.fillText(label, 2, y + rowH * 0.68);
+    const bw = Math.max(2, (w - labelW - 76) * (it.value / max));
+    ctx.fillStyle = PAL[i % PAL.length] + "CC";
+    ctx.fillRect(labelW, y + 3, bw, rowH - 8);
+    ctx.fillStyle = cssVar("--text");
+    ctx.fillText(fmtBytes(it.value), labelW + bw + 6, y + rowH * 0.68);
+  });
+}
+function drawDonut(canvas, items){
+  if(!canvas) return;
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.font = "11px system-ui";
+  const total = items.reduce((a, i) => a + i.value, 0);
+  if(!total){ ctx.fillStyle = cssVar("--text2"); ctx.fillText(t("no data yet"), 6, 20); return; }
+  const cx = h/2, cy = h/2, r = h/2 - 12;
+  let a = -Math.PI/2;
+  items.forEach((it, i) => {
+    const sw = (it.value / total) * Math.PI * 2;
+    ctx.beginPath(); ctx.arc(cx, cy, r, a, a + sw); ctx.arc(cx, cy, r * 0.55, a + sw, a, true); ctx.closePath();
+    ctx.fillStyle = PAL[i % PAL.length] + "D9"; ctx.fill(); a += sw;
+  });
+  let ly = 18;
+  items.forEach((it, i) => {
+    ctx.fillStyle = PAL[i % PAL.length]; ctx.fillRect(h + 6, ly - 8, 10, 10);
+    ctx.fillStyle = cssVar("--text");
+    ctx.fillText(it.label + " — " + fmtBytes(it.value) + " (" + (it.value / total * 100).toFixed(1) + "%)", h + 22, ly);
+    ly += 17;
+  });
+}
+// Heatmap (item 16): rows = day labels, columns = hour of day, cell colour
+// from the shared HEAT ramp by intensity fraction.
+function drawHeat(canvas, labels, values){
+  if(!canvas) return;
+  const { ctx, w, h } = setupCanvas(canvas);
+  if(!labels.length){ ctx.fillStyle = cssVar("--text2"); ctx.fillText(t("no data yet"), 6, 20); return; }
+  let max = 0; for(const row of values) for(const v of row) if(v > max) max = v;
+  max = max || 1;
+  const labelW = 46, top = 4, bottom = 16;
+  const cw = (w - labelW - 4) / 24, chh = (h - top - bottom) / labels.length;
+  labels.forEach((lab, r) => {
+    ctx.fillStyle = cssVar("--text2"); ctx.fillText(lab, 2, top + chh * (r + 0.65));
+    for(let c = 0; c < 24; c++){
+      const v = (values[r][c] || 0) / max;
+      ctx.fillStyle = HEAT[Math.min(HEAT.length - 1, Math.floor(v * HEAT.length))];
+      ctx.fillRect(labelW + c * cw + 0.5, top + r * chh + 0.5, Math.max(1, cw - 1), Math.max(1, chh - 1));
+    }
+  });
+  ctx.fillStyle = cssVar("--text2");
+  for(let c = 0; c < 24; c += 3) ctx.fillText(String(c).padStart(2, "0"), labelW + c * cw, h - 4);
+}
+// Sparkline (item 17): the grid rows' trend, normalized like
+// ChartSeriesMath.Sparkline into a 64x18 box, as inline SVG.
+function sparkSvg(points, color){
+  const pts = points.filter(p => p[1] != null);
+  if(pts.length < 2) return '<span class="muted">—</span>';
+  let min = Infinity, max = -Infinity;
+  for(const p of pts){ if(p[1] < min) min = p[1]; if(p[1] > max) max = p[1]; }
+  const span = (max - min) || 1;
+  const coords = pts.map((p, i) => (i * 64 / (pts.length - 1)).toFixed(1) + "," + (16 - (p[1] - min) / span * 13).toFixed(1)).join(" ");
+  return '<svg class="spark" width="64" height="18" viewBox="0 0 64 18"><polyline points="' + coords + '" fill="none" stroke="' + color + '" stroke-width="1.4"/></svg>';
+}
 function draw(canvas, points, color, area, fixedMax, opts, hl){
   if(!canvas) return;
   opts = opts || {};
@@ -259,36 +522,55 @@ function draw(canvas, points, color, area, fixedMax, opts, hl){
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,w,h);
-  ctx.font = "10px system-ui"; ctx.fillStyle = "#5C6C82"; ctx.strokeStyle = "#223046"; ctx.lineWidth = 1;
+  ctx.font = "10px system-ui"; ctx.fillStyle = cssVar("--text2"); ctx.strokeStyle = cssVar("--grid"); ctx.lineWidth = 1;
   for(let g=0; g<5; g++){ const y = h*(g/4)+0.5; ctx.beginPath(); ctx.moveTo(30,y); ctx.lineTo(w-6,y); ctx.stroke(); }
   if(points.length === 0){
-    ctx.fillStyle="#5C6C82";
+    ctx.fillStyle = cssVar("--text2");
     ctx.fillText("no samples yet — press Start above (Live Monitoring) or in the Windows app", 36, h/2);
     chartGeom[canvas.id] = null;
     return;
   }
   const vals = points.map(p=>p.v);
+  if(opts.band) for(const b of opts.band) vals.push(b.max);
+  if(opts.threshold != null) vals.push(opts.threshold * 1.05);
   let max = fixedMax || Math.max(...vals)*1.15 || 1; const min = 0;
   const t0 = points[0].t, t1 = Math.max(points[points.length-1].t, t0+1);
   const X = t => 30 + (w-40)*(t-t0)/(t1-t0);
   const Y = v => h-14 - (h-24)*((v-min)/(max-min));
   chartGeom[canvas.id] = { points, t0, t1, max, min, w, h, X, Y };
-  ctx.fillStyle="#5C6C82";
+  ctx.fillStyle = cssVar("--text2");
   for(let g=0; g<5; g++){ const v = max - (max/4)*g; ctx.fillText(v >= 100 ? v.toFixed(0) : v.toFixed(1), 2, h*(g/4)+10); }
-  if(area && points.length > 1){
-    ctx.beginPath(); ctx.moveTo(X(points[0].t), Y(points[0].v));
-    for(const p of points) ctx.lineTo(X(p.t), Y(p.v));
-    ctx.lineTo(X(points[points.length-1].t), h-14); ctx.lineTo(X(points[0].t), h-14); ctx.closePath();
-    ctx.fillStyle = color + "38"; ctx.fill();
+  // v2.8.0 (items 9/14/15): min/max band behind, true gradient fill under
+  // the smoothed line, dashed threshold line, event markers.
+  if(opts.band && opts.band.length > 1){
+    ctx.beginPath();
+    opts.band.forEach((b,i)=> i ? ctx.lineTo(X(b.t), Y(b.max)) : ctx.moveTo(X(b.t), Y(b.max)));
+    for(let i = opts.band.length-1; i >= 0; i--) ctx.lineTo(X(opts.band[i].t), Y(opts.band[i].min));
+    ctx.closePath(); ctx.fillStyle = color + "2E"; ctx.fill();
   }
-  ctx.beginPath();
-  points.forEach((p,i)=> i ? ctx.lineTo(X(p.t),Y(p.v)) : ctx.moveTo(X(p.t),Y(p.v)));
+  if(area && points.length > 1){
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, color + "59"); grad.addColorStop(1, color + "05");
+    ctx.beginPath(); smoothPath(ctx, points, X, Y);
+    ctx.lineTo(X(points[points.length-1].t), h-14); ctx.lineTo(X(points[0].t), h-14); ctx.closePath();
+    ctx.fillStyle = grad; ctx.fill();
+  }
+  if(opts.threshold != null){
+    ctx.save(); ctx.strokeStyle = "#D95757"; ctx.lineWidth = 1.2; ctx.setLineDash([6,4]);
+    ctx.beginPath(); ctx.moveTo(30, Y(opts.threshold)); ctx.lineTo(w-6, Y(opts.threshold)); ctx.stroke(); ctx.restore();
+  }
+  if(opts.markers) for(const mt of opts.markers){
+    if(mt < t0 || mt > t1) continue;
+    ctx.save(); ctx.strokeStyle = "#D9A13B99"; ctx.lineWidth = 1; ctx.setLineDash([4,3]);
+    ctx.beginPath(); ctx.moveTo(X(mt), 6); ctx.lineTo(X(mt), h-14); ctx.stroke(); ctx.restore();
+  }
+  ctx.beginPath(); smoothPath(ctx, points, X, Y);
   ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.stroke();
   const last = points[points.length-1];
   ctx.fillStyle = color; ctx.beginPath(); ctx.arc(X(last.t), Y(last.v), 3, 0, 7); ctx.fill();
   if(hl){
     ctx.save();
-    ctx.strokeStyle = "#E7EEF7"; ctx.lineWidth = 1; ctx.setLineDash([4,3]);
+    ctx.strokeStyle = cssVar("--text"); ctx.lineWidth = 1; ctx.setLineDash([4,3]);
     ctx.beginPath(); ctx.moveTo(X(hl.t), 6); ctx.lineTo(X(hl.t), h-14); ctx.stroke();
     ctx.restore();
     ctx.fillStyle = color; ctx.beginPath(); ctx.arc(X(hl.t), Y(hl.v), 4.5, 0, 7); ctx.fill();
@@ -335,6 +617,15 @@ function showTipFor(canvas, clientX, clientY){
   c.addEventListener("touchstart", e => { if(e.touches.length) showTipFor(c, e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
   c.addEventListener("touchmove", e => { if(e.touches.length) showTipFor(c, e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
   c.addEventListener("touchend", () => hideTip(c));
+});
+["c-mt","c-tput"].forEach(id => {
+  const c = $(id);
+  if(!c) return;
+  c.addEventListener("mousemove", e => showTipMulti(c, e.clientX, e.clientY));
+  c.addEventListener("mouseleave", () => { $("chartTip").hidden = true; });
+  c.addEventListener("touchstart", e => { if(e.touches.length) showTipMulti(c, e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  c.addEventListener("touchmove", e => { if(e.touches.length) showTipMulti(c, e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  c.addEventListener("touchend", () => { $("chartTip").hidden = true; });
 });
 
 const hist = { lat:[], loss:[], jit:[], dns:[], http:[] };
@@ -438,17 +729,81 @@ function render(snap){
   updateWindowNote();
   const lat = windowed(hist.lat), loss = windowed(hist.loss), jit = windowed(hist.jit),
         dns = windowed(hist.dns), http = windowed(hist.http);
-  draw($("c-lat"), lat, "#5B9BD5", true, null, { label: t("Internet latency"), unit: " ms" });
+  // v2.8.0 (items 14/15): latency renders as the min/avg/max BAND (bucketed
+  // client-side from the raw samples, mirroring ChartSeriesMath.BucketBand)
+  // with the warning threshold line and disconnect markers (loss = 100%
+  // crossings) — the same treatment as the desktop latency chart.
+  const latBand = bucketBand(lat, 60);
+  const latAvg = latBand.map(b => ({ t: b.t, v: b.avg }));
+  const latThreshold = (snap.targets && snap.targets.latencyWarningMs) || 150;
+  const latOpts = { label: t("Internet latency"), unit: " ms", band: latBand, threshold: latThreshold, markers: crossings(loss, 100) };
+  draw($("c-lat"), latAvg, "#5B9BD5", true, null, latOpts);
   draw($("c-loss"), loss, "#D9A13B", true, 100, { label: t("Packet loss"), unit: " %" });
-  draw($("c-lat2"), lat, "#5B9BD5", true, null, { label: t("Internet latency"), unit: " ms" });
+  draw($("c-lat2"), latAvg, "#5B9BD5", true, null, latOpts);
   draw($("c-loss2"), loss, "#D9A13B", true, 100, { label: t("Packet loss"), unit: " %" });
   draw($("c-jit"), jit, "#37B26C", false, null, { label: t("Jitter"), unit: " ms" });
   draw($("c-dns"), dns, "#9B6FD0", false, null, { label: t("DNS response"), unit: " ms" });
   draw($("c-http"), http, "#4EC9D4", false, null, { label: t("HTTP response (HEAD)"), unit: " ms" });
+  // v2.8.0 (item 11): stability as the arc gauge (higher-is-better zones).
+  drawGauge($("c-gauge"), snap.monitoring.stabilityScore, 100, t("Stability"), true);
+  renderTargets(snap);
+  renderTraffic(snap);
   $("eventList").innerHTML = snap.events.length
     ? snap.events.map(e => '<div class="row"><span class="badge '+e.severity+'">'+t(e.severity)+'</span>'+
         esc(tm(e.message))+'<div class="meta">'+fmtTime(e.time)+' · '+t(e.category)+'</div></div>').join("")
     : '<div class="row muted">' + t("No events yet.") + '</div>';
+}
+
+// --- v2.8.0 (items 6/17 + Part E): Multi-Target section ----------------------
+// Data: snap.targets — live status rows from the app PLUS the PERSISTED
+// per-target latency history (the sample store's chart query, also served
+// at GET /api/multi-targets). Unreachable probes are null points: gaps in
+// the overlay and disconnect markers, exactly like the desktop charts.
+function renderTargets(snap){
+  if(!snap.targets) return;
+  const tg = snap.targets;
+  const cut = (Date.now()/1000) - windowMinutes*60;
+  const byHost = {};
+  (tg.series || []).forEach(s => { byHost[s.host] = s; });
+  const tbody = $("mtTable").querySelector("tbody");
+  tbody.innerHTML = (tg.targets || []).length
+    ? tg.targets.map((r, i) => {
+        const s = byHost[r.host];
+        const spark = s ? sparkSvg(s.points.filter(p => p[0] >= cut), PAL[i % PAL.length]) : "—";
+        return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.host) + '</td><td>' + esc(t(r.status)) + '</td><td>' +
+          esc(r.latency) + '</td><td>' + spark + '</td><td>' + esc(r.lastChecked) + '</td></tr>';
+      }).join("")
+    : '<tr><td colspan="6" class="muted">' + t("No multi-target data yet.") + '</td></tr>';
+  const overlay = (tg.series || []).map((s, i) => ({
+    label: s.name, color: PAL[i % PAL.length],
+    points: s.points.filter(p => p[0] >= cut).map(p => ({ t: p[0], v: p[1] }))
+  }));
+  const mtMarkers = [];
+  (tg.series || []).forEach(s => s.points.forEach(p => { if(p[1] == null && p[0] >= cut) mtMarkers.push(p[0]); }));
+  drawMulti($("c-mt"), overlay, { threshold: tg.latencyWarningMs, markers: mtMarkers.slice(0, 50) });
+}
+
+// --- v2.8.0 (Part E): Live Traffic section ----------------------------------
+// Data: snap.traffic (also served at GET /api/traffic) — the Inspector's
+// throughput series, protocol share, top destinations, GeoIP country
+// rollup and hour-of-day heatmap, with the full Part D chart set.
+function renderTraffic(snap){
+  if(!snap.traffic){
+    $("trafficNote").textContent = t("Live Traffic data is not available from this host.");
+    return;
+  }
+  const tr = snap.traffic;
+  $("trafficNote").textContent = tr.running ? "" : t("Capture is not running — start Live Traffic in the Windows app.");
+  const tin = (tr.series.tin || []).map(p => ({ t: p[0], v: p[1] }));
+  const tout = (tr.series.tout || []).map(p => ({ t: p[0], v: p[1] }));
+  drawMulti($("c-tput"), [
+    { label: t("Inbound"), points: windowed(tin) },
+    { label: t("Outbound"), points: windowed(tout) }
+  ], {});
+  drawDonut($("c-proto"), tr.protocols || []);
+  drawBars($("c-dest"), tr.destinations || []);
+  drawBars($("c-country"), tr.countries || []);
+  if(tr.heat) drawHeat($("c-heat"), tr.heat.labels || [], tr.heat.values || []);
 }
 
 // --- SSE connection + visible reconnecting/error state ---------------------------
@@ -651,7 +1006,17 @@ self.addEventListener("fetch", e => {
           " Still ongoing.": " — همچنان ادامه دارد",
           "Enter a target first.": "ابتدا یک هدف وارد کنید.",
           "Running…": "در حال اجرا…",
-          "Probe failed: {0}": "پروب ناموفق بود: {0}"
+          "Probe failed: {0}": "پروب ناموفق بود: {0}",
+          "Inbound": "ورودی",
+          "Outbound": "خروجی",
+          "no data yet": "هنوز داده‌ای نیست",
+          "no samples yet": "هنوز نمونه‌ای نیست",
+          "No multi-target data yet.": "هنوز دادهٔ چندهدفه‌ای ثبت نشده است.",
+          "Capture is not running — start Live Traffic in the Windows app.": "ضبط ترافیک در حال اجرا نیست — ترافیک زنده را در برنامهٔ ویندوز شروع کنید.",
+          "Live Traffic data is not available from this host.": "دادهٔ ترافیک زنده از این میزبان در دسترس نیست.",
+          "Ok": "سالم",
+          "Unknown": "نامشخص",
+          "Down": "قطع"
         }
         """;
 
@@ -665,6 +1030,19 @@ self.addEventListener("fetch", e => {
         html = html.Replace("<h1>NETWORK DIAGNOSTIC SUITE</h1>", "<h1>مجموعهٔ عیب‌یابی شبکه</h1>");
         html = html.Replace(">Dashboard</button>", ">داشبورد</button>");
         html = html.Replace(">Live Monitoring</button>", ">پایش زنده</button>");
+        html = html.Replace(">Live Traffic</button>", ">ترافیک زنده</button>");
+        html = html.Replace("<h2>Live Traffic</h2>", "<h2>ترافیک زنده</h2>");
+        html = html.Replace("<h2>Multi-Target</h2>", "<h2>چندهدفه</h2>");
+        html = html.Replace("<h3>Stability score</h3>", "<h3>امتیاز پایداری</h3>");
+        html = html.Replace("<h3>Multi-target latency (ms)</h3>", "<h3>تأخیر چندهدفه (میلی‌ثانیه)</h3>");
+        html = html.Replace("<h3>Throughput (bytes/s)</h3>", "<h3>توان عملیاتی (بایت/ثانیه)</h3>");
+        html = html.Replace("<h3>Protocol share (bytes)</h3>", "<h3>سهم پروتکل‌ها (بایت)</h3>");
+        html = html.Replace("<h3>Traffic by destination country (bytes)</h3>", "<h3>ترافیک بر اساس کشور مقصد (بایت)</h3>");
+        html = html.Replace("<h3>Traffic heatmap (bytes by hour of day)</h3>", "<h3>نقشهٔ حرارتی ترافیک (بایت بر اساس ساعت روز)</h3>");
+        html = html.Replace("<th>Target</th>", "<th>هدف</th>");
+        html = html.Replace("<th>Host</th>", "<th>میزبان</th>");
+        html = html.Replace("<th>Trend</th>", "<th>روند</th>");
+        html = html.Replace("<th>Last checked</th>", "<th>آخرین بررسی</th>");
         html = html.Replace("<h2>About</h2>", "<h2>درباره</h2>");
         html = html.Replace("Developed by: ", "توسعه‌دهنده: ");
         html = html.Replace("Official GitHub: ", "گیت‌هاب رسمی: ");

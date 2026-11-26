@@ -61,6 +61,38 @@ public interface IMeasurementPersistence
     }
 }
 
+/// <summary>One persisted per-probe latency sample of one multi-target
+/// target (v2.8.0, item 6 follow-through). <see cref="LatencyMs"/> is null
+/// when the probe did not produce a latency (target down / probe error);
+/// <see cref="Reachable"/> records the probe outcome itself.</summary>
+public sealed record MultiTargetSamplePoint(DateTimeOffset Timestamp, double? LatencyMs, bool Reachable);
+
+/// <summary>All persisted samples of one multi-target target, oldest first —
+/// the exact shape the desktop overlay chart and the web multi-target grid
+/// plot (v2.8.0, item 6).</summary>
+public sealed record MultiTargetSampleSeries(string Name, string Host,
+    IReadOnlyList<MultiTargetSamplePoint> Points);
+
+/// <summary>
+/// Persistence for per-target multi-target latency samples (v2.8.0, item 6
+/// follow-through). Before v2.8.0 the multi-target monitor persisted only
+/// alert EVENTS; per-probe latency lived solely in the in-memory tracker,
+/// so no chart surface (desktop history/overlay, web grid) could ever plot
+/// multi-target latency history. Implementations must be safe to call from
+/// the monitor's probe loop; failures are surfaced by the caller through
+/// its Faulted event, never swallowed here.
+/// </summary>
+public interface IMultiTargetSampleStore
+{
+    Task RecordAsync(string name, string host, DateTimeOffset timestamp, double? latencyMs, bool reachable);
+
+    /// <summary>Samples at or after <paramref name="from"/> (all history when
+    /// null), grouped per target (identity = name + host), oldest first,
+    /// capped at <paramref name="maxPointsPerTarget"/> most recent points
+    /// per target. This is the exact query both chart surfaces use.</summary>
+    Task<IReadOnlyList<MultiTargetSampleSeries>> QueryAsync(DateTimeOffset? from, int maxPointsPerTarget = 2000);
+}
+
 public interface ISettingsService
 {
     Options.AppSettings Current { get; }

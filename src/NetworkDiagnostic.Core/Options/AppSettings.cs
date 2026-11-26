@@ -170,13 +170,14 @@ public sealed class AppSettings
     /// persisted baseline. Off by default.</summary>
     public bool DeviceWatchEnabled { get; set; }
 
-    /// <summary>Outbound alert notifications (generic webhook).
-    /// Everything is off by default with empty credentials. A settings file written
+    /// <summary>Alert notification settings (local surfaces: desktop
+    /// notifications and the alert sound).
+    /// Everything outbound is off by default. A settings file written
     /// before v1.7.0 has no "Notifications" section and deserializes to these defaults;
     /// an explicit null in the file is treated as defaults by readers (the
     /// notification service and SettingsViewModel both null-guard it).
-    /// v2.6.0 migration: settings files written by older versions may still
-    /// contain fields for channels and features removed in v2.6.0.
+    /// Migration: settings files written by older versions may still
+    /// contain fields for channels and features removed in v2.6.0 / v2.8.0.
     /// System.Text.Json ignores unknown properties by default (JsonOptions does
     /// not enable unmapped-member errors), so those values are dropped on load
     /// and never written back on the next save — loading cannot crash and no
@@ -199,44 +200,28 @@ public sealed class AppSettings
     public ScoringWeights ToWeights() => new(WeightLatency, WeightPacketLoss, WeightJitter, WeightStability, WeightDns, WeightConnectivity);
 }
 
-/// <summary>Alert notification settings. The webhook channel is off by default
-/// and its credential is empty: enabling it without filling in its URL simply
-/// sends nothing. Since v1.8.0 the webhook URL is stored DPAPI-protected in
-/// settings.json (under %AppData%\NetworkDiagnosticSuiteProfessional) by the
-/// settings service — in memory it is always plain, at rest it is not.
-/// v2.6.0 removed two outbound channels; old settings files that
-/// still carry those fields load fine (unknown JSON properties are ignored)
-/// and the fields are gone after the next save.</summary>
+/// <summary>Alert notification settings. Since v2.8.0 there are no outbound
+/// notification channels left: the remaining alert surfaces are local only
+/// (in-app alerts, desktop notifications and the alert sound). Old settings
+/// files that still carry fields for removed outbound channels load fine
+/// (unknown JSON properties are ignored by <see cref="AppSettings.JsonOptions"/>)
+/// and those fields are gone after the next save.</summary>
 public sealed class NotificationSettings
 {
     /// <summary>Master switch for alert notifications (test messages ignore this
-    /// switch — they are an explicit user action — but still honour the per-channel switches).</summary>
+    /// switch — they are an explicit user action).</summary>
     public bool Enabled { get; set; }
 
     /// <summary>Play the Windows exclamation sound when a monitoring alert is
-    /// raised (v1.9.0). Independent of the outbound channels above.</summary>
+    /// raised (v1.9.0). A local surface with its own toggle.</summary>
     public bool SoundOnAlert { get; set; }
 
     /// <summary>Show a Windows desktop (tray balloon) notification for
     /// important alerts — Warning and Critical (v2.6.0, Phase 3 item 5).
     /// ON by default, consistent with the other local alert surface
-    /// (in-app toasts are always on); it is a local surface, so unlike the
-    /// outbound webhook it is not gated by the master
-    /// <see cref="Enabled"/> switch. Only the GUI host shows it — the
-    /// Windows Service host runs in session 0 and never displays it.</summary>
+    /// (in-app toasts are always on); it is a local surface, so it is not
+    /// gated by the master <see cref="Enabled"/> switch. Only the GUI host
+    /// shows it — the Windows Service host runs in session 0 and never
+    /// displays it.</summary>
     public bool DesktopNotificationsEnabled { get; set; } = true;
-
-    /// <summary>Generic webhook channel (v2.0.0): POSTs a JSON payload to
-    /// <see cref="WebhookUrl"/> for every alert. The URL is a credential for
-    /// Discord/Slack-style endpoints (it embeds a token), so the settings
-    /// service DPAPI-protects it at rest like the bot token.</summary>
-    public bool WebhookEnabled { get; set; }
-    public string WebhookUrl { get; set; } = string.Empty;
-    public WebhookFormat WebhookFormat { get; set; } = WebhookFormat.Generic;
-
-    /// <summary>True when at least one channel is switched on and has its required
-    /// fields filled in (master switch ignored — used by the test path).</summary>
-    public bool HasUsableChannel =>
-        WebhookEnabled && Uri.TryCreate(WebhookUrl, UriKind.Absolute, out var wh)
-            && (wh.Scheme == Uri.UriSchemeHttps || wh.Scheme == Uri.UriSchemeHttp);
 }

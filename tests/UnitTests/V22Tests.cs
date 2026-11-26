@@ -110,36 +110,32 @@ public sealed class V22NotificationGateTests
         => Assert.Contains(NotificationService.EvaluateRealAlertGates(N(n => n.Enabled = true)), r => r.Contains("No notification channel"));
 
     [Fact]
-    public void Fully_configured_has_no_reasons()
-        => Assert.Empty(NotificationService.EvaluateRealAlertGates(N(n => { n.Enabled = true; n.WebhookEnabled = true; n.WebhookUrl = "https://hooks.example.com/x"; })));
-
-    [Fact]
-    public void Webhook_incomplete_is_a_reason()
+    public void Enabled_still_reports_no_channel_since_v28()
     {
-        var reasons = NotificationService.EvaluateRealAlertGates(N(n => { n.Enabled = true; n.WebhookEnabled = true; n.WebhookUrl = "not a url"; }));
-        Assert.Contains(reasons, r => r.Contains("Webhook"));
+        // v2.8.0: the last outbound channel was removed, so even a fully
+        // enabled configuration has exactly one blocking reason left.
+        var reasons = NotificationService.EvaluateRealAlertGates(N(n => n.Enabled = true));
+        Assert.Single(reasons);
+        Assert.Contains("No notification channel", reasons[0]);
     }
 }
 
 public sealed class V22NotificationAttemptTests
 {
-    private sealed class Handler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"ok\":true}") });
-    }
     private static AppSettings Settings(Action<NotificationSettings> c) { var s = new AppSettings(); c(s.Notifications); return s; }
     private static NetworkEvent Alert() => new(DateTimeOffset.UtcNow, EventCategory.Connectivity, EventSeverity.Critical, "internet", "down", "down");
 
     [Fact]
-    public async Task Real_send_records_successful_attempt()
+    public async Task Real_send_records_attempt()
     {
+        // v2.8.0: no outbound channel remains, so a real send records a
+        // no-channels attempt (with diagnostics entry) instead of a success.
         var diag = new AppDiagnosticsLog();
-        var svc = new NotificationService(new V22FakeSettings(Settings(n => { n.Enabled = true; n.WebhookEnabled = true; n.WebhookUrl = "https://hooks.example.com/x"; })), new HttpClient(new Handler()), diag);
+        var svc = new NotificationService(new V22FakeSettings(Settings(n => n.Enabled = true)), diag);
         NotificationAttempt? raised = null; svc.AttemptCompleted += (_, a) => raised = a;
         var result = await svc.SendAsync(Alert());
-        Assert.True(result.Success);
-        Assert.NotNull(svc.LastAttempt); Assert.False(svc.LastAttempt!.IsTest); Assert.True(svc.LastAttempt.Result.Success);
+        Assert.Equal(NotificationResult.NoChannelsConfigured, result);
+        Assert.NotNull(svc.LastAttempt); Assert.False(svc.LastAttempt!.IsTest); Assert.False(svc.LastAttempt.Result.Success);
         Assert.Equal(svc.LastAttempt, raised);
         Assert.Contains(diag.Snapshot(), e => e.Category == DiagnosticsCategories.Notifications);
     }
@@ -147,7 +143,7 @@ public sealed class V22NotificationAttemptTests
     [Fact]
     public async Task Master_off_records_master_switch_off_attempt()
     {
-        var svc = new NotificationService(new V22FakeSettings(Settings(n => { n.WebhookEnabled = true; n.WebhookUrl = "https://hooks.example.com/x"; })), new HttpClient(new Handler()));
+        var svc = new NotificationService(new V22FakeSettings(Settings(n => { })));
         var result = await svc.SendAsync(Alert());
         Assert.Equal(NotificationResult.MasterSwitchOff, result);
         Assert.NotNull(svc.LastAttempt); Assert.Equal(NotificationResult.MasterSwitchOff, svc.LastAttempt!.Result);
@@ -157,9 +153,9 @@ public sealed class V22NotificationAttemptTests
     [Fact]
     public async Task Test_path_records_is_test_attempt()
     {
-        var svc = new NotificationService(new V22FakeSettings(new AppSettings()), new HttpClient(new Handler()));
-        var result = await svc.SendTestAsync(new NotificationSettings { WebhookEnabled = true, WebhookUrl = "https://hooks.example.com/x" });
-        Assert.True(result.Success);
+        var svc = new NotificationService(new V22FakeSettings(new AppSettings()));
+        var result = await svc.SendTestAsync(new NotificationSettings { Enabled = true });
+        Assert.Equal(NotificationResult.NoChannelsConfigured, result);
         Assert.NotNull(svc.LastAttempt); Assert.True(svc.LastAttempt!.IsTest);
     }
 

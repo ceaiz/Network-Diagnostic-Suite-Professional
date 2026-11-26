@@ -8,7 +8,7 @@ namespace NetworkDiagnostic.Core.Services;
 /// Windows desktop (tray balloon) notification and the alert sound. Only
 /// "important" alerts — Warning and Critical — may use either surface;
 /// Informational/Healthy events (recoveries, status notes) stay in-app.
-/// The gate is deliberately separate from the webhook master switch:
+/// The gate is deliberately separate from the notifications master switch:
 /// desktop notifications and the sound are local surfaces with their own
 /// toggles (<see cref="NotificationSettings.DesktopNotificationsEnabled"/>
 /// and <see cref="NotificationSettings.SoundOnAlert"/>), exactly as the

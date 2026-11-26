@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
+using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Visualization.Controls;
 
@@ -158,11 +159,33 @@ public partial class MonitoringPage : UserControl
     {
         var vm = _viewModel;
         var latency = vm.LatencySeries.Snapshot();
-        LatencyChart.SetTimeSeries("Internet latency (ms)", "ms",
-            [new TimeSeries("Latency", ToPoints(latency))]);
-        var loss = vm.LossSeries.Snapshot();
+        var latencyPoints = ToPoints(latency);
+        var lossSnapshot = vm.LossSeries.Snapshot();
+        var lossPoints = ToPoints(lossSnapshot);
+        // v2.8.0 (items 14/15): the latency chart carries the configured
+        // warning threshold as a dashed line, disconnect markers where
+        // packet loss hit 100%, and — in its default Line kind — renders
+        // as the min/avg/max BAND instead of a single bare line. Other
+        // user-selected kinds keep the (now smoothed + gradient-filled)
+        // series rendering, with the same threshold and markers.
+        var threshold = LatencyWarningThreshold();
+        var disconnects = ChartSeriesMath.ThresholdCrossings(
+                [.. lossPoints.Select(p => new ChartPoint(p.Time, p.Value))], 100)
+            .Select(t => new ChartEventMarker(t, "Disconnect"))
+            .ToList();
+        if (LatencyChart.CurrentKind == ChartKind.Line && latencyPoints.Count >= 2)
+        {
+            var band = ChartSeriesMath.BucketBand(
+                [.. latencyPoints.Select(p => new ChartPoint(p.Time, p.Value))], 60);
+            LatencyChart.SetBand("Internet latency (ms)", "ms", band, threshold, disconnects);
+        }
+        else
+        {
+            LatencyChart.SetTimeSeries("Internet latency (ms)", "ms",
+                [new TimeSeries("Latency", latencyPoints)], threshold: threshold, markers: disconnects);
+        }
         LossChart.SetTimeSeries("Packet loss (%)", "%",
-            [new TimeSeries("Loss", ToPoints(loss))], 0, 100);
+            [new TimeSeries("Loss", lossPoints)], 0, 100);
         var jitter = vm.JitterSeries.Snapshot();
         JitterChart.SetTimeSeries("Jitter (ms)", "ms",
             [new TimeSeries("Jitter", ToPoints(jitter))]);
@@ -172,11 +195,27 @@ public partial class MonitoringPage : UserControl
         var http = vm.HttpSeries.Snapshot();
         HttpChart.SetTimeSeries(MonitoringViewModel.HttpSeriesLabel, "ms",
             [new TimeSeries(MonitoringViewModel.HttpSeriesLabel, ToPoints(http))]);
-        // Gauge panel: current internet latency against a 500 ms scale.
+        // Gauge panel: current internet latency against a 500 ms scale
+        // (v2.8.0: rendered as the arc gauge with zones).
         var latestLatency = latency.Values.Length > 0 ? latency.Values[^1] : 0;
         GaugeChart.SetGauge(
             Services.LocalizationService.Get("Str.Monitoring.GaugeTitle", "Current latency (gauge)"),
             "Latency", latestLatency, 500);
+        // v2.8.0 (item 17): combined multi-target overlay — persisted
+        // per-target latency history (seeded by the view model from the
+        // sample store) plus live points, threshold + disconnect markers.
+        MultiTargetChart.SetTimeSeries(
+            Services.LocalizationService.Get("Str.Monitoring.MultiTargetChartTitle", "Multi-target latency (ms)"),
+            "ms", vm.MultiTargetHistory,
+            threshold: threshold, markers: vm.MultiTargetDisconnectMarkers);
+    }
+
+    /// <summary>The configured latency warning threshold for the chart
+    /// threshold lines; null when settings are unavailable (design time).</summary>
+    private static double? LatencyWarningThreshold()
+    {
+        try { return App.GetService<ISettingsService>().Current.LatencyWarningMs; }
+        catch (InvalidOperationException) { return null; }
     }
 
     private static List<TimePoint> ToPoints((DateTimeOffset[] Times, double[] Values) snapshot)

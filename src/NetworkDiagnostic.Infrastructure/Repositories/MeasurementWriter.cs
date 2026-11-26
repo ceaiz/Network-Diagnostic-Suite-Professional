@@ -192,7 +192,12 @@ public sealed class EventRepository : IEventRecorder
     {
         await using var c = _db.OpenConnection();
         await using var tx = c.BeginTransaction();
-        await SessionRepository.InsertEvent(c, tx, e.SessionId ?? 0, e);
+        // v2.8.0 (bug-museum item 26): pass the event's session id through
+        // as-is. The old "?? 0" substituted a sessions row that does not
+        // exist, so every sessionless record (all MultiTargetMonitor alerts,
+        // outage and anomaly events) failed with SQLite Error 19
+        // (FOREIGN KEY constraint failed).
+        await SessionRepository.InsertEvent(c, tx, e.SessionId, e);
         tx.Commit();
         EventRecorded?.Invoke(this, e);
     }

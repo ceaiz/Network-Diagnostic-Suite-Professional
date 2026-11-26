@@ -1,9 +1,12 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Windows;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
+using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.Core.Time;
 using NetworkDiagnostic.Core.Validation;
 using NetworkDiagnostic.Domain.Models;
@@ -11,6 +14,7 @@ using NetworkDiagnostic.Analytics;
 using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.Monitoring;
+using NetworkDiagnostic.Visualization.Controls;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
 
@@ -24,18 +28,29 @@ public partial class MonitoringViewModel : ObservableObject
     private readonly IUiNotifier _notifier;
     private readonly AppDiagnosticsLog? _diagnostics;
     private readonly IBaselineProvider? _baselineProvider;
+    // v2.8.0 (item 6 follow-through + item 17): the persisted multi-target
+    // sample store the charts read back through, plus the live per-target
+    // point queues behind the overlay chart and the grid sparklines.
+    private readonly IMultiTargetSampleStore? _multiTargetSamples;
+    private readonly Dictionary<string, List<TimePoint>> _targetHistory =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Queue<double>> _targetSparkData =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<ChartEventMarker> _targetDisconnects = [];
     private long _sessionId;
     /// <summary>Latest engine sample, kept for root-cause signal building
     /// (v2.6.0, Phase 2). Written on the UI thread in OnSample.</summary>
     private MonitorSampleModel? _lastSample;
 
     public MonitoringViewModel(MonitoringEngine engine, ISessionStore sessions, ISettingsService settings, IUiNotifier notifier,
-        MultiTargetMonitor multiTarget, AppDiagnosticsLog? diagnostics = null, IBaselineProvider? baselineProvider = null)
+        MultiTargetMonitor multiTarget, AppDiagnosticsLog? diagnostics = null, IBaselineProvider? baselineProvider = null,
+        IMultiTargetSampleStore? multiTargetSamples = null)
     {
         _engine = engine; _sessions = sessions; _settings = settings; _notifier = notifier;
         _multiTarget = multiTarget;
         _diagnostics = diagnostics;
         _baselineProvider = baselineProvider;
+        _multiTargetSamples = multiTargetSamples;
         // v2.6.0 (Phase 2): anomaly display subscription. Both engines and
         // this view model are app-lifetime singletons (the same lifetime as
         // the existing SampleCollected/AlertRaised subscriptions above), so
@@ -53,6 +68,8 @@ public partial class MonitoringViewModel : ObservableObject
         _multiTarget.StateChanged += OnMultiTargetStateChanged;
         SeedMultiTargetRows();
         RefreshMultiTargetStatusMessage();
+        // v2.8.0: seed the multi-target charts from persisted history.
+        _ = SeedMultiTargetHistoryAsync();
         // v2.2.0: a Settings save is reflected immediately — re-seed the grid and
         // re-evaluate the start gate instead of waiting for the next engine Start.
         // v2.6.0 (Phase 0, item 6): a save while a multi-target session is
@@ -296,7 +313,102 @@ public partial class MonitoringViewModel : ObservableObject
             row.Error = sample.Outcome.Error ?? "";
             row.LatencyText = snapshot.LastLatencyMs is { } ms ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.LatencyMs", "{0:F1} ms"), ms) : "—";
             row.LastChecked = snapshot.LastCheckedUtc?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture) ?? "—";
+            TrackTargetPoint(row, sample);
         });
+    }
+
+    private static string TargetKey(string name, string host) => $"{name.Trim()}|{host.Trim()}";
+
+    /// <summary>v2.8.0 (items 6/17): feeds the overlay chart history, the
+    /// row sparkline and the disconnect markers from one live sample. The
+    /// same points are persisted by the monitor into the sample store;
+    /// this in-memory copy is what the page renders between store seeds.</summary>
+    private void TrackTargetPoint(TargetGridRow row, TargetSample sample)
+    {
+        var key = TargetKey(row.Name, row.Host);
+        if (sample.Outcome.LatencyMs is { } latency)
+        {
+            if (!_targetHistory.TryGetValue(key, out var history))
+            {
+                history = [];
+                _targetHistory[key] = history;
+            }
+            history.Add(new TimePoint(sample.Outcome.Timestamp, latency));
+            while (history.Count > 600) history.RemoveAt(0);
+            if (!_targetSparkData.TryGetValue(key, out var spark))
+            {
+                spark = new Queue<double>();
+                _targetSparkData[key] = spark;
+            }
+            spark.Enqueue(latency);
+            while (spark.Count > 40) spark.Dequeue();
+            row.SparklinePoints = new PointCollection(
+                ChartSeriesMath.Sparkline([.. spark], width: 64, height: 18)
+                    .Select(p => new System.Windows.Point(p.X, p.Y)));
+        }
+        else if (!sample.Outcome.Reachable)
+        {
+            _targetDisconnects.Add(new ChartEventMarker(sample.Outcome.Timestamp, row.Name));
+            while (_targetDisconnects.Count > 50) _targetDisconnects.RemoveAt(0);
+        }
+    }
+
+    /// <summary>The combined multi-target overlay series (item 17): one
+    /// series per target, seeded from the persisted sample store and then
+    /// extended live by <see cref="OnTargetSample"/>.</summary>
+    public IReadOnlyList<TimeSeries> MultiTargetHistory =>
+        [.. _targetHistory
+            .Where(kv => kv.Value.Count > 0)
+            .Select(kv => new TimeSeries(kv.Key.Split('|')[0], [.. kv.Value]))];
+
+    /// <summary>Disconnect markers for the overlay chart (item 14).</summary>
+    public IReadOnlyList<ChartEventMarker> MultiTargetDisconnectMarkers => _targetDisconnects;
+
+    /// <summary>
+    /// Seeds the overlay history + sparklines from the PERSISTED sample
+    /// store (v2.8.0 item 6 acceptance: the charts plot persisted history,
+    /// not only the live session) — the exact
+    /// <see cref="IMultiTargetSampleStore.QueryAsync"/> the web dashboard
+    /// uses. Fire-and-forget from the constructor and from multi-target
+    /// start; failures land in the Diagnostics Log, never in the UI path.
+    /// </summary>
+    public async Task SeedMultiTargetHistoryAsync()
+    {
+        if (_multiTargetSamples is null) return;
+        try
+        {
+            var series = await _multiTargetSamples.QueryAsync(DateTimeOffset.UtcNow.AddHours(-24), 600);
+            await App.Current.Dispatcher.InvokeAsync(() =>
+            {
+                foreach (var s in series)
+                {
+                    var key = TargetKey(s.Name, s.Host);
+                    var points = s.Points
+                        .Where(p => p.LatencyMs.HasValue)
+                        .Select(p => new TimePoint(p.Timestamp, p.LatencyMs!.Value))
+                        .ToList();
+                    if (points.Count == 0) continue;
+                    // Persisted history precedes anything tracked live.
+                    if (_targetHistory.TryGetValue(key, out var live) && live.Count > 0)
+                        points.AddRange(live.Where(p => p.Time > points[^1].Time));
+                    _targetHistory[key] = points;
+                    var row = MultiTargets.FirstOrDefault(r =>
+                        string.Equals(TargetKey(r.Name, r.Host), key, StringComparison.OrdinalIgnoreCase));
+                    if (row is not null)
+                    {
+                        var tail = points.TakeLast(40).Select(p => p.Value).ToList();
+                        row.SparklinePoints = new PointCollection(
+                            ChartSeriesMath.Sparkline(tail, width: 64, height: 18)
+                                .Select(p => new System.Windows.Point(p.X, p.Y)));
+                    }
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _diagnostics?.Add(DiagnosticsCategories.MultiTarget,
+                $"Multi-target history seed failed: {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     /// <summary>Re-evaluates the multi-target start gate and stores its verdict
@@ -356,6 +468,7 @@ public partial class MonitoringViewModel : ObservableObject
         {
             await _multiTarget.StartAsync(_settings.Current);
             MultiTargetState = "Running";
+            _ = SeedMultiTargetHistoryAsync();
             MultiTargetStatusMessage = LocalizationService.Get(
                 "Str.Vm.Monitoring.MultiTargetStarted", "Multi-target monitoring started.");
             _diagnostics?.Add(DiagnosticsCategories.MultiTarget, "Multi-target monitor started.");
@@ -691,7 +804,7 @@ public partial class MonitoringViewModel : ObservableObject
                 if (existing is null) ActiveAnomalies.Insert(0, row);
                 OnPropertyChanged(nameof(HasNoActiveAnomalies));
                 // In-app alert path: the same Events list + toast the
-                // engine's threshold alerts use in OnAlert. The webhook +
+                // engine's threshold alerts use in OnAlert. The notification +
                 // desktop/sound half of the pipeline is wired once in
                 // App.xaml.cs (AnomalyRaised -> NotificationService), like
                 // every other real alert — no parallel pipeline here.
@@ -818,6 +931,10 @@ public partial class TargetGridRow : ObservableObject
     [ObservableProperty] private string _error = "";
     [ObservableProperty] private string _latencyText = "—";
     [ObservableProperty] private string _lastChecked = "—";
+    /// <summary>Live sparkline geometry (v2.8.0 item 17): the row's last
+    /// ~40 latency samples normalized into a 64×18 box by
+    /// ChartSeriesMath.Sparkline, rendered by a Polyline in the grid cell.</summary>
+    [ObservableProperty] private PointCollection _sparklinePoints = new();
 
     public string StatusColor => Status switch
     {

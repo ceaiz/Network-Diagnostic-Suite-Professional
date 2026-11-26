@@ -269,6 +269,20 @@
                                   IsChecked="{Binding DashboardUseHttps}" Margin="0,8,0,2"/>
                         <TextBlock Text="{DynamicResource Str.Settings.WebDashboardHttpsHint}"
                                    FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <Expander Header="{DynamicResource Str.Settings.CertTrustGuide}" Margin="0,8,0,0">
+                            <StackPanel Margin="0,4,0,0">
+                                <TextBlock Text="{DynamicResource Str.Settings.CertTrustGuideWhy}"
+                                           FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.CertTrustGuideVerify}"
+                                           FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.CertTrustGuideWindows}"
+                                           FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.CertTrustGuideAndroid}"
+                                           FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Text="{DynamicResource Str.Settings.CertTrustGuideIos}"
+                                           FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Expander>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock Text="{DynamicResource Str.Common.Port}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBox Text="{Binding DashboardPort}" Width="80" VerticalAlignment="Center" AutomationProperties.Name="Dashboard port"/>
@@ -301,14 +315,6 @@
                                   IsChecked="{Binding NotificationsEnabled}" Margin="0,2"/>
                         <CheckBox Content="{DynamicResource Str.Settings.DesktopNotifications}"
                                   IsChecked="{Binding DesktopNotificationsEnabled}" Margin="0,6,0,2"/>
-                        <TextBlock Text="{DynamicResource Str.Settings.Webhook}" Style="{StaticResource SectionLabel}" Margin="0,10,0,0"/>
-                        <CheckBox Content="{DynamicResource Str.Settings.WebhookEnabled}" IsChecked="{Binding WebhookEnabled}" Margin="0,2"/>
-                        <TextBlock Text="{DynamicResource Str.Settings.WebhookUrl}" Style="{StaticResource SectionLabel}"/>
-                        <PasswordBox x:Name="WebhookUrlBox" Loaded="WebhookUrl_Loaded" PasswordChanged="WebhookUrl_PasswordChanged" AutomationProperties.Name="Webhook URL"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <TextBlock Text="{DynamicResource Str.Settings.WebhookFormat}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ComboBox ItemsSource="{Binding WebhookFormats}" SelectedItem="{Binding WebhookFormat}" Width="110" VerticalAlignment="Center" AutomationProperties.Name="Webhook format"/>
-                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <Button Command="{Binding SendTestNotificationCommand}" Content="{DynamicResource Str.Settings.SendTest}" Margin="0,0,8,0"
                                     ToolTip="{DynamicResource Str.Settings.SendTestToolTip}"/>
