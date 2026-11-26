@@ -46,13 +46,14 @@ public sealed class UpdateService : IDisposable
             var tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() : null;
             var url = root.TryGetProperty("html_url", out var u) ? u.GetString() : RepoUrl;
             var name = root.TryGetProperty("name", out var n) ? n.GetString() : null;
+            var releaseNotes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
             if (tag is null) return new UpdateCheckResult(false, null, RepoUrl, "The latest release has no tag.");
             var (installerName, installerUrl, checksumUrl) = UpdateInstaller.SelectInstallerAssets(root);
             if (VersionTag.IsNewer(tag, Version.Parse(CurrentVersion)))
                 return new UpdateCheckResult(true, tag, url ?? RepoUrl, $"Version {tag} is available (you have v{CurrentVersion}).",
-                    installerName, installerUrl, checksumUrl);
+                    installerName, installerUrl, checksumUrl, releaseNotes);
             return new UpdateCheckResult(false, tag, url ?? RepoUrl, $"You are running the latest version (v{CurrentVersion}).",
-                installerName, installerUrl, checksumUrl);
+                installerName, installerUrl, checksumUrl, releaseNotes);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException
             or InvalidOperationException or FormatException or TimeoutException)
@@ -215,7 +216,8 @@ public sealed class UpdateService : IDisposable
 
 public sealed record UpdateCheckResult(
     bool HasUpdate, string? LatestTag, string ReleaseUrl, string Message,
-    string? InstallerName = null, string? InstallerUrl = null, string? ChecksumUrl = null);
+    string? InstallerName = null, string? InstallerUrl = null, string? ChecksumUrl = null,
+    string? ReleaseNotes = null);
 
 /// <summary>Outcome of <see cref="UpdateService.DownloadAndVerifyAsync"/>; <c>InstallerPath</c> is set only on a verified success.</summary>
 public sealed record UpdateDownloadResult(bool Success, string? InstallerPath, string Message);

@@ -4,16 +4,29 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, interactive topology, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 2.5.0** · Created by **Amir (ceaiz)** and **Muse** ·
+**Version 2.6.0** · Created by **Amir (ceaiz)** and **Muse** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
-> — 0 errors, 0 warnings) and passes the full test suite (`dotnet test -c Release` — **698 tests** expected on Windows CI:
-> 562 unit, 112 integration, 2 performance, 20 GUI asset tests, 2 GUI performance/rendering tests (new, Windows-only);
-> the Linux CI job runs the 676 non-GUI tests). The WPF GUI itself can only *run* on Windows 10/11.
+> — 0 errors, 0 warnings). Local verification (xUnit console runner, packaging sandbox):
+> **674 unit tests, 20 GUI asset tests and 2 performance tests, all passing**; the integration
+> suite runs 56 passing with 27 failures that are purely environmental (the sandbox blocks
+> loopback TCP/UDP — dashboard-HTTP and SNMP live-agent tests; they pass where loopback works).
+> The full Windows CI totals (including the Windows-only GUI performance tests) are produced by
+> the release CI run. The WPF GUI itself can only *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 2.6.0
+
+Headline: **Wireshark-level deep packet analysis** in the Traffic Inspector and a **smart brain** for monitoring — baselines learned from your own history, anomaly detection with plain-language root-cause hints, and a local history Q&A in Persian and English. Telegram, email notifications and the plugin system are **removed**.
+
+- **Deep packet analysis** — a Wireshark-style dissection tree for every packet; typed DNS/HTTP/TLS parsers (DNS names, HTTP method/host/status, TLS SNI/versions) surfaced as a column and filters; a Conversations/Flows view with click-through to a flow's packets; Follow TCP Stream (and the UDP equivalent) with sequence-ordered reconstruction; and **pcapng save/open** so captures can be filed and re-analysed offline through the same decoder as live traffic. The buffer now retains raw frames (16 KiB/packet cap) to power all of this, and 3,800 fuzz mutations prove the parsers never throw on hostile input.
+- **Smart brain** — per-target baselines (latency, jitter, loss, DNS, throughput) learned from the local monitoring history over a rolling 7-day window; anomalies (sustained latency elevation, loss bursts, DNS slowdowns, throughput collapse) flagged with severity against the learned spread — never from a single spike — shown live, recorded as events, and sent to the remaining alert channels; a root-cause hint in FA/EN («احتمالاً قطعی سمت ISP است…») with its evidence; and a template-based **history Q&A** («دیروز اینترنت کی قطع شد؟» / "When did the internet drop yesterday?") answered from recorded data only.
+- **Multi-Target apply bug fixed** — saved multi-target settings persisted but a running session never picked them up (no reconfigure path existed). Sessions now apply new settings live (targets, interval, thresholds), with regression tests over the whole chain; the Service host applies them too.
+- **Removals** — Telegram (bot, commands, alert channel), SMTP email alerts, and the plugin system are gone, with their settings, UI and credentials handling. Legacy settings files load cleanly; the remaining alert channels are in-app alerts, webhooks, and new **desktop notifications + optional sound**. The scheduled weekly report is now a **local PDF** saved to a folder you choose — it is never sent.
+- **Light items** — exact GUI-performance numbers now survive CI as their own artifact; settings import validates and reports corrupt files clearly; global search across targets/devices/history; speed-test history chart with a 7-day average; release notes shown in-app before installing an update; per-launch startup timing in the Diagnostics Log; new Live Monitoring chart types (area, bar, step-line, gauge) persisted per panel; Dependabot SharpSnmpLib 12.5.8, Extensions.Hosting/DI/Logging and Test.Sdk 18.12.0 (security fix) merged on green CI (PDFsharp 6.5.0 still pending — see CHANGELOG).
 
 ## What's new in 2.5.0
 

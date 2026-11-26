@@ -4,6 +4,12 @@ Design notes for the features added in 2.0.0. Settings live in `settings.json`
 (`AppSettings`); every 2.0 block defaults to off/empty so a 1.x settings file
 behaves exactly as before.
 
+> **2.6.0 removal notice:** the Telegram integration, SMTP email notifications and the
+> plugin system described in this document were **removed completely in v2.6.0**. The
+> sections below are kept as the historical design record of the 2.0–2.5 releases; the
+> remaining alert channels are in-app alerts, generic webhooks and desktop notifications,
+> and the scheduled report is a local PDF (see CHANGELOG.md / docs/LIMITATIONS.md).
+
 ## Multi-target monitoring (`NetworkDiagnostic.Monitoring`)
 
 `MultiTargetMonitor` probes all `AppSettings.MonitorTargets` concurrently each

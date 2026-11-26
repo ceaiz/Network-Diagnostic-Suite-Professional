@@ -105,6 +105,12 @@ public partial class MainWindow : Window
         SidebarColumn.Width = new GridLength(_viewModel.SidebarExpanded ? 238 : 64);
     }
 
+    private void GlobalSearchResults_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count > 0 && e.AddedItems[0] is ViewModels.GlobalSearchResultRow row)
+            _viewModel.OpenGlobalSearchResultCommand.Execute(row);
+    }
+
     // ---- Ctrl+K quick-run overlay ----
     private sealed record QuickRunEntry(string Label, Action Run);
 

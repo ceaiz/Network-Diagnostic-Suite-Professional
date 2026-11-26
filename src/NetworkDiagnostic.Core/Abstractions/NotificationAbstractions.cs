@@ -7,9 +7,8 @@ namespace NetworkDiagnostic.Core.Abstractions;
 
 /// <summary>Outcome of one notification attempt. <see cref="Success"/> is true only
 /// when at least one channel was attempted and none failed. <see cref="Errors"/>
-/// never contains credentials: Telegram and webhook failures are reported by HTTP
-/// status only (both request URLs embed a credential) and SMTP failures by a
-/// generic message.</summary>
+/// never contains credentials: webhook failures are reported by HTTP status only
+/// (the request URL embeds a credential).</summary>
 public sealed record NotificationResult(
     bool Success,
     IReadOnlyList<string> ChannelsAttempted,
@@ -25,7 +24,7 @@ public sealed record NotificationResult(
 /// <summary>Record of one notification attempt (v2.2.0), for observability.</summary>
 public sealed record NotificationAttempt(DateTimeOffset TimeUtc, string Subject, NotificationResult Result, bool IsTest);
 
-/// <summary>Outbound alert notifications (Telegram bot + generic webhook + SMTP email).
+/// <summary>Outbound alert notifications (generic webhook).
 /// Every method is fault-isolated by contract: a failed send is reported in the
 /// returned <see cref="NotificationResult"/>, never thrown — the monitoring loop
 /// must never die because a notification failed. Nothing in this service logs
@@ -49,28 +48,11 @@ public interface INotificationService
     /// failures are swallowed by design (there is no caller to report them to).</summary>
     void Notify(NetworkEvent alert);
 
-    /// <summary>Sends an arbitrary plain-text email through the configured SMTP
-    /// channel only (v1.9.0, for the weekly report). The master switch is not
-    /// consulted — the caller's own opt-in (the weekly-report setting) governs —
-    /// but the SMTP channel must be enabled and configured. Never throws.</summary>
-    Task<NotificationResult> SendEmailAsync(string subject, string body, CancellationToken ct = default);
-
     /// <summary>Most recent attempt recorded by the service (v2.2.0), or null if none yet.</summary>
     NotificationAttempt? LastAttempt { get; }
 
     /// <summary>Raised after every SendAsync/SendTestAsync completion, including gate-blocked returns (v2.2.0).</summary>
     event EventHandler<NotificationAttempt>? AttemptCompleted;
-}
-
-/// <summary>Test seam for the SMTP transport: the production implementation wraps
-/// <see cref="System.Net.Mail.SmtpClient"/>; tests substitute a fake that records
-/// messages instead of touching the network. Kept deliberately narrow so the
-/// service — not the caller — owns message formatting and validation.</summary>
-public interface ISmtpSender
-{
-    Task SendAsync(
-        string host, int port, bool useSsl, string? username, string? password,
-        string from, string recipient, string subject, string body, CancellationToken ct);
 }
 
 /// <summary>Pure message formatting for alert notifications, shared by the service

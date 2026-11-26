@@ -17,7 +17,7 @@ public sealed record UptimeSummary(
     TimeSpan LongestOutage);
 
 /// <summary>
-/// Pure uptime math for the Uptime report and the weekly summary email.
+/// Pure uptime math for the Uptime report and the weekly summary report.
 /// An outage is a maximal run of samples with InternetUp == false; its
 /// duration runs from the first down sample to the first up sample after it
 /// (or to the last sample when the outage is still open at the end).

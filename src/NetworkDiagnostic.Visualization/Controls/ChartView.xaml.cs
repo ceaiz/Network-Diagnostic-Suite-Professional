@@ -8,7 +8,7 @@ using ScottPlot;
 
 namespace NetworkDiagnostic.Visualization.Controls;
 
-public enum ChartKind { Line, Area, Bar }
+public enum ChartKind { Line, Area, Bar, StepLine, Gauge }
 
 /// <summary>A single timestamped measurement.</summary>
 public sealed record TimePoint(DateTimeOffset Time, double Value);
@@ -30,6 +30,7 @@ public partial class ChartView : UserControl
         ScottPlot.Color.FromHex("#9B6FD0"), ScottPlot.Color.FromHex("#4EC9D4")
     ];
 
+    private (string Label, double Value, double Max)? _gauge;
     private List<TimeSeries> _series = [];
     private List<(string Label, double Value)> _bars = [];
     private List<(string Label, double Value)> _pie = [];
@@ -61,6 +62,7 @@ public partial class ChartView : UserControl
         _series = [.. series];
         _bars = [];
         _pie = [];
+        _gauge = null;
         Render(yMin, yMax);
     }
 
@@ -90,12 +92,26 @@ public partial class ChartView : UserControl
         Render(null, null);
     }
 
+    /// <summary>Renders a single current value as a gauge (v2.6.0, item 11):
+    /// a bar from 0 to <paramref name="max"/> with the value annotated.</summary>
+    public void SetGauge(string title, string label, double value, double max)
+    {
+        TitleText.Text = title;
+        _gauge = (label, value, max > 0 ? max : 1);
+        _series = [];
+        _bars = [];
+        _pie = [];
+        KindCombo.IsEnabled = false;
+        Render(null, null);
+    }
+
     public void Clear(string? title = null)
     {
         TitleText.Text = title ?? string.Empty;
         _series = [];
         _bars = [];
         _pie = [];
+        _gauge = null;
         PlotControl.Plot.Clear();
         PlotControl.Refresh();
         UpdateEmptyState();
@@ -127,12 +143,37 @@ public partial class ChartView : UserControl
         KindCombo.IsEnabled = _series.Count > 0;
         var plot = PlotControl.Plot;
         plot.Clear();
-        if (_series.Count > 0) RenderTimeSeries(plot, yMin, yMax);
+        if (_gauge is { } gauge) RenderGauge(plot, gauge);
+        else if (_kind == ChartKind.Gauge && _series.Count > 0) RenderGaugeFromSeries(plot);
+        else if (_series.Count > 0) RenderTimeSeries(plot, yMin, yMax);
         else if (_bars.Count > 0) RenderBars(plot, yMin, yMax);
         else if (_pie.Count > 0) RenderPie(plot);
         plot.Axes.AutoScale();
         PlotControl.Refresh();
         UpdateEmptyState();
+    }
+
+    private void RenderGauge(Plot plot, (string Label, double Value, double Max) gauge)
+    {
+        var clamped = Math.Clamp(gauge.Value, 0, gauge.Max);
+        var barPlot = plot.Add.Bars([0.0], [clamped]);
+        barPlot.Bars[0].Size = 0.55;
+        barPlot.Bars[0].FillColor = Palette[0].WithOpacity(0.85);
+        plot.Add.Annotation(
+            $"{gauge.Label}: {gauge.Value:F1} / {gauge.Max:F0}", Alignment.UpperCenter);
+        plot.Axes.Bottom.SetTicks([0.0], [gauge.Label]);
+        plot.Axes.SetLimitsY(0, gauge.Max);
+        plot.Axes.Left.Label.Text = _yLabel;
+    }
+
+    /// <summary>Gauge kind over a time series: shows the latest value.</summary>
+    private void RenderGaugeFromSeries(Plot plot)
+    {
+        var series = _series.FirstOrDefault(s => s.Points.Count > 0);
+        if (series is null) return;
+        var latest = series.Points[^1].Value;
+        var max = Math.Max(10, _series.SelectMany(s => s.Points).Max(pt => pt.Value) * 1.2);
+        RenderGauge(plot, (series.Label, latest, max));
     }
 
     private void RenderPie(Plot plot)
@@ -147,7 +188,7 @@ public partial class ChartView : UserControl
 
     private void UpdateEmptyState()
     {
-        var hasData = _bars.Count > 0 || _pie.Count > 0 || _series.Any(s => s.Points.Count > 0);
+        var hasData = _gauge is not null || _bars.Count > 0 || _pie.Count > 0 || _series.Any(s => s.Points.Count > 0);
         EmptyText.Visibility = hasData ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -195,6 +236,17 @@ public partial class ChartView : UserControl
             var lastPoint = series.Points[^1];
             if (coordinates.Count == 0 || coordinates[^1].X != ToAxis(lastPoint.Time))
                 coordinates.Add(new Coordinates(ToAxis(lastPoint.Time), lastPoint.Value));
+
+            if (kind == ChartKind.StepLine && coordinates.Count > 1)
+            {
+                var stepped = new List<Coordinates>(coordinates.Count * 2);
+                for (var c = 0; c < coordinates.Count; c++)
+                {
+                    if (c > 0) stepped.Add(new Coordinates(coordinates[c].X, coordinates[c - 1].Y));
+                    stepped.Add(coordinates[c]);
+                }
+                coordinates = stepped;
+            }
 
             if (kind == ChartKind.Bar)
             {
@@ -313,24 +365,31 @@ public partial class ChartView : UserControl
         }
     }
 
+    /// <summary>Raised when the USER changes the chart kind via the combo
+    /// (not by <see cref="SetKind"/>), so pages can persist the choice.</summary>
+    public event EventHandler<ChartKind>? KindChanged;
+
     private void KindCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (KindCombo.SelectedItem is ComboBoxItem item && Enum.TryParse<ChartKind>(item.Tag?.ToString(), out var kind))
         {
             _kind = kind;
-            if (_series.Count > 0) Render(null, null);
+            KindChanged?.Invoke(this, kind);
+            if (_series.Count > 0 || _kind == ChartKind.Gauge) Render(null, null);
         }
     }
 
     public void SetKind(ChartKind kind)
     {
         _kind = kind;
-        KindCombo.SelectedItem = kind switch
+        foreach (var obj in KindCombo.Items)
         {
-            ChartKind.Area => KindCombo.Items[1],
-            ChartKind.Bar => KindCombo.Items[2],
-            _ => KindCombo.Items[0]
-        };
+            if (obj is ComboBoxItem item && string.Equals(item.Tag?.ToString(), kind.ToString(), StringComparison.Ordinal))
+            {
+                KindCombo.SelectedItem = item;
+                break;
+            }
+        }
         if (_series.Count > 0) Render(null, null);
     }
 

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Visualization.Controls;
 
@@ -42,6 +43,8 @@ public partial class MonitoringPage : UserControl
     {
         if (_subscribed) return;
         _subscribed = true;
+        ApplyPersistedChartKinds();
+        SubscribeChartKindChanges();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _refreshTimer.Tick += OnRefreshTimerTick;
         // Samples may have arrived while the page was not loaded; render them on the
@@ -54,6 +57,7 @@ public partial class MonitoringPage : UserControl
     {
         if (!_subscribed) return;
         _subscribed = false;
+        UnsubscribeChartKindChanges();
         _refreshTimer.Stop();
         _refreshTimer.Tick -= OnRefreshTimerTick;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
@@ -67,6 +71,50 @@ public partial class MonitoringPage : UserControl
         if (!_dirty) return;
         _dirty = false;
         RenderCharts();
+    }
+
+    // v2.6.0 (item 11): per-panel chart kinds persisted in
+    // AppSettings.MonitoringChartKinds; Line stays the default.
+    private (ChartView Chart, string Key)[] Panels() =>
+        [(LatencyChart, "Latency"), (LossChart, "Loss"), (JitterChart, "Jitter"),
+         (DnsChart, "Dns"), (HttpChart, "Http")];
+
+    private void ApplyPersistedChartKinds()
+    {
+        try
+        {
+            var kinds = App.GetService<ISettingsService>().Current.MonitoringChartKinds;
+            foreach (var (chart, key) in Panels())
+                if (kinds is not null && kinds.TryGetValue(key, out var name)
+                    && Enum.TryParse<ChartKind>(name, out var kind))
+                    chart.SetKind(kind);
+        }
+        catch (InvalidOperationException) { /* settings unavailable: keep Line default */ }
+    }
+
+    private void SubscribeChartKindChanges()
+    {
+        foreach (var (chart, _) in Panels()) chart.KindChanged += OnChartKindChanged;
+    }
+
+    private void UnsubscribeChartKindChanges()
+    {
+        foreach (var (chart, _) in Panels()) chart.KindChanged -= OnChartKindChanged;
+    }
+
+    private void OnChartKindChanged(object? sender, ChartKind kind)
+    {
+        try
+        {
+            var settings = App.GetService<ISettingsService>();
+            var current = settings.Current;
+            current.MonitoringChartKinds ??= [];
+            foreach (var (chart, key) in Panels())
+                if (ReferenceEquals(chart, sender))
+                    current.MonitoringChartKinds[key] = kind.ToString();
+            settings.Save(current);
+        }
+        catch (InvalidOperationException) { /* persistence is best-effort */ }
     }
 
     private void RenderCharts()
@@ -87,6 +135,11 @@ public partial class MonitoringPage : UserControl
         var http = vm.HttpSeries.Snapshot();
         HttpChart.SetTimeSeries(MonitoringViewModel.HttpSeriesLabel, "ms",
             [new TimeSeries(MonitoringViewModel.HttpSeriesLabel, ToPoints(http))]);
+        // Gauge panel: current internet latency against a 500 ms scale.
+        var latestLatency = latency.Values.Length > 0 ? latency.Values[^1] : 0;
+        GaugeChart.SetGauge(
+            Services.LocalizationService.Get("Str.Monitoring.GaugeTitle", "Current latency (gauge)"),
+            "Latency", latestLatency, 500);
     }
 
     private static List<TimePoint> ToPoints((DateTimeOffset[] Times, double[] Values) snapshot)

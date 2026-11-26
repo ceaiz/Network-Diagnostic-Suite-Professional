@@ -11,10 +11,11 @@ namespace UnitTests;
 
 /// <summary>Generic webhook alert channel (v2.0.0): payload shaping per
 /// <see cref="WebhookFormat"/>, channel enablement and URL validation, fault
-/// isolation against the other channels, and the no-URL-in-errors rule (the
+/// isolation, and the no-URL-in-errors rule (the
 /// webhook URL embeds a token for Discord/Slack-style endpoints). No test
 /// touches the network — the HTTP transport is a fake
-/// <see cref="HttpMessageHandler"/> and SMTP is a fake <see cref="ISmtpSender"/>.</summary>
+/// <see cref="HttpMessageHandler"/>. Since v2.6.0 the webhook is the only
+/// outbound channel.</summary>
 public sealed class WebhookNotificationTests
 {
     private const string WebhookUrl = "https://hooks.example.com/SECRET-WEBHOOK-TOKEN";
@@ -52,20 +53,6 @@ public sealed class WebhookNotificationTests
         }
     }
 
-    private sealed record SmtpCall(string Host, int Port, bool UseSsl, string? Username, string? Password, string From, string To, string Subject, string Body);
-
-    private sealed class FakeSmtpSender : ISmtpSender
-    {
-        public List<SmtpCall> Calls { get; } = [];
-
-        public Task SendAsync(string host, int port, bool useSsl, string? username, string? password,
-            string from, string recipient, string subject, string body, CancellationToken ct)
-        {
-            Calls.Add(new SmtpCall(host, port, useSsl, username, password, from, recipient, subject, body));
-            return Task.CompletedTask;
-        }
-    }
-
     private static readonly DateTimeOffset AlertTime = new(2026, 11, 10, 12, 0, 0, TimeSpan.Zero);
 
     private static NetworkEvent Alert(EventSeverity severity = EventSeverity.Critical) => new(
@@ -80,23 +67,15 @@ public sealed class WebhookNotificationTests
     }
 
     private static NotificationService Service(
-        AppSettings settings, FakeHttpHandler? http = null, FakeSmtpSender? smtp = null) =>
+        AppSettings settings, FakeHttpHandler? http = null) =>
         new(new FakeSettingsService(settings),
-            http is null ? null : new HttpClient(http),
-            smtp);
+            http is null ? null : new HttpClient(http));
 
     private static void EnableWebhook(NotificationSettings n, WebhookFormat format = WebhookFormat.Generic)
     {
         n.WebhookEnabled = true;
         n.WebhookUrl = WebhookUrl;
         n.WebhookFormat = format;
-    }
-
-    private static void EnableTelegram(NotificationSettings n)
-    {
-        n.TelegramEnabled = true;
-        n.TelegramBotToken = "123456:TESTTOKEN";
-        n.TelegramChatId = "987654321";
     }
 
     // ---- Payload shaping (pure) ----
@@ -181,17 +160,15 @@ public sealed class WebhookNotificationTests
         var service = Service(Settings(n =>
         {
             n.Enabled = true;
-            EnableTelegram(n);
             n.WebhookEnabled = false;
             n.WebhookUrl = WebhookUrl;
         }), http);
 
         var result = await service.SendAsync(Alert());
 
-        Assert.True(result.Success);
-        Assert.Equal(["Telegram"], result.ChannelsAttempted);
-        var request = Assert.Single(http.Requests);
-        Assert.Equal("api.telegram.org", request.RequestUri!.Host);
+        Assert.False(result.Success);
+        Assert.Empty(result.ChannelsAttempted);
+        Assert.Empty(http.Requests);
     }
 
     [Fact]
@@ -231,27 +208,23 @@ public sealed class WebhookNotificationTests
     }
 
     [Fact]
-    public async Task SendAsync_WebhookServerError_RecordsErrorButTelegramStillAttempted()
+    public async Task SendAsync_WebhookServerError_RecordsErrorWithoutLeakingUrl()
     {
         var http = new FakeHttpHandler
         {
-            StatusFor = request => request.RequestUri!.Host == "hooks.example.com"
-                ? HttpStatusCode.InternalServerError
-                : HttpStatusCode.OK
+            StatusFor = _ => HttpStatusCode.InternalServerError
         };
         var service = Service(Settings(n =>
         {
             n.Enabled = true;
-            EnableTelegram(n);
             EnableWebhook(n);
         }), http);
 
         var result = await service.SendAsync(Alert());
 
         Assert.False(result.Success);
-        Assert.Equal(["Telegram", "Webhook"], result.ChannelsAttempted);
-        Assert.Equal(2, http.Requests.Count);
-        Assert.Contains(http.Requests, r => r.RequestUri!.Host == "api.telegram.org");
+        Assert.Equal(["Webhook"], result.ChannelsAttempted);
+        Assert.Single(http.Requests);
         // The webhook URL is a credential and must never leak into an error string.
         Assert.DoesNotContain("SECRET-WEBHOOK-TOKEN", string.Join(" ", result.Errors));
         Assert.Contains(result.Errors, e => e.Contains("Webhook"));
@@ -274,27 +247,5 @@ public sealed class WebhookNotificationTests
         using var doc = JsonDocument.Parse(Assert.Single(http.RequestBodies));
         Assert.Contains("test notification", doc.RootElement.GetProperty("text").GetString(),
             StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task SendEmailAsync_DoesNotCallWebhook()
-    {
-        var http = new FakeHttpHandler();
-        var smtp = new FakeSmtpSender();
-        var service = Service(Settings(n =>
-        {
-            n.Enabled = true;
-            EnableWebhook(n);
-            n.SmtpEnabled = true;
-            n.SmtpHost = "smtp.example.com"; n.SmtpPort = 587;
-            n.SmtpFrom = "from@example.com"; n.SmtpTo = "to@example.com";
-        }), http, smtp);
-
-        var result = await service.SendEmailAsync("Weekly report", "Report body.");
-
-        Assert.True(result.Success);
-        Assert.Equal(["Email"], result.ChannelsAttempted);
-        Assert.Empty(http.Requests);
-        Assert.Single(smtp.Calls);
     }
 }

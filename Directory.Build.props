@@ -11,7 +11,7 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- Single source of truth for the application version.
          Tagged releases must use a matching v<Version> tag (CI verifies this). -->
-    <Version>2.5.0</Version>
+    <Version>2.6.0</Version>
     <Authors>NetworkDiagnosticSuite Professional</Authors>
     <Product>Network Diagnostic Suite Professional</Product>
   </PropertyGroup>

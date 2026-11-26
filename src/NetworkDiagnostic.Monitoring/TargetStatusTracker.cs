@@ -264,6 +264,25 @@ public sealed class TargetStatusTracker
         }
     }
 
+    /// <summary>Drops the recorded state of every target whose display name
+    /// is NOT in <paramref name="displayNames"/> (trimmed, case-insensitive),
+    /// keeping the live state of the targets that remain (v2.6.0). Used when
+    /// new settings are applied to a running monitor: without it, a target
+    /// removed in Settings kept its snapshot (and its group rollup / outage
+    /// correlation input) forever as a zombie row.</summary>
+    public void RetainTargets(IEnumerable<string> displayNames)
+    {
+        ArgumentNullException.ThrowIfNull(displayNames);
+        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in displayNames)
+            if (!string.IsNullOrWhiteSpace(name)) keep.Add(name.Trim());
+        lock (_sync)
+        {
+            foreach (var key in _byName.Keys.ToArray())
+                if (!keep.Contains(key)) _byName.Remove(key);
+        }
+    }
+
     /// <summary>Drops all recorded state (targets return to never-seen).</summary>
     public void Reset()
     {

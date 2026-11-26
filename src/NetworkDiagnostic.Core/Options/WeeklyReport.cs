@@ -3,10 +3,12 @@ using System.Globalization;
 namespace NetworkDiagnostic.Core.Options;
 
 /// <summary>
-/// Weekly report email (v1.9.0): once a week, on the configured day at/after
-/// the configured local time, the app emails an uptime summary of the last
-/// 7 days through the configured SMTP channel. <see cref="LastSentWeekKey"/>
-/// is runtime state (ISO week "yyyy-Www") persisted by the sender service so
+/// Weekly report (v1.9.0): once a week, on the configured day at/after
+/// the configured local time, the app generates an uptime summary of the last
+/// 7 days. (v2.6.0: remote delivery was removed; the report is generated
+/// as a local PDF file only — see WeeklyReportService.)
+/// <see cref="LastSentWeekKey"/>
+/// is runtime state (ISO week "yyyy-Www") persisted by the generating service so
 /// a week is reported once even across restarts.
 /// </summary>
 public sealed class WeeklyReportSettings
@@ -17,6 +19,10 @@ public sealed class WeeklyReportSettings
     /// <summary>Local wall-clock "HH:mm". Invalid = 08:00.</summary>
     public string Time { get; set; } = "08:00";
     public string? LastSentWeekKey { get; set; }
+    /// <summary>v2.6.0 (Phase 3, item 6): folder the scheduled PDF report is
+    /// saved to. Empty = the app's report directory (AppSettings.ReportDirectory
+    /// via OutputPaths). The report is saved locally only — never sent.</summary>
+    public string OutputFolder { get; set; } = string.Empty;
 }
 
 public static class WeeklyReportPlanner
@@ -40,7 +46,7 @@ public static class WeeklyReportPlanner
     public static string WeekKey(DateTimeOffset local) =>
         $"{ISOWeek.GetYear(local.DateTime)}-W{ISOWeek.GetWeekOfYear(local.DateTime):D2}";
 
-    /// <summary>True when the weekly email is due at <paramref name="nowLocal"/>:
+    /// <summary>True when the weekly report is due at <paramref name="nowLocal"/>:
     /// enabled, the configured weekday, at/after the configured time, and this
     /// ISO week not yet reported (a missed week is sent late, once, rather than never).</summary>
     public static bool IsDue(WeeklyReportSettings? settings, DateTimeOffset nowLocal)

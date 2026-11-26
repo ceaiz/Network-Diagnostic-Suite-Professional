@@ -39,7 +39,6 @@ internal sealed class V22FakeNotifications : INotificationService
     public Task<NotificationResult> SendAsync(NetworkEvent alert, CancellationToken ct = default) { Notified.Add(alert); return Task.FromResult(new NotificationResult(true, ["Fake"], [])); }
     public Task<NotificationResult> SendTestAsync(NotificationSettings? o = null, CancellationToken ct = default) => Task.FromResult(new NotificationResult(true, ["Fake"], []));
     public void Notify(NetworkEvent alert) => Notified.Add(alert);
-    public Task<NotificationResult> SendEmailAsync(string s, string b, CancellationToken ct = default) => Task.FromResult(new NotificationResult(true, ["Email"], []));
 }
 
 public sealed class V22SettingsRoundTripTests
@@ -111,22 +110,14 @@ public sealed class V22NotificationGateTests
         => Assert.Contains(NotificationService.EvaluateRealAlertGates(N(n => n.Enabled = true)), r => r.Contains("No notification channel"));
 
     [Fact]
-    public void Telegram_incomplete_is_a_reason()
-    {
-        var reasons = NotificationService.EvaluateRealAlertGates(N(n => { n.Enabled = true; n.TelegramEnabled = true; n.TelegramBotToken = "t"; }));
-        Assert.Contains(reasons, r => r.Contains("Telegram") && r.Contains("blank"));
-    }
-
-    [Fact]
     public void Fully_configured_has_no_reasons()
-        => Assert.Empty(NotificationService.EvaluateRealAlertGates(N(n => { n.Enabled = true; n.TelegramEnabled = true; n.TelegramBotToken = "t"; n.TelegramChatId = "1"; })));
+        => Assert.Empty(NotificationService.EvaluateRealAlertGates(N(n => { n.Enabled = true; n.WebhookEnabled = true; n.WebhookUrl = "https://hooks.example.com/x"; })));
 
     [Fact]
-    public void Webhook_incomplete_and_smtp_incomplete_are_reasons()
+    public void Webhook_incomplete_is_a_reason()
     {
-        var reasons = NotificationService.EvaluateRealAlertGates(N(n => { n.Enabled = true; n.WebhookEnabled = true; n.WebhookUrl = "not a url"; n.SmtpEnabled = true; }));
+        var reasons = NotificationService.EvaluateRealAlertGates(N(n => { n.Enabled = true; n.WebhookEnabled = true; n.WebhookUrl = "not a url"; }));
         Assert.Contains(reasons, r => r.Contains("Webhook"));
-        Assert.Contains(reasons, r => r.Contains("SMTP"));
     }
 }
 
@@ -144,7 +135,7 @@ public sealed class V22NotificationAttemptTests
     public async Task Real_send_records_successful_attempt()
     {
         var diag = new AppDiagnosticsLog();
-        var svc = new NotificationService(new V22FakeSettings(Settings(n => { n.Enabled = true; n.TelegramEnabled = true; n.TelegramBotToken = "t"; n.TelegramChatId = "1"; })), new HttpClient(new Handler()), null, diag);
+        var svc = new NotificationService(new V22FakeSettings(Settings(n => { n.Enabled = true; n.WebhookEnabled = true; n.WebhookUrl = "https://hooks.example.com/x"; })), new HttpClient(new Handler()), diag);
         NotificationAttempt? raised = null; svc.AttemptCompleted += (_, a) => raised = a;
         var result = await svc.SendAsync(Alert());
         Assert.True(result.Success);
@@ -156,7 +147,7 @@ public sealed class V22NotificationAttemptTests
     [Fact]
     public async Task Master_off_records_master_switch_off_attempt()
     {
-        var svc = new NotificationService(new V22FakeSettings(Settings(n => { n.TelegramEnabled = true; n.TelegramBotToken = "t"; n.TelegramChatId = "1"; })), new HttpClient(new Handler()));
+        var svc = new NotificationService(new V22FakeSettings(Settings(n => { n.WebhookEnabled = true; n.WebhookUrl = "https://hooks.example.com/x"; })), new HttpClient(new Handler()));
         var result = await svc.SendAsync(Alert());
         Assert.Equal(NotificationResult.MasterSwitchOff, result);
         Assert.NotNull(svc.LastAttempt); Assert.Equal(NotificationResult.MasterSwitchOff, svc.LastAttempt!.Result);
@@ -167,7 +158,7 @@ public sealed class V22NotificationAttemptTests
     public async Task Test_path_records_is_test_attempt()
     {
         var svc = new NotificationService(new V22FakeSettings(new AppSettings()), new HttpClient(new Handler()));
-        var result = await svc.SendTestAsync(new NotificationSettings { TelegramEnabled = true, TelegramBotToken = "t", TelegramChatId = "1" });
+        var result = await svc.SendTestAsync(new NotificationSettings { WebhookEnabled = true, WebhookUrl = "https://hooks.example.com/x" });
         Assert.True(result.Success);
         Assert.NotNull(svc.LastAttempt); Assert.True(svc.LastAttempt!.IsTest);
     }
@@ -181,99 +172,6 @@ public sealed class V22NotificationAttemptTests
         Assert.Equal(500, snap.Count);
         Assert.Equal("m5", snap[0].Message);
         Assert.Equal("m504", snap[^1].Message);
-    }
-}
-
-public sealed class V22TelegramTests
-{
-    private sealed class Handler : HttpMessageHandler
-    {
-        public List<string> Paths { get; } = [];
-        public Func<HttpRequestMessage, HttpResponseMessage>? OnGetUpdates;
-        public Func<HttpRequestMessage, HttpResponseMessage>? OnSendMessage;
-        public int DeleteWebhookCalls;
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            Paths.Add(path + request.RequestUri.Query);
-            if (path.EndsWith("/deleteWebhook", StringComparison.Ordinal)) { DeleteWebhookCalls++; return Ok(); }
-            if (path.EndsWith("/getUpdates", StringComparison.Ordinal)) return OnGetUpdates?.Invoke(request) ?? Ok("{\"ok\":true,\"result\":[]}");
-            if (path.EndsWith("/sendMessage", StringComparison.Ordinal)) return OnSendMessage?.Invoke(request) ?? Ok();
-            return Ok();
-        }
-        public static HttpResponseMessage Ok(string body = "{\"ok\":true}") => new(HttpStatusCode.OK) { Content = new StringContent(body) };
-    }
-
-    private static TelegramStatusService Service(Handler h, AppDiagnosticsLog? diag = null, Func<string>? targets = null)
-        => new(new V22FakeSettings(new AppSettings { Notifications = new NotificationSettings { TelegramEnabled = true, TelegramBotToken = "TOKEN", TelegramChatId = "555" } }),
-            () => "STATUS", new HttpClient(h), targets, null, diag);
-
-    [Fact]
-    public async Task GetUpdates_409_triggers_deleteWebhook_and_sets_last_error()
-    {
-        var h = new Handler { OnGetUpdates = _ => new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent("{}") } };
-        var svc = Service(h);
-        Assert.Equal(0, await svc.PollOnceAsync());
-        Assert.Equal(1, h.DeleteWebhookCalls);
-        Assert.NotNull(svc.LastError); Assert.Contains("409", svc.LastError);
-        Assert.NotNull(svc.LastPollUtc);
-    }
-
-    [Fact]
-    public async Task GetUpdates_non200_sets_last_error_without_token()
-    {
-        var h = new Handler { OnGetUpdates = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{}") } };
-        var svc = Service(h);
-        Assert.Equal(0, await svc.PollOnceAsync());
-        Assert.Contains("401", svc.LastError); Assert.DoesNotContain("TOKEN", svc.LastError);
-    }
-
-    [Fact]
-    public async Task Failed_reply_does_not_advance_offset_and_is_retried()
-    {
-        var sendAttempts = 0;
-        var h = new Handler
-        {
-            OnGetUpdates = req =>
-            {
-                // Emulate Telegram: update 5 is only delivered while offset <= 5.
-                return req.RequestUri!.Query.Contains("offset=6")
-                    ? Handler.Ok("{\"ok\":true,\"result\":[]}")
-                    : Handler.Ok("{\"ok\":true,\"result\":[{\"update_id\":5,\"message\":{\"chat\":{\"id\":555},\"text\":\"/status\"}}]}");
-            },
-            OnSendMessage = _ => { sendAttempts++; return sendAttempts == 1 ? new HttpResponseMessage(HttpStatusCode.InternalServerError) : Handler.Ok(); }
-        };
-        var svc = Service(h);
-        Assert.Equal(0, await svc.PollOnceAsync()); // reply failed -> no advance
-        Assert.Equal(1, await svc.PollOnceAsync()); // same update retried, now succeeds
-        Assert.Equal(2, sendAttempts);
-        Assert.Equal(0, await svc.PollOnceAsync()); // offset now 6 -> nothing left
-    }
-
-    [Fact]
-    public async Task Targets_answered_only_from_configured_chat()
-    {
-        var bodies = new List<string>();
-        var h = new Handler
-        {
-            OnGetUpdates = _ => Handler.Ok("{\"ok\":true,\"result\":[{\"update_id\":1,\"message\":{\"chat\":{\"id\":555},\"text\":\"/targets\"}},{\"update_id\":2,\"message\":{\"chat\":{\"id\":777},\"text\":\"/targets\"}},{\"update_id\":3,\"message\":{\"chat\":{\"id\":555},\"text\":\"/report\"}}]}"),
-            OnSendMessage = req => { bodies.Add(req.Content!.ReadAsStringAsync().Result); return Handler.Ok(); }
-        };
-        var svc = Service(h, targets: () => "TARGETS-TEXT");
-        var replies = await svc.PollOnceAsync();
-        Assert.Equal(2, replies); // /targets from 555 + /report from 555 (unavailable text); 777 ignored
-        Assert.Contains(bodies, b => b.Contains("TARGETS-TEXT"));
-        Assert.Contains(bodies, b => b.Contains("unavailable"));
-    }
-
-    [Fact]
-    public void Command_parsing_targets_and_report()
-    {
-        Assert.True(TelegramCommandParsing.IsTargetsCommand("/targets"));
-        Assert.True(TelegramCommandParsing.IsTargetsCommand("/targets@Bot"));
-        Assert.False(TelegramCommandParsing.IsTargetsCommand("/targetsx"));
-        Assert.True(TelegramCommandParsing.IsReportCommand("/report please"));
-        Assert.False(TelegramCommandParsing.IsReportCommand("/status"));
     }
 }
 

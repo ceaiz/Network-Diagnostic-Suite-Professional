@@ -52,7 +52,7 @@ public sealed class StartupTimeline
 /// registration order, each fault-isolated and logged — once the main window
 /// has been shown and the database is ready. Sequential execution is
 /// deliberate: it preserves the relative start order the old synchronous
-/// OnStartup had (dashboard before Telegram before widget, and so on) while
+/// OnStartup had (dashboard before widget, and so on) while
 /// moving the work off the first-paint path. A failing item is recorded in
 /// the Diagnostics Log and never prevents later items from starting.
 /// </summary>

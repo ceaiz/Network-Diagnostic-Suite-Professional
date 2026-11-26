@@ -102,7 +102,7 @@ public enum SnmpPrivProtocol
 
 /// <summary>One SNMP-polled device (router/switch, v2.0.0). The community string is a
 /// credential: it is DPAPI-protected at rest by the settings service, like the
-/// Telegram bot token. SNMP v3 (auth/privacy) was added in v2.1.0; the v3 passwords
+/// webhook URL. SNMP v3 (auth/privacy) was added in v2.1.0; the v3 passwords
 /// get the same DPAPI protection as the community string.</summary>
 public sealed class SnmpDevice
 {
@@ -121,14 +121,4 @@ public sealed class SnmpDevice
     public SnmpPrivProtocol PrivProtocol { get; set; } = SnmpPrivProtocol.None;
     /// <summary>v3 privacy password (credential, DPAPI-protected at rest).</summary>
     public string PrivPassword { get; set; } = string.Empty;
-}
-
-/// <summary>User plugin tools (v2.0.0): scripts declared by JSON manifests in a folder.
-/// Plugins are opt-in twice over — this master switch AND each manifest's own
-/// "enabled" flag must both be on before anything executes.</summary>
-public sealed class PluginSettings
-{
-    public bool Enabled { get; set; }
-    /// <summary>Folder holding plugin manifests; relative paths resolve under the app data directory.</summary>
-    public string Folder { get; set; } = "plugins";
 }

@@ -2,10 +2,16 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "networkdiagnostic.analytics": {
+        "type": "Project",
+        "dependencies": {
+          "NetworkDiagnostic.Core": "[2.5.0, )"
+        }
+      },
       "networkdiagnostic.core": {
         "type": "Project",
         "dependencies": {
-          "NetworkDiagnostic.Domain": "[2.4.0, )"
+          "NetworkDiagnostic.Domain": "[2.5.0, )"
         }
       },
       "networkdiagnostic.domain": {

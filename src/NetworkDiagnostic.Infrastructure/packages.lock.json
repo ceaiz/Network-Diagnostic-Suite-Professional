@@ -83,6 +83,12 @@
         "resolved": "11.0.0",
         "contentHash": "+boRR9uSKiIPtFeRLGwO5xylhDF80xpwM+dmk5jgIqqeUKLbujGkGICMTKqQrBzKO6fIp8BU8DV6YZkQukqo3A=="
       },
+      "networkdiagnostic.analytics": {
+        "type": "Project",
+        "dependencies": {
+          "NetworkDiagnostic.Core": "[2.5.0, )"
+        }
+      },
       "networkdiagnostic.core": {
         "type": "Project",
         "dependencies": {

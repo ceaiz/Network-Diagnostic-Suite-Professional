@@ -59,6 +59,13 @@ public sealed class AppSettings
     public double WeightConnectivity { get; set; } = 0.14;
     public int MaxChartPoints { get; set; } = 5000;
 
+    /// <summary>v2.6.0 (Phase 3, item 11): per-panel Live Monitoring chart
+    /// kind, keyed by panel name ("Latency", "Loss", "Jitter", "Dns", "Http",
+    /// "Gauge"). Values are ChartKind names (Line/Area/Bar/StepLine/Gauge);
+    /// missing/invalid entries fall back to Line. Stored as strings so Core
+    /// does not depend on the Visualization project.</summary>
+    public Dictionary<string, string> MonitoringChartKinds { get; set; } = [];
+
     /// <summary>Minutes between repeated "still ongoing" alert reminders for a
     /// sustained threshold breach (v1.9.0). 0 = off (alerts fire on crossing
     /// only, as before). Values outside 1-1440 are treated as off.</summary>
@@ -76,7 +83,7 @@ public sealed class AppSettings
     /// <see cref="SchedulingSettings"/>.</summary>
     public SchedulingSettings Scheduling { get; set; } = new();
 
-    /// <summary>Weekly uptime report email (v1.9.0). Off by default; see
+    /// <summary>Weekly uptime report (v1.9.0). Off by default; see
     /// <see cref="WeeklyReportSettings"/>.</summary>
     public WeeklyReportSettings WeeklyReport { get; set; } = new();
 
@@ -99,9 +106,6 @@ public sealed class AppSettings
     /// <summary>SNMP-polled devices and their poll interval (seconds, clamped 5–3600).</summary>
     public List<SnmpDevice> SnmpDevices { get; set; } = [];
     public int SnmpPollSeconds { get; set; } = 30;
-
-    /// <summary>User plugin tools (script manifests in a folder).</summary>
-    public PluginSettings Plugins { get; set; } = new();
 
     /// <summary>Desktop GUI language (v2.0.0): "en" or "fa". Anything else falls back
     /// to English. Independent of <see cref="DashboardLanguage"/> (the web dashboard).</summary>
@@ -129,11 +133,6 @@ public sealed class AppSettings
     /// order for the desktop Dashboard page. Empty = built-in order.</summary>
     public List<string> DashboardWidgetOrder { get; set; } = [];
 
-    /// <summary>Two-way Telegram (v2.1.0): when true (and Telegram notifications
-    /// are configured) the app polls the bot for a /status command sent from the
-    /// configured chat and replies with the current monitoring status.</summary>
-    public bool TelegramStatusCommandsEnabled { get; set; }
-
     /// <summary>Floating mini widget (v2.1.0): a small always-on-top window with
     /// the current ping/status, shown at startup when true.</summary>
     public bool FloatingWidgetEnabled { get; set; }
@@ -158,11 +157,17 @@ public sealed class AppSettings
     /// persisted baseline. Off by default.</summary>
     public bool DeviceWatchEnabled { get; set; }
 
-    /// <summary>Outbound alert notifications (Telegram bot + SMTP email).
+    /// <summary>Outbound alert notifications (generic webhook).
     /// Everything is off by default with empty credentials. A settings file written
     /// before v1.7.0 has no "Notifications" section and deserializes to these defaults;
     /// an explicit null in the file is treated as defaults by readers (the
-    /// notification service and SettingsViewModel both null-guard it).</summary>
+    /// notification service and SettingsViewModel both null-guard it).
+    /// v2.6.0 migration: settings files written by older versions may still
+    /// contain fields for channels and features removed in v2.6.0.
+    /// System.Text.Json ignores unknown properties by default (JsonOptions does
+    /// not enable unmapped-member errors), so those values are dropped on load
+    /// and never written back on the next save — loading cannot crash and no
+    /// saved value can point at a removed channel.</summary>
     public NotificationSettings Notifications { get; set; } = new();
 
     public static readonly JsonSerializerOptions JsonOptions = new()
@@ -181,12 +186,14 @@ public sealed class AppSettings
     public ScoringWeights ToWeights() => new(WeightLatency, WeightPacketLoss, WeightJitter, WeightStability, WeightDns, WeightConnectivity);
 }
 
-/// <summary>Alert notification settings. All channels are off by default and all
-/// credentials are empty: enabling a channel without filling in its credentials
-/// simply sends nothing. Since v1.8.0 the two credentials (Telegram bot token,
-/// SMTP password) are stored DPAPI-protected in settings.json (under
-/// %AppData%\NetworkDiagnosticSuiteProfessional) by the settings service —
-/// in memory they are always plain, at rest they are not.</summary>
+/// <summary>Alert notification settings. The webhook channel is off by default
+/// and its credential is empty: enabling it without filling in its URL simply
+/// sends nothing. Since v1.8.0 the webhook URL is stored DPAPI-protected in
+/// settings.json (under %AppData%\NetworkDiagnosticSuiteProfessional) by the
+/// settings service — in memory it is always plain, at rest it is not.
+/// v2.6.0 removed two outbound channels; old settings files that
+/// still carry those fields load fine (unknown JSON properties are ignored)
+/// and the fields are gone after the next save.</summary>
 public sealed class NotificationSettings
 {
     /// <summary>Master switch for alert notifications (test messages ignore this
@@ -197,9 +204,14 @@ public sealed class NotificationSettings
     /// raised (v1.9.0). Independent of the outbound channels above.</summary>
     public bool SoundOnAlert { get; set; }
 
-    public bool TelegramEnabled { get; set; }
-    public string TelegramBotToken { get; set; } = string.Empty;
-    public string TelegramChatId { get; set; } = string.Empty;
+    /// <summary>Show a Windows desktop (tray balloon) notification for
+    /// important alerts — Warning and Critical (v2.6.0, Phase 3 item 5).
+    /// ON by default, consistent with the other local alert surface
+    /// (in-app toasts are always on); it is a local surface, so unlike the
+    /// outbound webhook it is not gated by the master
+    /// <see cref="Enabled"/> switch. Only the GUI host shows it — the
+    /// Windows Service host runs in session 0 and never displays it.</summary>
+    public bool DesktopNotificationsEnabled { get; set; } = true;
 
     /// <summary>Generic webhook channel (v2.0.0): POSTs a JSON payload to
     /// <see cref="WebhookUrl"/> for every alert. The URL is a credential for
@@ -209,21 +221,9 @@ public sealed class NotificationSettings
     public string WebhookUrl { get; set; } = string.Empty;
     public WebhookFormat WebhookFormat { get; set; } = WebhookFormat.Generic;
 
-    public bool SmtpEnabled { get; set; }
-    public string SmtpHost { get; set; } = string.Empty;
-    public int SmtpPort { get; set; } = 587;
-    public bool SmtpUseSsl { get; set; } = true;
-    public string SmtpUsername { get; set; } = string.Empty;
-    public string SmtpPassword { get; set; } = string.Empty;
-    public string SmtpFrom { get; set; } = string.Empty;
-    public string SmtpTo { get; set; } = string.Empty;
-
     /// <summary>True when at least one channel is switched on and has its required
     /// fields filled in (master switch ignored — used by the test path).</summary>
     public bool HasUsableChannel =>
-        (TelegramEnabled && !string.IsNullOrWhiteSpace(TelegramBotToken) && !string.IsNullOrWhiteSpace(TelegramChatId))
-        || (WebhookEnabled && Uri.TryCreate(WebhookUrl, UriKind.Absolute, out var wh)
-            && (wh.Scheme == Uri.UriSchemeHttps || wh.Scheme == Uri.UriSchemeHttp))
-        || (SmtpEnabled && !string.IsNullOrWhiteSpace(SmtpHost) && SmtpPort is >= 1 and <= 65535
-            && !string.IsNullOrWhiteSpace(SmtpFrom) && !string.IsNullOrWhiteSpace(SmtpTo));
+        WebhookEnabled && Uri.TryCreate(WebhookUrl, UriKind.Absolute, out var wh)
+            && (wh.Scheme == Uri.UriSchemeHttps || wh.Scheme == Uri.UriSchemeHttp);
 }

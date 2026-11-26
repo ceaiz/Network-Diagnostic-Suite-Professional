@@ -7,6 +7,7 @@ using NetworkDiagnostic.Core.Validation;
 using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.Infrastructure.Settings;
+using NetworkDiagnostic.Monitoring;
 
 namespace NetworkDiagnostic.GUI.ViewModels;
 
@@ -16,16 +17,15 @@ public partial class SettingsViewModel : ObservableObject
     private readonly ISessionStore _sessions;
     private readonly IUiNotifier _notifier;
     private readonly INotificationService _notifications;
-    private readonly TelegramStatusService _telegramStatus;
     private readonly AppDiagnosticsLog? _diagnostics;
 
     public SettingsViewModel(ISettingsService settings, ISessionStore sessions,
         IUiNotifier notifier,
-        INotificationService notifications, TelegramStatusService telegramStatus,
+        INotificationService notifications,
         AppDiagnosticsLog? diagnostics = null)
     {
         _settings = settings; _sessions = sessions; _notifier = notifier;
-        _notifications = notifications; _telegramStatus = telegramStatus;
+        _notifications = notifications;
         _diagnostics = diagnostics;
         // v2.2.0: the last real/test notification attempt is shown in the
         // notifications section and kept live as attempts complete.
@@ -61,12 +61,9 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _dashboardPort = 8787;
     [ObservableProperty] private bool _requireDashboardToken = true;
     [ObservableProperty] private bool _dashboardAllowLan;
-    [ObservableProperty] private bool _telegramStatusCommandsEnabled;
     /// <summary>Last notification attempt summary (v2.2.0, A2), from
     /// INotificationService.LastAttempt; refreshed on load and on AttemptCompleted.</summary>
     [ObservableProperty] private string _lastNotificationAttemptText = "";
-    /// <summary>Telegram /status service state (v2.2.0, A2): running, last poll, last error.</summary>
-    [ObservableProperty] private string _telegramStatusText = "";
     [ObservableProperty] private bool _floatingWidgetEnabled;
     [ObservableProperty] private int _topologyRediscoverySeconds = 120;
     [ObservableProperty] private string _dashboardShareUrl = "";
@@ -75,17 +72,6 @@ public partial class SettingsViewModel : ObservableObject
     public string[] DashboardLanguages { get; } = ["en", "fa"];
     [ObservableProperty] private bool _checkUpdatesOnStart = true;
     [ObservableProperty] private bool _notificationsEnabled;
-    [ObservableProperty] private bool _telegramEnabled;
-    [ObservableProperty] private string _telegramBotToken = "";
-    [ObservableProperty] private string _telegramChatId = "";
-    [ObservableProperty] private bool _smtpEnabled;
-    [ObservableProperty] private string _smtpHost = "";
-    [ObservableProperty] private int _smtpPort = 587;
-    [ObservableProperty] private bool _smtpUseSsl = true;
-    [ObservableProperty] private string _smtpUsername = "";
-    [ObservableProperty] private string _smtpPassword = "";
-    [ObservableProperty] private string _smtpFrom = "";
-    [ObservableProperty] private string _smtpTo = "";
     [ObservableProperty] private string _internetProbeHost = "1.1.1.1";
     [ObservableProperty] private string _dnsProbeHost = "cloudflare.com";
     [ObservableProperty] private string _httpProbeUrl = "https://www.cloudflare.com";
@@ -132,6 +118,9 @@ public partial class SettingsViewModel : ObservableObject
     public string[] SchedulingRunKinds { get; } = ["Quick", "Full"];
     [ObservableProperty] private int _alertRepeatMinutes;
     [ObservableProperty] private bool _soundOnAlert;
+    /// <summary>Desktop (tray balloon) notifications for important alerts
+    /// (v2.6.0, Phase 3 item 5); default ON in NotificationSettings.</summary>
+    [ObservableProperty] private bool _desktopNotificationsEnabled = true;
     /// <summary>Editor for the first maintenance window (v1.9.0); additional
     /// windows authored in settings.json are preserved verbatim on save.</summary>
     [ObservableProperty] private string _maintenanceStart = "";
@@ -141,6 +130,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _weeklyReportEnabled;
     [ObservableProperty] private string _weeklyReportDay = "Monday";
     [ObservableProperty] private string _weeklyReportTime = "08:00";
+    [ObservableProperty] private string _weeklyReportOutputFolder = "";
     public string[] WeekDays { get; } = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
     [ObservableProperty] private string _dashboardStatus = "";
 
@@ -197,8 +187,6 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (SelectedSnmpDevice is not null) SnmpDeviceEdits.Remove(SelectedSnmpDevice);
     }
-    [ObservableProperty] private bool _pluginsEnabled;
-    [ObservableProperty] private string _pluginsFolder = "plugins";
     [ObservableProperty] private int _purgeDays = 30;
     [ObservableProperty] private string _settingsPath = "";
 
@@ -217,7 +205,6 @@ public partial class SettingsViewModel : ObservableObject
         DeviceWatchEnabled = s.DeviceWatchEnabled;
         RequireDashboardToken = s.RequireDashboardToken;
         DashboardAllowLan = s.DashboardAllowLan;
-        TelegramStatusCommandsEnabled = s.TelegramStatusCommandsEnabled;
         FloatingWidgetEnabled = s.FloatingWidgetEnabled;
         TopologyRediscoverySeconds = s.TopologyRediscoverySeconds;
         DashboardLanguage = string.Equals(s.DashboardLanguage, "fa", StringComparison.OrdinalIgnoreCase) ? "fa" : "en";
@@ -255,17 +242,15 @@ public partial class SettingsViewModel : ObservableObject
         WeeklyReportEnabled = wr.Enabled;
         WeeklyReportDay = WeekDays.Contains(wr.Day) ? wr.Day : "Monday";
         WeeklyReportTime = wr.Time;
+        WeeklyReportOutputFolder = wr.OutputFolder ?? "";
         var firstWindow = s.MaintenanceWindows is { Count: > 0 } ? s.MaintenanceWindows[0] : null;
         MaintenanceStart = firstWindow?.Start ?? "";
         MaintenanceEnd = firstWindow?.End ?? "";
         MaintenanceDays = firstWindow is null ? "" : string.Join(", ", firstWindow.Days);
         var n = s.Notifications ?? new NotificationSettings();
         SoundOnAlert = n.SoundOnAlert;
-        NotificationsEnabled = n.Enabled; TelegramEnabled = n.TelegramEnabled;
-        TelegramBotToken = n.TelegramBotToken; TelegramChatId = n.TelegramChatId;
-        SmtpEnabled = n.SmtpEnabled; SmtpHost = n.SmtpHost; SmtpPort = n.SmtpPort;
-        SmtpUseSsl = n.SmtpUseSsl; SmtpUsername = n.SmtpUsername; SmtpPassword = n.SmtpPassword;
-        SmtpFrom = n.SmtpFrom; SmtpTo = n.SmtpTo;
+        DesktopNotificationsEnabled = n.DesktopNotificationsEnabled;
+        NotificationsEnabled = n.Enabled;
         Theme = string.Equals(s.Theme, "Light", StringComparison.OrdinalIgnoreCase) ? "Light" : "Dark";
         GuiLanguage = string.Equals(s.GuiLanguage, "fa", StringComparison.OrdinalIgnoreCase) ? "fa" : "en";
         GeoIpEndpoint = s.GeoIpEndpoint ?? "";
@@ -312,12 +297,9 @@ public partial class SettingsViewModel : ObservableObject
             });
         }
         SelectedSnmpDevice = SnmpDeviceEdits.Count > 0 ? SnmpDeviceEdits[0] : null;
-        var pl = s.Plugins ?? new PluginSettings();
-        PluginsEnabled = pl.Enabled; PluginsFolder = pl.Folder;
         SettingsPath = _settings.SettingsFilePath;
         RefreshDashboardStatus();
         RefreshNotificationStatus();
-        RefreshTelegramStatusText();
     }
 
     /// <summary>Rebuilds the "last notification attempt" line (v2.2.0) from the
@@ -351,21 +333,6 @@ public partial class SettingsViewModel : ObservableObject
             detail);
     }
 
-    /// <summary>Rebuilds the Telegram /status state line (v2.2.0) from the live service.</summary>
-    private void RefreshTelegramStatusText()
-    {
-        var none = LocalizationService.Get("Str.Vm.Settings.None", "none");
-        TelegramStatusText = _telegramStatus.IsRunning
-            ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.TelegramRunning",
-                    "Telegram /status: running — last poll {0}, last error: {1}"),
-                _telegramStatus.LastPollUtc?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture)
-                    ?? LocalizationService.Get("Str.Vm.Settings.Never", "never"),
-                _telegramStatus.LastError ?? none)
-            : string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.TelegramStopped",
-                    "Telegram /status: not running — last error: {0}"),
-                _telegramStatus.LastError ?? none);
-    }
-
     private AppSettings BuildSettings() => new()
     {
         Theme = Theme, PingCount = PingCount, PingTimeoutMs = PingTimeoutMs, PingIntervalMs = PingIntervalMs,
@@ -380,7 +347,6 @@ public partial class SettingsViewModel : ObservableObject
         DeviceWatchEnabled = DeviceWatchEnabled,
         DashboardPort = DashboardPort, RequireDashboardToken = RequireDashboardToken,
         DashboardAllowLan = DashboardAllowLan,
-        TelegramStatusCommandsEnabled = TelegramStatusCommandsEnabled,
         FloatingWidgetEnabled = FloatingWidgetEnabled,
         TopologyRediscoverySeconds = TopologyRediscoverySeconds,
         DashboardWidgetOrder = _settings.Current.DashboardWidgetOrder ?? [],
@@ -406,6 +372,7 @@ public partial class SettingsViewModel : ObservableObject
         WeeklyReport = new WeeklyReportSettings
         {
             Enabled = WeeklyReportEnabled, Day = WeeklyReportDay, Time = WeeklyReportTime,
+            OutputFolder = WeeklyReportOutputFolder.Trim(),
             // Runtime state owned by the sender service — preserve it verbatim.
             LastSentWeekKey = _settings.Current.WeeklyReport?.LastSentWeekKey
         },
@@ -436,16 +403,12 @@ public partial class SettingsViewModel : ObservableObject
         },
         SnmpDevices = BuildSnmpDevices(),
         SnmpPollSeconds = _settings.Current.SnmpPollSeconds,
-        Plugins = new PluginSettings { Enabled = PluginsEnabled, Folder = PluginsFolder.Trim() },
         Notifications = new NotificationSettings
         {
-            Enabled = NotificationsEnabled, SoundOnAlert = SoundOnAlert, TelegramEnabled = TelegramEnabled,
-            TelegramBotToken = TelegramBotToken, TelegramChatId = TelegramChatId,
+            Enabled = NotificationsEnabled, SoundOnAlert = SoundOnAlert,
+            DesktopNotificationsEnabled = DesktopNotificationsEnabled,
             WebhookEnabled = WebhookEnabled, WebhookUrl = WebhookUrl.Trim(),
-            WebhookFormat = Enum.TryParse<WebhookFormat>(WebhookFormat, ignoreCase: true, out var wf) ? wf : Core.Options.WebhookFormat.Generic,
-            SmtpEnabled = SmtpEnabled, SmtpHost = SmtpHost, SmtpPort = SmtpPort,
-            SmtpUseSsl = SmtpUseSsl, SmtpUsername = SmtpUsername, SmtpPassword = SmtpPassword,
-            SmtpFrom = SmtpFrom, SmtpTo = SmtpTo
+            WebhookFormat = Enum.TryParse<WebhookFormat>(WebhookFormat, ignoreCase: true, out var wf) ? wf : Core.Options.WebhookFormat.Generic
         }
     };
 
@@ -588,15 +551,11 @@ public partial class SettingsViewModel : ObservableObject
         await dashboard.StopAsync();
         if (DashboardEnabled) await dashboard.StartAsync();
         RefreshDashboardStatus();
-        // v2.1.0 live toggles: Telegram /status polling and the floating widget
-        // follow the saved switches without an app restart.
-        var telegramStatus = App.GetService<TelegramStatusService>();
-        if (TelegramStatusCommandsEnabled) telegramStatus.Start();
-        else _ = telegramStatus.StopAsync();
+        // v2.1.0 live toggle: the floating widget follows the saved switch
+        // without an app restart.
         var widget = App.GetService<FloatingWidgetService>();
         if (FloatingWidgetEnabled) widget.Show(); else widget.Hide();
         _ = SyncTaskSchedulerAsync();
-        RefreshTelegramStatusText();
         RefreshNotificationStatus();
         SaveStatusText = LocalizationService.Get("Str.Vm.Settings.Saved", "Settings saved.");
         // v2.3.0: a profile gateway that is a public host / the Internet
@@ -614,6 +573,23 @@ public partial class SettingsViewModel : ObservableObject
         if (droppedBlankHosts > 0)
             SaveStatusText += string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.DroppedBlankHosts",
                 " {0} target row(s) with an empty Host were dropped."), droppedBlankHosts);
+        // v2.6.0 (Phase 0, item 6): when a multi-target session is live, the
+        // saved multi-target settings are applied to it by MonitoringViewModel
+        // (restart with the new targets/interval, or stop when disabled) —
+        // say so in the save result instead of leaving the user unsure
+        // whether the running session picked the changes up. Best-effort:
+        // the settings are already saved either way.
+        try
+        {
+            if (App.GetService<MultiTargetMonitor>().State != MonitoringState.Stopped)
+                SaveStatusText += LocalizationService.Get("Str.Vm.Settings.MultiTargetLiveApply",
+                    " Multi-target monitoring is running: the new multi-target settings are applied to the live session (it restarts with the new targets).");
+        }
+        catch (Exception ex)
+        {
+            _diagnostics?.Add(DiagnosticsCategories.MultiTarget,
+                $"Multi-target live-apply check after save failed: {ex.GetType().Name}: {ex.Message}");
+        }
         _notifier.ShowToast(SaveStatusText, "Good");
         _notifier.SetStatus(SaveStatusText);
     }
@@ -692,11 +668,8 @@ public partial class SettingsViewModel : ObservableObject
                 : string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Settings.RealAlertsBlocked",
                     "Real alerts blocked: {0}"), string.Join("; ", reasons));
             var unsaved = onScreen.Enabled != saved.Enabled
-                || onScreen.TelegramEnabled != saved.TelegramEnabled
-                || !string.Equals(onScreen.TelegramBotToken, saved.TelegramBotToken, StringComparison.Ordinal)
-                || !string.Equals(onScreen.TelegramChatId, saved.TelegramChatId, StringComparison.Ordinal)
                 || onScreen.WebhookEnabled != saved.WebhookEnabled
-                || onScreen.SmtpEnabled != saved.SmtpEnabled;
+                || !string.Equals(onScreen.WebhookUrl, saved.WebhookUrl, StringComparison.Ordinal);
             if (unsaved)
                 verdict += LocalizationService.Get("Str.Vm.Settings.RealAlertsUnsaved",
                     " (the verdict uses the SAVED settings — the values on screen are not saved yet)");
@@ -729,6 +702,14 @@ public partial class SettingsViewModel : ObservableObject
     {
         var folder = DialogService.PickFolder("Select report output folder");
         if (folder is not null) ReportDirectory = folder;
+    }
+
+    [RelayCommand]
+    private void PickWeeklyReportFolder()
+    {
+        var folder = DialogService.PickFolder(
+            LocalizationService.Get("Str.Settings.WeeklyReportFolderTitle", "Select weekly report folder"));
+        if (folder is not null) WeeklyReportOutputFolder = folder;
     }
 
     private void RefreshDashboardStatus()
@@ -778,7 +759,7 @@ public partial class SettingsViewModel : ObservableObject
         if (password is null) return;
         try
         {
-            System.IO.File.WriteAllText(path, SettingsTransfer.Export(_settings.Current, password));
+            System.IO.File.WriteAllText(path, SettingsTransfer.Export(_settings.Current, password), System.Text.Encoding.UTF8);
             _notifier.ShowToast("Settings exported (password-protected).", "Good");
         }
         catch (Exception ex) { DialogService.Error("Export failed: " + ex.Message); }
@@ -795,20 +776,32 @@ public partial class SettingsViewModel : ObservableObject
         if (password is null) return;
         try
         {
-            var imported = SettingsTransfer.Import(System.IO.File.ReadAllText(path), password);
+            var imported = SettingsTransfer.Import(
+                System.IO.File.ReadAllText(path, System.Text.Encoding.UTF8), password);
             if (!DialogService.Confirm("Replace ALL current settings with the imported ones?", "Import settings")) return;
             var result = _settings.Save(imported);
             if (!result.Valid) { DialogService.Warning(result.Error, "Invalid settings"); return; }
             LoadFromSettings();
             _notifier.ShowToast("Settings imported.", "Good");
         }
-        catch (Exception ex) { DialogService.Error("Import failed: " + ex.Message); }
+        catch (Exception ex)
+        {
+            // v2.6.0 (item 4): ONE clear localized error for any corrupt /
+            // invalid / wrong-password file; the technical detail goes to
+            // the Diagnostics Log instead of the user-facing message.
+            _diagnostics?.Add(DiagnosticsCategories.Service,
+                "Settings import failed: " + ex.GetType().Name + ": " + ex.Message);
+            DialogService.Error(
+                LocalizationService.Get("Str.Settings.ImportInvalidFile",
+                    "The selected file is not a valid settings export, or the password is wrong. No settings were changed."),
+                LocalizationService.Get("Str.Settings.ImportTitle", "Import settings"));
+        }
     }
 
     /// <summary>Collects a one-click support bundle (v1.9.0): redacted settings,
     /// environment info, the newest log file and a database backup, zipped into
     /// the Exports folder. Credentials never leave the machine inside it — the
-    /// settings copy has both secrets replaced with a marker.</summary>
+    /// settings copy has its secret replaced with a marker.</summary>
     [RelayCommand]
     private async Task CollectSupportBundleAsync()
     {
@@ -827,8 +820,7 @@ public partial class SettingsViewModel : ObservableObject
                     ?? new AppSettings();
                 if (redacted.Notifications is not null)
                 {
-                    if (redacted.Notifications.TelegramBotToken.Length > 0) redacted.Notifications.TelegramBotToken = "***redacted***";
-                    if (redacted.Notifications.SmtpPassword.Length > 0) redacted.Notifications.SmtpPassword = "***redacted***";
+                    if (redacted.Notifications.WebhookUrl.Length > 0) redacted.Notifications.WebhookUrl = "***redacted***";
                 }
                 await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(staging, "settings-redacted.json"),
                     System.Text.Json.JsonSerializer.Serialize(redacted, AppSettings.JsonOptions));

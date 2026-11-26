@@ -24,7 +24,25 @@ public partial class TrafficInspectorPage : UserControl
         // is a singleton, so the subscription must not leak).
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+        // v2.6.0 keyboard shortcuts (also named in the button tooltips):
+        // Ctrl+Space toggles the coherent pause, Ctrl+L clears the buffer.
+        PreviewKeyDown += OnPreviewKeyDown;
         if (IsLoaded) OnLoaded(this, new RoutedEventArgs());
+    }
+
+    private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (!System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Control)) return;
+        if (e.Key == System.Windows.Input.Key.Space)
+        {
+            _viewModel.TogglePauseCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == System.Windows.Input.Key.L)
+        {
+            _viewModel.ClearBufferCommand.Execute(null);
+            e.Handled = true;
+        }
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)

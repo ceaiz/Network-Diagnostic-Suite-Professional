@@ -78,6 +78,32 @@
             <!-- Sidebar -->
             <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource Brush.Sidebar}">
                 <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="10,10,10,0"
+                                Visibility="{Binding SidebarExpanded, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{DynamicResource Str.Search.Title}" FontSize="10.5" FontWeight="Bold"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" Margin="4,0,0,4"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Command="{Binding SearchGlobalCommand}"
+                                    Content="{DynamicResource Str.Search.Go}" Padding="8,2" Margin="6,0,0,0"/>
+                            <TextBox Text="{Binding GlobalSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="Global search"
+                                     ToolTip="{DynamicResource Str.Search.Placeholder}"/>
+                        </DockPanel>
+                        <ListBox ItemsSource="{Binding GlobalSearchResults}" MaxHeight="220" Margin="0,6,0,0"
+                                 SelectionChanged="GlobalSearchResults_SelectionChanged"
+                                 Visibility="{Binding HasGlobalSearchResults, Converter={StaticResource BoolToVis}}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="2">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Kind}" FontSize="10.5" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                                        <TextBlock Text="{Binding Detail}" FontSize="11" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource Brush.TextSecondary}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
                     <!-- Selection is by NavItem.Index (SelectedValue), not by view
                          position: the grouped view reorders items into their groups,
                          and the Traffic Inspector (index 12, "Analysis" group) does

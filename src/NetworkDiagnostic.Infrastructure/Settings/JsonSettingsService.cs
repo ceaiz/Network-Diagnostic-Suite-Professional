@@ -14,7 +14,7 @@ namespace NetworkDiagnostic.Infrastructure.Settings;
 /// <see cref="File.Replace"/>/<see cref="File.Move"/>), and unreadable or corrupt files
 /// fall back to defaults instead of crashing the app.
 ///
-/// Notification credentials (Telegram bot token, SMTP password) are never written
+/// Notification credentials (the webhook URL) are never written
 /// in plain text: on save they are DPAPI-protected via <see cref="SecretProtection"/>,
 /// and on load they are unprotected back into memory. A settings file written before
 /// v1.8.0 (plain-text secrets) is migrated automatically — the constructor re-saves
@@ -145,8 +145,6 @@ public sealed class JsonSettingsService : ISettingsService
     {
         if (settings.Notifications is { } n)
         {
-            n.TelegramBotToken = SecretProtection.Protect(n.TelegramBotToken);
-            n.SmtpPassword = SecretProtection.Protect(n.SmtpPassword);
             // v2.0.0: webhook URLs embed a token for Discord/Slack endpoints — protect like a password.
             n.WebhookUrl = SecretProtection.Protect(n.WebhookUrl);
         }
@@ -165,11 +163,7 @@ public sealed class JsonSettingsService : ISettingsService
         if (settings.Notifications is { } n)
         {
             _loadedLegacySecrets =
-                SecretProtection.IsLegacyPlaintext(n.TelegramBotToken) ||
-                SecretProtection.IsLegacyPlaintext(n.SmtpPassword) ||
                 SecretProtection.IsLegacyPlaintext(n.WebhookUrl);
-            n.TelegramBotToken = SecretProtection.Unprotect(n.TelegramBotToken);
-            n.SmtpPassword = SecretProtection.Unprotect(n.SmtpPassword);
             n.WebhookUrl = SecretProtection.Unprotect(n.WebhookUrl);
         }
         foreach (var device in settings.SnmpDevices)

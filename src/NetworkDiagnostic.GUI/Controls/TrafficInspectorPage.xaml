@@ -1,7 +1,18 @@
 <UserControl x:Class="NetworkDiagnostic.GUI.Controls.TrafficInspectorPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vis="clr-namespace:NetworkDiagnostic.Visualization.Controls;assembly=NetworkDiagnostic.Visualization">
+             xmlns:vis="clr-namespace:NetworkDiagnostic.Visualization.Controls;assembly=NetworkDiagnostic.Visualization"
+             xmlns:vm="clr-namespace:NetworkDiagnostic.GUI.ViewModels">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <HierarchicalDataTemplate DataType="{x:Type vm:DissectionTreeNode}" ItemsSource="{Binding Children}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding DisplayText}"/>
+                <TextBlock Text="{Binding RangeText}" Margin="8,0,0,0"
+                           Foreground="{DynamicResource Brush.TextSecondary}"/>
+            </StackPanel>
+        </HierarchicalDataTemplate>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -22,6 +33,13 @@
                 <CheckBox IsChecked="{Binding IsPaused}" Content="{DynamicResource Str.Pause}" Margin="10,0,0,0"
                           VerticalAlignment="Center" AutomationProperties.Name="Pause packet list"
                           ToolTip="{DynamicResource Str.Traffic.PauseToolTip}"/>
+                <Button Command="{Binding OpenPcapNgCommand}" Content="{DynamicResource Str.Traffic.OpenPcapNg}" Margin="10,0,4,0"
+                        AutomationProperties.Name="Open pcapng file"/>
+                <Button Command="{Binding SavePcapNgCommand}" Content="{DynamicResource Str.Traffic.SavePcapNg}" Margin="4,0"
+                        AutomationProperties.Name="Save buffer as pcapng"/>
+                <Button Command="{Binding ClearBufferCommand}" Content="{DynamicResource Str.Traffic.ClearBuffer}" Margin="4,0,0,0"
+                        ToolTip="{DynamicResource Str.Traffic.ClearBufferToolTip}"
+                        AutomationProperties.Name="Clear packet buffer"/>
             </StackPanel>
         </DockPanel>
         <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
@@ -32,61 +50,191 @@
                            Foreground="{DynamicResource Brush.TextSecondary}"/>
             </StackPanel>
         </Border>
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,10" VerticalAlignment="Center">
-            <TextBlock Text="{DynamicResource Str.Traffic.FilterProtocol}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <ComboBox ItemsSource="{Binding ProtocolFilterOptions}" SelectedIndex="{Binding SelectedProtocolFilterIndex}"
-                      Width="130" VerticalAlignment="Center" AutomationProperties.Name="Filter by protocol"/>
-            <TextBlock Text="{DynamicResource Str.Traffic.FilterProcess}" VerticalAlignment="Center" Margin="14,0,6,0"/>
-            <ComboBox ItemsSource="{Binding ProcessFilterOptions}" SelectedItem="{Binding SelectedProcessFilter}"
-                      Width="170" VerticalAlignment="Center" AutomationProperties.Name="Filter by process"/>
-            <TextBlock Text="{DynamicResource Str.Traffic.FilterAddress}" VerticalAlignment="Center" Margin="14,0,6,0"/>
-            <TextBox Text="{Binding AddressFilterText, UpdateSourceTrigger=PropertyChanged}" Width="150"
-                     VerticalContentAlignment="Center" AutomationProperties.Name="Filter by IP address text"/>
-            <Button Command="{Binding ExportCsvCommand}" Content="{DynamicResource Str.Traffic.ExportCsv}" Margin="14,0,0,0"/>
-            <TextBlock Text="{Binding FilterSummary}" VerticalAlignment="Center" Margin="12,0,0,0"
-                       Foreground="{DynamicResource Brush.TextSecondary}"/>
+        <StackPanel Grid.Row="2" Margin="0,0,0,10">
+            <WrapPanel VerticalAlignment="Center">
+                <TextBlock Text="{DynamicResource Str.Traffic.FilterProtocol}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox ItemsSource="{Binding ProtocolFilterOptions}" SelectedIndex="{Binding SelectedProtocolFilterIndex}"
+                          Width="130" VerticalAlignment="Center" AutomationProperties.Name="Filter by protocol"/>
+                <TextBlock Text="{DynamicResource Str.Traffic.FilterProcess}" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                <ComboBox ItemsSource="{Binding ProcessFilterOptions}" SelectedItem="{Binding SelectedProcessFilter}"
+                          Width="170" VerticalAlignment="Center" AutomationProperties.Name="Filter by process"/>
+                <TextBlock Text="{DynamicResource Str.Traffic.FilterAddress}" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                <TextBox Text="{Binding AddressFilterText, UpdateSourceTrigger=PropertyChanged}" Width="150"
+                         VerticalContentAlignment="Center" AutomationProperties.Name="Filter by address or application text"/>
+                <Button Command="{Binding ExportCsvCommand}" Content="{DynamicResource Str.Traffic.ExportCsv}" Margin="14,0,0,0"/>
+                <Button Command="{Binding CopyPacketDetailsCommand}" Content="{DynamicResource Str.Traffic.CopyDetails}" Margin="8,0,0,0"
+                        AutomationProperties.Name="Copy selected packet details"/>
+                <TextBlock Text="{Binding FilterSummary}" VerticalAlignment="Center" Margin="12,0,0,0"
+                           Foreground="{DynamicResource Brush.TextSecondary}"/>
+            </WrapPanel>
+            <WrapPanel VerticalAlignment="Center" Margin="0,8,0,0">
+                <TextBlock Text="{DynamicResource Str.Traffic.QuickFilters}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <Button Command="{Binding ApplyAppFilterCommand}" CommandParameter="Dns"
+                        Content="{DynamicResource Str.Traffic.ChipDns}" Margin="0,0,4,0"
+                        AutomationProperties.Name="Show DNS packets only"/>
+                <Button Command="{Binding ApplyAppFilterCommand}" CommandParameter="Http"
+                        Content="{DynamicResource Str.Traffic.ChipHttp}" Margin="4,0"
+                        AutomationProperties.Name="Show HTTP packets only"/>
+                <Button Command="{Binding ApplyAppFilterCommand}" CommandParameter="Tls"
+                        Content="{DynamicResource Str.Traffic.ChipTls}" Margin="4,0"
+                        AutomationProperties.Name="Show TLS packets only"/>
+                <Button Command="{Binding ApplySelectedProcessChipCommand}"
+                        Content="{DynamicResource Str.Traffic.ChipSelectedProcess}" Margin="4,0,0,0"
+                        AutomationProperties.Name="Filter by the selected packet's process"/>
+                <TextBlock Text="{Binding ActiveChipText}" VerticalAlignment="Center" Margin="12,0,0,0"
+                           Foreground="{DynamicResource Brush.Accent}"/>
+                <TextBlock Text="{Binding ConversationFilterSummary}" VerticalAlignment="Center" Margin="12,0,0,0"
+                           Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <Button Command="{Binding ClearConversationFilterCommand}"
+                        Content="{DynamicResource Str.Traffic.ClearConversationFilter}" Margin="8,0,0,0"
+                        AutomationProperties.Name="Clear the conversation filter"/>
+            </WrapPanel>
         </StackPanel>
         <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="380"/>
             </Grid.ColumnDefinitions>
-            <Grid Grid.Column="0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="190"/>
-                </Grid.RowDefinitions>
-                <ListView Grid.Row="0" ItemsSource="{Binding Packets}" SelectedItem="{Binding SelectedPacket}"
-                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                          ScrollViewer.CanContentScroll="True" AutomationProperties.Name="Live packet list">
-                    <ListView.View>
-                        <GridView>
-                            <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Time}" Width="86" DisplayMemberBinding="{Binding TimeText}"/>
-                            <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Source}" Width="168" DisplayMemberBinding="{Binding SourceText}"/>
-                            <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Destination}" Width="168" DisplayMemberBinding="{Binding DestinationText}"/>
-                            <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Protocol}" Width="72" DisplayMemberBinding="{Binding ProtocolText}"/>
-                            <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Length}" Width="60" DisplayMemberBinding="{Binding Length}"/>
-                            <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Process}" Width="130" DisplayMemberBinding="{Binding ProcessText}"/>
-                        </GridView>
-                    </ListView.View>
-                </ListView>
-                <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,12,0,0">
+            <TabControl Grid.Column="0">
+                <TabItem Header="{DynamicResource Str.Traffic.TabPackets}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="240"/>
+                        </Grid.RowDefinitions>
+                        <ListView Grid.Row="0" ItemsSource="{Binding Packets}" SelectedItem="{Binding SelectedPacket}"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                  ScrollViewer.CanContentScroll="True" AutomationProperties.Name="Live packet list">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Time}" Width="86" DisplayMemberBinding="{Binding TimeText}"/>
+                                    <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Source}" Width="150" DisplayMemberBinding="{Binding SourceText}"/>
+                                    <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Destination}" Width="150" DisplayMemberBinding="{Binding DestinationText}"/>
+                                    <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Protocol}" Width="64" DisplayMemberBinding="{Binding ProtocolText}"/>
+                                    <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Length}" Width="56" DisplayMemberBinding="{Binding Length}"/>
+                                    <GridViewColumn Header="{DynamicResource Str.Traffic.Col.Process}" Width="110" DisplayMemberBinding="{Binding ProcessText}"/>
+                                    <GridViewColumn Header="{DynamicResource Str.Traffic.Col.AppInfo}" Width="190" DisplayMemberBinding="{Binding AppInfoText}"/>
+                                </GridView>
+                            </ListView.View>
+                            <ListView.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{DynamicResource Str.Traffic.CopyDetails}"
+                                              Command="{Binding CopyPacketDetailsCommand}"/>
+                                    <MenuItem Header="{DynamicResource Str.Traffic.ChipSelectedProcess}"
+                                              Command="{Binding ApplySelectedProcessChipCommand}"/>
+                                </ContextMenu>
+                            </ListView.ContextMenu>
+                        </ListView>
+                        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,12,0,0">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                    <TextBlock Text="{DynamicResource Str.Traffic.Details}" Style="{StaticResource SectionLabel}"/>
+                                    <TextBlock Text="{Binding SelectedPacketSummary}" FontSize="12" Margin="0,4,0,0"
+                                               Foreground="{DynamicResource Brush.TextPrimary}"/>
+                                </StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="330"/>
+                                    </Grid.ColumnDefinitions>
+                                    <DataGrid Grid.Column="0" ItemsSource="{Binding DetailFields}" AutoGenerateColumns="False" IsReadOnly="True"
+                                              HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="{DynamicResource Str.Common.Name}" Binding="{Binding Name}" Width="200"/>
+                                            <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.Value}" Binding="{Binding Value}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <DockPanel Grid.Column="1" Margin="12,0,0,0">
+                                        <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Str.Traffic.Dissection}"
+                                                   Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                                        <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Str.Vm.Traffic.NoDissection}"
+                                                   TextWrapping="Wrap" FontSize="11.5"
+                                                   Foreground="{DynamicResource Brush.TextSecondary}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasDissection}" Value="False">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TreeView ItemsSource="{Binding DissectionTree}"
+                                                  Visibility="{Binding HasDissection, Converter={StaticResource BoolToVis}}"
+                                                  AutomationProperties.Name="Packet dissection tree"/>
+                                    </DockPanel>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="{DynamicResource Str.Traffic.TabConversations}">
                     <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                            <TextBlock Text="{DynamicResource Str.Traffic.Details}" Style="{StaticResource SectionLabel}"/>
-                            <TextBlock Text="{Binding SelectedPacketSummary}" FontSize="12" Margin="0,4,0,0"
-                                       Foreground="{DynamicResource Brush.TextPrimary}"/>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,8,0,8" VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource Str.Traffic.ConvFilter}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding ConversationSearchText, UpdateSourceTrigger=PropertyChanged}" Width="190"
+                                     VerticalContentAlignment="Center" AutomationProperties.Name="Filter conversations by text"/>
+                            <Button Command="{Binding RefreshConversationsNowCommand}" Content="{DynamicResource Str.Refresh}" Margin="10,0,0,0"/>
+                            <TextBlock Text="{DynamicResource Str.Traffic.ConvHint}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                       Foreground="{DynamicResource Brush.TextSecondary}"/>
                         </StackPanel>
-                        <DataGrid ItemsSource="{Binding DetailFields}" AutoGenerateColumns="False" IsReadOnly="True"
-                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                        <DataGrid ItemsSource="{Binding Conversations}" SelectedItem="{Binding SelectedConversation}"
+                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True"
+                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                  AutomationProperties.Name="Conversations list">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="{DynamicResource Str.Common.Name}" Binding="{Binding Name}" Width="220"/>
-                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.Value}" Binding="{Binding Value}" Width="*"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.Protocol}" Binding="{Binding ProtocolText}" Width="70" SortMemberPath="ProtocolText"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.EndpointA}" Binding="{Binding EndpointAText}" Width="*" SortMemberPath="EndpointAText"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.EndpointB}" Binding="{Binding EndpointBText}" Width="*" SortMemberPath="EndpointBText"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.PacketsAtoB}" Binding="{Binding PacketsAtoB}" Width="76"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.PacketsBtoA}" Binding="{Binding PacketsBtoA}" Width="76"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.BytesAtoB}" Binding="{Binding BytesAtoB}" Width="84"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.BytesBtoA}" Binding="{Binding BytesBtoA}" Width="84"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.TotalBytes}" Binding="{Binding TotalBytes}" Width="84"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.Duration}" Binding="{Binding DurationText}" Width="76" SortMemberPath="Conversation.Duration"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.Process}" Binding="{Binding ProcessText}" Width="110"/>
+                                <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.AppInfo}" Binding="{Binding AppProtocolText}" Width="70"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </DockPanel>
-                </Border>
-            </Grid>
+                </TabItem>
+                <TabItem Header="{DynamicResource Str.Traffic.TabStream}">
+                    <DockPanel Margin="0,8,0,0">
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <TextBlock Text="{Binding StreamTitle}" FontSize="12.5" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Brush.TextPrimary}"/>
+                            <TextBlock Text="{Binding StreamStatusText}" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Foreground="{DynamicResource Brush.TextSecondary}"/>
+                        </StackPanel>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0">
+                                <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Str.Traffic.StreamForward}"
+                                           Style="{StaticResource SectionLabel}" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,0,6"/>
+                                <TextBox Text="{Binding StreamForwardText, Mode=OneWay}" IsReadOnly="True"
+                                         FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto" AcceptsReturn="True"
+                                         Foreground="{DynamicResource Brush.Accent}"
+                                         AutomationProperties.Name="Stream payload from A to B"/>
+                            </DockPanel>
+                            <DockPanel Grid.Row="1" Margin="0,10,0,0">
+                                <TextBlock DockPanel.Dock="Top" Text="{DynamicResource Str.Traffic.StreamReverse}"
+                                           Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                                <TextBox Text="{Binding StreamReverseText, Mode=OneWay}" IsReadOnly="True"
+                                         FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto" AcceptsReturn="True"
+                                         Foreground="{DynamicResource Brush.TextPrimary}"
+                                         AutomationProperties.Name="Stream payload from B to A"/>
+                            </DockPanel>
+                        </Grid>
+                    </DockPanel>
+                </TabItem>
+            </TabControl>
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="12,0,0,0">
                 <StackPanel>
                     <vis:ChartView x:Name="ThroughputChart" MinHeight="190" Margin="0,0,0,10"/>

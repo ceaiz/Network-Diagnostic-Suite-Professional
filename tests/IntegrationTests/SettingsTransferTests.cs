@@ -14,8 +14,7 @@ public sealed class SettingsTransferTests
         InternetProbeHost = "9.9.9.9",
         Notifications = new NotificationSettings
         {
-            TelegramBotToken = "123:secret-token",
-            SmtpPassword = "smtp-secret"
+            WebhookUrl = "https://hooks.example.com/secret-token"
         }
     };
 
@@ -26,8 +25,7 @@ public sealed class SettingsTransferTests
         var imported = SettingsTransfer.Import(exported, "correct horse");
         Assert.Equal(9, imported.PingCount);
         Assert.Equal("9.9.9.9", imported.InternetProbeHost);
-        Assert.Equal("123:secret-token", imported.Notifications.TelegramBotToken);
-        Assert.Equal("smtp-secret", imported.Notifications.SmtpPassword);
+        Assert.Equal("https://hooks.example.com/secret-token", imported.Notifications.WebhookUrl);
     }
 
     [Fact]
@@ -35,7 +33,6 @@ public sealed class SettingsTransferTests
     {
         var exported = SettingsTransfer.Export(Sample(), "pw");
         Assert.DoesNotContain("secret-token", exported);
-        Assert.DoesNotContain("smtp-secret", exported);
     }
 
     [Fact]
@@ -58,6 +55,20 @@ public sealed class SettingsTransferTests
         var tampered = exported.Insert(valueQuote + 1, "AAAA");
         Assert.NotEqual(exported, tampered);
         Assert.Throws<InvalidDataException>(() => SettingsTransfer.Import(tampered, "pw"));
+    }
+
+    [Fact]
+    public void Import_with_out_of_range_values_is_rejected()
+    {
+        // v2.6.0 (item 4): a decryptable export whose values fail the same
+        // validation the settings service applies on save must be rejected.
+        var bad = Sample();
+        bad.PingCount = 0;
+        var exported = SettingsTransfer.Export(bad, "pw");
+        Assert.Throws<InvalidDataException>(() => SettingsTransfer.Import(exported, "pw"));
+        var check = SettingsTransfer.ValidateImported(bad);
+        Assert.False(check.Valid);
+        Assert.NotEqual("", check.Error);
     }
 
     [Fact]

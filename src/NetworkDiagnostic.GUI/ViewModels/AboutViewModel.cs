@@ -30,6 +30,8 @@ public partial class AboutViewModel : ObservableObject
     private UpdateCheckResult? _lastCheck;
     private string? _verifiedInstallerPath;
 
+    [ObservableProperty] private string _releaseNotesText = "";
+    [ObservableProperty] private bool _hasReleaseNotes;
     [ObservableProperty] private bool _hasUpdateAvailable;
     [ObservableProperty] private bool _canInstallUpdate;
     [ObservableProperty] private double _updateDownloadProgress;
@@ -104,6 +106,12 @@ public partial class AboutViewModel : ObservableObject
         var result = await _updates.CheckAsync();
         UpdateStatus = result.Message;
         _lastCheck = result;
+        // v2.6.0 (item 9): show the release notes BEFORE the user chooses
+        // to download/install; empty/missing notes degrade gracefully.
+        ReleaseNotesText = string.IsNullOrWhiteSpace(result.ReleaseNotes)
+            ? LocalizationService.Get("Str.About.NoReleaseNotes", "No release notes were published for this version.")
+            : result.ReleaseNotes.Trim();
+        HasReleaseNotes = result.HasUpdate;
         HasUpdateAvailable = result.HasUpdate;
         CanInstallUpdate = false;
         _verifiedInstallerPath = null;

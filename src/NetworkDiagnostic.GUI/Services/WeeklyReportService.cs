@@ -1,27 +1,34 @@
+using System.Globalization;
+using System.IO;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.Reporting;
+using NetworkDiagnostic.Reporting.Writers;
 
 namespace NetworkDiagnostic.GUI.Services;
 
 /// <summary>
-/// Sends the weekly uptime report email (v1.9.0). A 60-second tick checks the
+/// Generates the weekly uptime report (v1.9.0). A 60-second tick checks the
 /// pure <see cref="WeeklyReportPlanner"/>; when due, it merges the last
 /// 7 days of monitoring samples across all stored monitor sessions, computes
-/// the uptime summary and emails it through the SMTP channel. The week's key
-/// is persisted after the attempt — success or failure — so a broken SMTP
-/// server never causes a retry storm; the next week reports afresh. All
-/// faults are logged and swallowed, like the scheduled-diagnostics service.
+/// the uptime summary and builds the report body. v2.6.0 (Phase 3, item 6):
+/// the report is rendered as a PDF via the Reporting project's
+/// <see cref="PdfReportWriter"/> and saved to the user-chosen folder
+/// (WeeklyReportSettings.OutputFolder, falling back to the app report
+/// directory). It is saved locally only — never sent anywhere. The week's
+/// key is persisted after the attempt — success or failure — so a failure
+/// never causes a retry storm; the next week reports afresh. All faults are
+/// logged and swallowed, like the scheduled-diagnostics service.
 /// </summary>
 public sealed class WeeklyReportService : IDisposable
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(60);
 
     private readonly ISessionStore _sessions;
-    private readonly INotificationService _notifications;
     private readonly ISettingsService _settings;
     private readonly ILogger<WeeklyReportService> _logger;
     private CancellationTokenSource? _cts;
@@ -37,10 +44,10 @@ public sealed class WeeklyReportService : IDisposable
     }
     private Task? _loop;
 
-    public WeeklyReportService(ISessionStore sessions, INotificationService notifications,
+    public WeeklyReportService(ISessionStore sessions,
         ISettingsService settings, ILogger<WeeklyReportService> logger)
     {
-        _sessions = sessions; _notifications = notifications; _settings = settings; _logger = logger;
+        _sessions = sessions; _settings = settings; _logger = logger;
     }
 
     public void Start()
@@ -95,13 +102,19 @@ public sealed class WeeklyReportService : IDisposable
                 samples.AddRange(detail.MonitorSamples.Where(s => s.Timestamp >= since));
             }
             var uptime = UptimeCalculator.Compute(samples);
-            var subject = $"Weekly network uptime report — {uptime.InternetAvailabilityPercent:F2}% availability";
+            var subject = string.Create(CultureInfo.InvariantCulture,
+                $"Weekly network uptime report — {uptime.InternetAvailabilityPercent:F2}% availability");
             var body = BuildBody(uptime, since, nowLocal);
-            var result = await _notifications.SendEmailAsync(subject, body, ct);
-            if (result.Success)
-                _logger.LogInformation("Weekly uptime report emailed ({Samples} samples).", uptime.SampleCount);
-            else
-                _logger.LogWarning("Weekly uptime report email failed: {Errors}", string.Join(" ", result.Errors));
+            var document = BuildDocument(uptime, body, monitorSessions, since, nowLocal);
+            var folder = ResolveOutputFolder(weekly, settings);
+            Directory.CreateDirectory(folder);
+            var fileName = string.Create(CultureInfo.InvariantCulture,
+                $"weekly-report-{nowLocal:yyyy-MM-dd}.pdf");
+            var path = Path.Combine(folder, fileName);
+            await new PdfReportWriter().WriteAsync(document, path);
+            _logger.LogInformation(
+                "Weekly uptime report saved locally to {Path} ({Samples} samples): {Subject}",
+                path, uptime.SampleCount, subject);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -121,6 +134,42 @@ public sealed class WeeklyReportService : IDisposable
             }
             catch (Exception ex) { _logger.LogWarning(ex, "Could not persist the weekly report state."); }
         }
+    }
+
+    /// <summary>Builds the PDF document from the same computed data as the
+    /// text body: uptime summary plus the recent monitor sessions table.</summary>
+    internal static ReportDocument BuildDocument(UptimeSummary uptime, string body,
+        IReadOnlyList<SessionSummary> sessions, DateTimeOffset since, DateTimeOffset now)
+    {
+        var document = new ReportDocument
+        {
+            ReportType = "Weekly uptime",
+            Title = "Weekly network uptime report",
+            Subtitle = string.Create(CultureInfo.InvariantCulture,
+                $"Period: {since:yyyy-MM-dd HH:mm} to {now:yyyy-MM-dd HH:mm} (last 7 days)"),
+            GeneratedAt = now
+        };
+        document.HeaderFields.Add(("Internet availability",
+            string.Create(CultureInfo.InvariantCulture, $"{uptime.InternetAvailabilityPercent:F2}%")));
+        document.HeaderFields.Add(("Samples", uptime.SampleCount.ToString(CultureInfo.InvariantCulture)));
+        document.HeaderFields.Add(("Outages", uptime.OutageCount.ToString(CultureInfo.InvariantCulture)));
+        var rows = sessions.Select(s => (IReadOnlyList<string>)
+            [
+                s.Name,
+                s.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                s.SampleCount.ToString(CultureInfo.InvariantCulture),
+                s.EventCount.ToString(CultureInfo.InvariantCulture)
+            ]).ToList();
+        document.Sections.Add(new ReportSectionData("Uptime summary", body,
+            [new ReportTable("Recent monitor sessions",
+                ["Session", "Started", "Samples", "Events"], rows)]));
+        return document;
+    }
+
+    internal static string ResolveOutputFolder(WeeklyReportSettings weekly, AppSettings settings)
+    {
+        if (!string.IsNullOrWhiteSpace(weekly.OutputFolder)) return weekly.OutputFolder;
+        return OutputPaths.ExportsRoot(settings.ReportDirectory);
     }
 
     private static string BuildBody(UptimeSummary uptime, DateTimeOffset since, DateTimeOffset now)

@@ -16,6 +16,8 @@
                     <ComboBoxItem Content="Line" Tag="Line"/>
                     <ComboBoxItem Content="Area" Tag="Area"/>
                     <ComboBoxItem Content="Bar" Tag="Bar"/>
+                    <ComboBoxItem Content="Step" Tag="StepLine"/>
+                    <ComboBoxItem Content="Gauge" Tag="Gauge"/>
                 </ComboBox>
                 <Button Content="Reset zoom" Click="ResetZoom_Click" Height="24" Padding="8,2" Margin="0,0,4,0"
                         ToolTip="Reset zoom to fit all data"/>

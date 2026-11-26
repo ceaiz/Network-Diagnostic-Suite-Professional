@@ -12,6 +12,8 @@ using NetworkDiagnostic.Network;
 using NetworkDiagnostic.Visualization.Controls;
 using Xunit;
 using Xunit.Abstractions;
+using System.Globalization;
+using System.Text;
 
 namespace GuiPerformanceTests;
 
@@ -34,6 +36,22 @@ public sealed class RenderingPerformanceTests
     private readonly ITestOutputHelper _output;
 
     public RenderingPerformanceTests(ITestOutputHelper output) => _output = output;
+
+    // v2.6.0 (Phase 3, item 2): the measured lines are ALSO appended to a
+    // plain-text file in a deterministic location (the test assembly's output
+    // directory). In v2.5.0 the numbers lived only in test output inside the
+    // TRX, and the uploaded artifact retained only one project's TRX, so the
+    // INGEST / TICK / CHART RENDER lines were lost. CI uploads this file as
+    // its own artifact (gui-performance-results).
+    private static readonly string PerfFilePath =
+        Path.Combine(AppContext.BaseDirectory, "gui-performance.txt");
+
+    private void RecordPerfLine(string line)
+    {
+        _output.WriteLine(line);
+        File.AppendAllText(PerfFilePath,
+            line + Environment.NewLine, Encoding.UTF8);
+    }
 
     private sealed class StubNotifier : IUiNotifier
     {
@@ -115,7 +133,7 @@ public sealed class RenderingPerformanceTests
             }
             ingestWatch.Stop();
             var packetsPerSecond = flood / Math.Max(ingestWatch.Elapsed.TotalSeconds, 0.001);
-            _output.WriteLine($"INGEST: {flood} packets in {ingestWatch.Elapsed.TotalMilliseconds:F1} ms = {packetsPerSecond:F0} pkt/s");
+            RecordPerfLine($"INGEST: {flood} packets in {ingestWatch.Elapsed.TotalMilliseconds:F1} ms = {packetsPerSecond:F0} pkt/s");
 
             // Per-tick display work (what RefreshPackets + the chart snapshot
             // reads do every 500 ms / 1 s): snapshot 2000, filter, build the
@@ -144,7 +162,7 @@ public sealed class RenderingPerformanceTests
                 tickSamples.Add(watch.Elapsed.TotalMilliseconds);
             }
             var (avg, p95, max) = Stats(tickSamples);
-            _output.WriteLine($"TICK (snapshot+filter+rows+aggregator reads): avg {avg:F2} ms, p95 {p95:F2} ms, max {max:F2} ms over {tickSamples.Count} ticks");
+            RecordPerfLine($"TICK (snapshot+filter+rows+aggregator reads): avg {avg:F2} ms, p95 {p95:F2} ms, max {max:F2} ms over {tickSamples.Count} ticks");
             Assert.True(packetsPerSecond > 20_000, $"Ingest too slow: {packetsPerSecond:F0} pkt/s");
             Assert.True(p95 < 100, $"Tick p95 too slow: {p95:F2} ms");
         });
@@ -208,7 +226,7 @@ public sealed class RenderingPerformanceTests
             }
             window.Close();
             var (avg, p95, max) = Stats(samples);
-            _output.WriteLine($"CHART RENDER (4 Inspector charts, 60-point series, per 1 s tick): avg {avg:F2} ms, p95 {p95:F2} ms, max {max:F2} ms over {samples.Count} renders");
+            RecordPerfLine($"CHART RENDER (4 Inspector charts, 60-point series, per 1 s tick): avg {avg:F2} ms, p95 {p95:F2} ms, max {max:F2} ms over {samples.Count} renders");
             Assert.True(p95 < 250, $"Chart render p95 too slow: {p95:F2} ms");
 
             void RenderAll(int shift)
@@ -218,6 +236,32 @@ public sealed class RenderingPerformanceTests
                 protocolChart.SetPie("Protocol share (bytes)", ProtocolData());
                 destinationChart.SetBars("Top destinations (bytes)", "bytes", DestinationData());
             }
+        });
+    }
+
+    /// <summary>
+    /// v2.6.0 (Phase 3, item 10): startup proxy measurement. This is an
+    /// IN-PROCESS INITIALIZATION measurement — the time to construct the
+    /// startup-critical view-models/services — NOT a cold-start measurement
+    /// (no process launch, no window). The real process-start to
+    /// main-window-ready elapsed time is recorded at runtime by
+    /// StartupTimeline into the Diagnostics Log.
+    /// </summary>
+    [Fact]
+    public void StartupInitialization_ConstructsStartupCriticalViewModels()
+    {
+        RunOnSta(() =>
+        {
+            var watch = Stopwatch.StartNew();
+            using var capture = new LiveCaptureService();
+            using var inspector = new TrafficInspectorViewModel(
+                capture, new StubNotifier(), new AppDiagnosticsLog(), new StubSettings());
+            var settings = new StubSettings();
+            _ = settings.Load();
+            watch.Stop();
+            Assert.NotNull(inspector);
+            RecordPerfLine(string.Create(CultureInfo.InvariantCulture,
+                $"STARTUP INIT (in-process initialization, NOT cold start): {watch.Elapsed.TotalMilliseconds:F1} ms"));
         });
     }
 

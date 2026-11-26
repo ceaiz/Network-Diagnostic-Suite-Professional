@@ -12,5 +12,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetworkDiagnostic.Core\NetworkDiagnostic.Core.csproj" />
+    <!-- v2.6.0 (Phase 2): BaselineRepository / HistoryQueryRepository implement the
+         Analytics-defined IBaselineSource / IHistoryQuerySource contracts. -->
+    <ProjectReference Include="..\NetworkDiagnostic.Analytics\NetworkDiagnostic.Analytics.csproj" />
   </ItemGroup>
 </Project>

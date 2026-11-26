@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using NetworkDiagnostic.Core.Options;
+using NetworkDiagnostic.Core.Validation;
 
 namespace NetworkDiagnostic.Infrastructure.Settings;
 
@@ -96,8 +97,23 @@ public static class SettingsTransfer
         {
             throw new InvalidDataException("Wrong password or corrupted export.");
         }
-        return JsonSerializer.Deserialize<AppSettings>(plain, AppSettings.JsonOptions)
+        var imported = JsonSerializer.Deserialize<AppSettings>(plain, AppSettings.JsonOptions)
             ?? throw new InvalidDataException("The settings export contained no settings.");
+        // v2.6.0 (Phase 3, item 4): a decryptable file can still carry values
+        // no settings screen would accept (hand-edited / cross-version).
+        // Reject it here so every importer gets the same validation.
+        var validation = ValidateImported(imported);
+        if (!validation.Valid)
+            throw new InvalidDataException("The settings export is invalid: " + validation.Error);
+        return imported;
+    }
+
+    /// <summary>Validates imported settings with the same rules the settings
+    /// service applies on save (<see cref="InputValidator.ValidateSettings"/>).</summary>
+    public static (bool Valid, string Error) ValidateImported(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return InputValidator.ValidateSettings(settings);
     }
 
     private static (byte[] Key, byte[] MacKey) DeriveKeys(string password, byte[] salt)

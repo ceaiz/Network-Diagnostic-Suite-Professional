@@ -5,14 +5,14 @@
 #   .\install-service.ps1 -PublishDir <publish-dir>
 #
 # ── Service account caveats (read before choosing the account) ─────────────
-# * DPAPI CurrentUser secrets: the Telegram bot token, webhook URL and SNMP
+# * DPAPI CurrentUser secrets: the webhook URL and SNMP
 #   passwords in settings.json are DPAPI-protected for the Windows user who
 #   saved them in the GUI. A service running as LocalSystem (or any other
 #   account) CANNOT decrypt them and will read them as empty — notifications
-#   will silently have no usable channel. For Telegram/settings parity, run
+#   will silently have no usable channel. For settings parity, run
 #   the service under the SAME user account that runs the GUI (the -UserName
 #   parameter below; you will be prompted for that account's password), or
-#   accept that the service monitors and records but cannot send Telegram
+#   accept that the service monitors and records but cannot send webhook
 #   alerts.
 # * The service reads the GUI's own files (%AppData%\NetworkDiagnosticSuiteProfessional
 #   of the service account): under a different account that is a DIFFERENT

@@ -72,6 +72,10 @@ public sealed class DialogService
     public static bool Confirm(string message, string title = "Please confirm") =>
         MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
+    /// <summary>Copies text to the clipboard (v2.6.0: packet-details copy in
+    /// the Traffic Inspector goes through here so view models stay UI-free).</summary>
+    public static void SetClipboardText(string text) => System.Windows.Clipboard.SetText(text);
+
     public static string? PickOpenFile(string filter, string title = "Open file")
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = filter, Title = title };

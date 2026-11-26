@@ -21,7 +21,7 @@ To remove the service, run uninstall-service.ps1 from an elevated
 PowerShell. See the comments at the top of install-service.ps1 for the
 service-account caveats (run it under the same user account as the
 desktop app so it reads the same settings and database, and so
-DPAPI-protected secrets such as the Telegram bot token decrypt).
+DPAPI-protected secrets such as the webhook URL decrypt).
 
 ---
 

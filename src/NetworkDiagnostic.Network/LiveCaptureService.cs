@@ -408,12 +408,22 @@ public sealed class LiveCaptureService : IDisposable
     {
         // Copy: SharpPcap may reuse its internal buffer for the next packet.
         var copy = frame.ToArray();
+        // PacketDecoder.Decode already retained the raw frame bytes and the
+        // effective link kind on the packet (v2.6.0) — both capture backends
+        // funnel through here, so SharpPcap and the raw-socket fallback
+        // populate them identically.
         var packet = PacketDecoder.Decode(copy, kind, timestamp, IsLocalAddress);
         if (packet is null) return;
         string? processName = null;
         if (Attribution.TryGetProcess(packet, out _, out var name))
         {
             processName = name;
+        }
+        if (processName is not null)
+        {
+            // Store the attribution on the packet itself so conversation
+            // aggregation over a buffer snapshot can report the top process.
+            packet = packet with { ProcessName = processName };
         }
         Buffer.Add(packet);
         Aggregator.Observe(packet, processName);
