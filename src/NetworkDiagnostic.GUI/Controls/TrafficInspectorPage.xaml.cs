@@ -16,6 +16,14 @@ public partial class TrafficInspectorPage : UserControl
     public TrafficInspectorPage()
     {
         InitializeComponent();
+        // v2.9.0 (Part 0, item 3): stable chart identities (see
+        // ChartViewStateStore) so kind + range survive navigation.
+        ThroughputChart.StateKey = "Inspector.Throughput";
+        ProcessChart.StateKey = "Inspector.Process";
+        ProtocolChart.StateKey = "Inspector.Protocol";
+        DestinationChart.StateKey = "Inspector.Destination";
+        CountryChart.StateKey = "Inspector.Country";
+        HeatmapChart.StateKey = "Inspector.Heatmap";
         _viewModel = App.GetService<TrafficInspectorViewModel>();
         DataContext = _viewModel;
 
@@ -50,6 +58,9 @@ public partial class TrafficInspectorPage : UserControl
     {
         if (_subscribed) return;
         _subscribed = true;
+        // v2.9.0 (Part 0, item 2): while this page is not the visible
+        // section the view model skips its list/chart rebuilds entirely.
+        _viewModel.IsViewActive = true;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         RenderCharts();
     }
@@ -58,6 +69,7 @@ public partial class TrafficInspectorPage : UserControl
     {
         if (!_subscribed) return;
         _subscribed = false;
+        _viewModel.IsViewActive = false;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
     }
 

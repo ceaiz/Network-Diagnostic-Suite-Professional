@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetworkDiagnostic.Analytics;
@@ -48,6 +49,11 @@ public sealed class Worker : BackgroundService
     private DashboardHttpServer? _dashboard;
     private string? _dashboardCertThumbprint;
     private readonly SemaphoreSlim _dashboardSync = new(1, 1);
+    /// <summary>v2.9.0 (Part C, finding 15): serializes engine start/stop
+    /// and settings-change handling — StartEngineAsync was check-then-act,
+    /// so two concurrent dashboard "start" calls (or a settings race)
+    /// could both create sessions and leak an orphan session row.</summary>
+    private readonly SemaphoreSlim _engineSync = new(1, 1);
 
     // Live dashboard state, fed by the engine's SampleCollected and the event
     // repository's EventRecorded (mirrors MonitoringViewModel's running stats:
@@ -179,8 +185,14 @@ public sealed class Worker : BackgroundService
     {
         // Toggleable pieces follow a save immediately; the loops pick up the
         // rest (intervals, watcher, speed schedule) on their next cycle.
+        // v2.9.0 (finding 15): the whole handler runs under _engineSync so
+        // two rapid saves cannot interleave dashboard sync / multi-target
+        // apply / engine work against each other.
         _ = Task.Run(async () =>
         {
+            await _engineSync.WaitAsync();
+            try
+            {
             try { await SyncDashboardAsync(); }
             catch (Exception ex) { LogFailure(DiagnosticsCategories.Dashboard, "Dashboard sync", ex); }
             // v2.6.0 (Phase 2 GUI-wiring leftover): the running multi-target
@@ -200,6 +212,8 @@ public sealed class Worker : BackgroundService
                     await StartMultiTargetAsync();
             }
             catch (Exception ex) { LogFailure(DiagnosticsCategories.MultiTarget, "Multi-target settings apply", ex); }
+            }
+            finally { _engineSync.Release(); }
         });
     }
 
@@ -207,40 +221,53 @@ public sealed class Worker : BackgroundService
 
     private async Task StartEngineAsync(CancellationToken ct)
     {
-        if (_engine.State != MonitoringState.Stopped) return;
-        var settings = _settings.Current;
-        var config = MonitoringProfiles.Resolve(settings);
-        var gateway = config.GatewayTarget;
-        _sessionId = await _sessions.CreateSessionAsync(
-            $"Service monitor {DateTime.Now:yyyy-MM-dd HH:mm}", "monitor",
-            gateway is null ? "Gateway: auto (service)" : $"Gateway: {gateway} (service)");
-        await _engine.StartAsync(gateway,
-            config.IntervalSeconds ?? settings.MonitorIntervalSeconds,
-            config.LatencyWarningMs, config.LossWarningPercent, config.JitterWarningMs,
-            _sessionId,
-            new ProbeTargets
-            {
-                InternetHost = config.InternetHost,
-                DnsName = config.DnsName,
-                HttpUrl = config.HttpUrl
-            },
-            alertRepeatMinutes: settings.AlertRepeatMinutes,
-            alertsSuppressed: ts => MaintenanceSchedule.IsSuppressed(
-                TimeZoneInfo.ConvertTime(ts, TimeZoneInfo.Local), settings.MaintenanceWindows),
-            externalCt: ct);
-        Log(DiagnosticsCategories.Service, "Monitoring engine started (service session " + _sessionId + ").");
+        // v2.9.0 (finding 15): the state check, session creation and
+        // engine start are one serialized unit — concurrent callers can
+        // no longer both pass the check and orphan a session.
+        await _engineSync.WaitAsync(ct);
+        try
+        {
+            if (_engine.State != MonitoringState.Stopped) return;
+            var settings = _settings.Current;
+            var config = MonitoringProfiles.Resolve(settings);
+            var gateway = config.GatewayTarget;
+            _sessionId = await _sessions.CreateSessionAsync(
+                $"Service monitor {DateTime.Now:yyyy-MM-dd HH:mm}", "monitor",
+                gateway is null ? "Gateway: auto (service)" : $"Gateway: {gateway} (service)");
+            await _engine.StartAsync(gateway,
+                config.IntervalSeconds ?? settings.MonitorIntervalSeconds,
+                config.LatencyWarningMs, config.LossWarningPercent, config.JitterWarningMs,
+                _sessionId,
+                new ProbeTargets
+                {
+                    InternetHost = config.InternetHost,
+                    DnsName = config.DnsName,
+                    HttpUrl = config.HttpUrl
+                },
+                alertRepeatMinutes: settings.AlertRepeatMinutes,
+                alertsSuppressed: ts => MaintenanceSchedule.IsSuppressed(
+                    TimeZoneInfo.ConvertTime(ts, TimeZoneInfo.Local), settings.MaintenanceWindows),
+                externalCt: ct);
+            Log(DiagnosticsCategories.Service, "Monitoring engine started (service session " + _sessionId + ").");
+        }
+        finally { _engineSync.Release(); }
     }
 
     private async Task StopEngineAsync()
     {
-        if (_engine.State == MonitoringState.Stopped) return;
-        await _engine.StopAsync();
-        if (_sessionId > 0)
+        await _engineSync.WaitAsync();
+        try
         {
-            await _sessions.CompleteSessionAsync(_sessionId, null, "Service monitor session ended.");
-            _sessionId = 0;
+            if (_engine.State == MonitoringState.Stopped) return;
+            await _engine.StopAsync();
+            if (_sessionId > 0)
+            {
+                await _sessions.CompleteSessionAsync(_sessionId, null, "Service monitor session ended.");
+                _sessionId = 0;
+            }
+            Log(DiagnosticsCategories.Service, "Monitoring engine stopped.");
         }
-        Log(DiagnosticsCategories.Service, "Monitoring engine stopped.");
+        finally { _engineSync.Release(); }
     }
 
     private async Task StartMultiTargetAsync()
@@ -279,20 +306,27 @@ public sealed class Worker : BackgroundService
             if (_dashboard is { IsRunning: true }) return; // port/scheme changes need a service restart
 
             var port = settings.DashboardPort is >= 1024 and <= 65535 ? settings.DashboardPort : 8787;
+            var appData = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "NetworkDiagnosticSuiteProfessional");
             if (settings.DashboardUseHttps)
-            {
-                var appData = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "NetworkDiagnosticSuiteProfessional");
                 (_dashboardCertThumbprint, _) = DashboardCertificate.EnsureCertificate(appData);
-            }
+            // v2.9.0 (Part C, finding 1): the tokens used to be generated
+            // fresh here and then THROWN AWAY — with RequireDashboardToken
+            // on (the default) every /api/* and /events call in this host
+            // answered 401 forever, because nobody could ever learn the
+            // token. They are now persisted in the app-data directory,
+            // reused across restarts, and the browser URL is logged once
+            // at startup (the same credential model as the GUI's
+            // BrowserUrl).
+            var tokens = LoadOrCreateDashboardTokens(appData);
             var server = new DashboardHttpServer(new DashboardServerOptions
             {
                 Port = port,
                 UseHttps = settings.DashboardUseHttps,
                 RequireToken = settings.RequireDashboardToken,
-                AccessToken = DashboardHttpServer.GenerateAccessToken(),
-                ReadOnlyToken = DashboardHttpServer.GenerateAccessToken(),
+                AccessToken = tokens.Access,
+                ReadOnlyToken = tokens.ReadOnly,
                 AllowLanAccess = settings.DashboardAllowLan,
                 WebAppManifest = DashboardAssets.Manifest,
                 ServiceWorkerScript = DashboardAssets.ServiceWorker,
@@ -329,8 +363,52 @@ public sealed class Worker : BackgroundService
             }
             _dashboard = server;
             Log(DiagnosticsCategories.Dashboard, "Dashboard started at " + server.Url);
+            if (settings.RequireDashboardToken)
+            {
+                // The operator's only way in: the token URL, logged once
+                // (host log + diagnostics). Treat it like a password.
+                var browserUrl = server.Url + "?t=" + tokens.Access;
+                _logger.LogInformation("Dashboard browser URL (keep private): {BrowserUrl}", browserUrl);
+                Log(DiagnosticsCategories.Dashboard, "Dashboard browser URL (keep private): " + browserUrl);
+            }
         }
         finally { _dashboardSync.Release(); }
+    }
+
+    private sealed record DashboardTokensFile(string Access, string ReadOnly);
+
+    /// <summary>Loads the service host's persisted dashboard tokens, or
+    /// generates and persists a fresh pair (v2.9.0, finding 1). A
+    /// persistence failure is logged and the in-memory pair is still
+    /// used — the dashboard works for this run and the URL above says
+    /// what it is.</summary>
+    private (string Access, string ReadOnly) LoadOrCreateDashboardTokens(string appData)
+    {
+        var path = Path.Combine(appData, "dashboard-service-tokens.json");
+        try
+        {
+            if (File.Exists(path))
+            {
+                var stored = JsonSerializer.Deserialize<DashboardTokensFile>(File.ReadAllText(path));
+                if (stored is { Access.Length: >= 16, ReadOnly.Length: >= 16 })
+                    return (stored.Access, stored.ReadOnly);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogFailure(DiagnosticsCategories.Dashboard, "Dashboard token load", ex);
+        }
+        var fresh = (DashboardHttpServer.GenerateAccessToken(), DashboardHttpServer.GenerateAccessToken());
+        try
+        {
+            Directory.CreateDirectory(appData);
+            File.WriteAllText(path, JsonSerializer.Serialize(new DashboardTokensFile(fresh.Item1, fresh.Item2)));
+        }
+        catch (Exception ex)
+        {
+            LogFailure(DiagnosticsCategories.Dashboard, "Dashboard token persistence", ex);
+        }
+        return fresh;
     }
 
     private async Task StopDashboardAsync()

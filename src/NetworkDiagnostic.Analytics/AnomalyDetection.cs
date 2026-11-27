@@ -187,7 +187,7 @@ public sealed class AnomalyDetector
                 var escalated = state.Active with
                 {
                     Severity = AnomalySeverity.Critical,
-                    ObservedValue = value,
+                    ObservedValue = state.PeakObserved,
                     Threshold = criticalThreshold
                 };
                 state.Active = escalated;
@@ -197,12 +197,20 @@ public sealed class AnomalyDetector
         else
         {
             state.ConsecutiveBreaches = 0;
-            state.PeakObserved = 0;
             if (state.Active is { } active)
             {
                 state.Active = null;
-                emitted.Add(active with { EndedAt = sample.Timestamp });
+                // v2.9.0 (Part C, finding 24): PeakObserved was tracked
+                // but never read — the closing record kept the OPENING
+                // value, which the recovery message then reported as the
+                // "peak". Stamp the real peak before resetting it.
+                emitted.Add(active with
+                {
+                    EndedAt = sample.Timestamp,
+                    ObservedValue = Math.Max(active.ObservedValue, state.PeakObserved)
+                });
             }
+            state.PeakObserved = 0;
         }
     }
 
@@ -218,6 +226,11 @@ public sealed class AnomalyDetector
         {
             if (state.ConsecutiveBreaches == 0) state.FirstBreachAt = sample.Timestamp;
             state.ConsecutiveBreaches++;
+            // Finding 24: for a collapse the "peak" is the LOWEST value
+            // seen (the worst point of the collapse).
+            state.PeakObserved = state.ConsecutiveBreaches == 1
+                ? value
+                : Math.Min(state.PeakObserved, value);
             if (state.Active is null && state.ConsecutiveBreaches >= Math.Max(1, _options.ThroughputPersistenceRounds))
             {
                 var severity = value < criticalThreshold ? AnomalySeverity.Critical : AnomalySeverity.Warning;
@@ -234,8 +247,15 @@ public sealed class AnomalyDetector
             if (state.Active is { } active)
             {
                 state.Active = null;
-                emitted.Add(active with { EndedAt = sample.Timestamp });
+                emitted.Add(active with
+                {
+                    EndedAt = sample.Timestamp,
+                    ObservedValue = state.PeakObserved > 0
+                        ? Math.Min(active.ObservedValue, state.PeakObserved)
+                        : active.ObservedValue
+                });
             }
+            state.PeakObserved = 0;
         }
     }
 

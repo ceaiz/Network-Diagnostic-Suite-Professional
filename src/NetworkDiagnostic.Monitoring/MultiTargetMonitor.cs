@@ -184,7 +184,7 @@ public sealed class MultiTargetMonitor
         var usable = (settings.MonitorTargets ?? [])
             .Where(t => t is not null && !string.IsNullOrWhiteSpace(t.Host))
             .ToArray();
-        Tracker.RetainTargets(usable.Select(TargetStatusTracker.DisplayName));
+        Tracker.RetainTargets(usable);
         if (!settings.MultiTargetEnabled || usable.Length == 0) return true;
         await StartAsync(settings, externalCt);
         if (wasPaused) Pause();
@@ -222,6 +222,7 @@ public sealed class MultiTargetMonitor
             cts = _cts; loop = _loop;
             _paused = false;
         }
+        var drained = loop is null || loop.IsCompleted;
         if (cts is not null)
         {
             cts.Cancel();
@@ -237,15 +238,35 @@ public sealed class MultiTargetMonitor
                 }
                 catch (OperationCanceledException) { }
                 catch (ObjectDisposedException) { }
+                drained = loop.IsCompleted;
             }
         }
         lock (_sync)
         {
-            _cts = null;
-            _loop = null;
+            // v2.9.0 (Part C, finding 4): only clear the fields when they
+            // still belong to THIS loop — a watchdog/apply restart may
+            // already have installed a new loop, and clearing its fields
+            // here would orphan it (the old code cleared unconditionally).
+            if (ReferenceEquals(_cts, cts)) _cts = null;
+            if (ReferenceEquals(_loop, loop)) _loop = null;
         }
         // The linked CTS is owned by this monitor: dispose it once the loop has drained.
-        try { cts?.Dispose(); } catch (ObjectDisposedException) { }
+        // v2.9.0 (finding 4): the pre-fix code disposed the CTS even when
+        // the loop had NOT drained — the exact bug MonitoringEngine was
+        // fixed for in v2.5 — leaving a zombie loop probing on a disposed
+        // token while a fresh loop started beside it. Mirror the engine:
+        // dispose on drain, otherwise from the completion continuation.
+        if (drained)
+        {
+            try { cts?.Dispose(); } catch (ObjectDisposedException) { }
+        }
+        else if (cts is not null && loop is not null)
+        {
+            _ = loop.ContinueWith(static (_, state) =>
+            {
+                try { ((CancellationTokenSource)state!).Dispose(); } catch (ObjectDisposedException) { }
+            }, cts, TaskScheduler.Default);
+        }
         StateChanged?.Invoke(this, MonitoringState.Stopped);
     }
 

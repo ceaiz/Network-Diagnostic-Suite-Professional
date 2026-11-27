@@ -27,14 +27,30 @@ public partial class DashboardViewModel : ObservableObject
         _inventory = inventory; _ping = ping; _dns = dns; _http = http; _scorer = scorer;
         _settings = settings; _events = events; _eventRecorder = eventRecorder;
         _autoRefresh = settings.Current.DashboardAutoRefresh;
-        _eventRecorder.EventRecorded += async (_, e) =>
+        // v2.9.0 (Part C, finding 10): this was an async void lambda — a
+        // fault inside it (dispatcher shutting down, collection race)
+        // rethrew on the WPF synchronization context and surfaced as the
+        // app's "unexpected error" box. It is now a synchronous
+        // fire-and-forget handler with its own guard, the same pattern
+        // the monitoring handlers use.
+        _eventRecorder.EventRecorded += OnEventRecorded;
+    }
+
+    private void OnEventRecorded(object? sender, NetworkEvent e)
+    {
+        try
         {
-            await App.Current.Dispatcher.InvokeAsync(() =>
+            _ = App.Current.Dispatcher.InvokeAsync(() =>
             {
-                RecentEvents.Insert(0, new EventRow(e.Timestamp.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), e.SeverityName, e.CategoryName, e.Message));
-                while (RecentEvents.Count > 8) RecentEvents.RemoveAt(RecentEvents.Count - 1);
+                try
+                {
+                    RecentEvents.Insert(0, new EventRow(e.Timestamp.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), e.SeverityName, e.CategoryName, e.Message));
+                    while (RecentEvents.Count > 8) RecentEvents.RemoveAt(RecentEvents.Count - 1);
+                }
+                catch (Exception) { /* best-effort feed: a failed row insert must not fault the recorder's caller */ }
             });
-        };
+        }
+        catch (Exception) { /* dispatcher unavailable (shutdown): the feed is best-effort */ }
     }
 
     public ObservableCollection<StatItem> Stats { get; } = [];

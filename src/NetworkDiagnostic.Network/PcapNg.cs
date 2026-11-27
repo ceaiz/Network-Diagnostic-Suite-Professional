@@ -179,15 +179,41 @@ public static class PcapNgReader
     private const uint ByteOrderMagic = 0x1A2B3C4D;
     private static readonly byte[] SectionHeaderMagicBytes = [0x0A, 0x0D, 0x0D, 0x0A];
 
+    /// <summary>v2.9.0 (Part C, finding 17): the largest capture file
+    /// accepted for an offline open. The reader holds the file in memory;
+    /// without a cap a multi-GB file could exhaust the process.</summary>
+    public const long MaxFileBytes = 512L << 20; // 512 MB
+
     /// <summary>Reads all packets from a pcapng stream.</summary>
     /// <exception cref="PcapNgFormatException">The stream is not a well-formed pcapng file.</exception>
     public static IReadOnlyList<PcapNgPacket> Read(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        // Finding 17: one sized read into a single buffer (the old code
+        // copied the stream into a MemoryStream and then ToArray()'d it —
+        // two full copies), with the size cap enforced while reading so
+        // an oversized stream is rejected before it is fully buffered.
         byte[] bytes;
-        using (var copy = new MemoryStream())
+        if (stream.CanSeek)
         {
-            stream.CopyTo(copy);
+            if (stream.Length > MaxFileBytes)
+                throw new PcapNgFormatException(
+                    $"Capture file is too large to open (limit {MaxFileBytes >> 20} MB).");
+            bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+        }
+        else
+        {
+            using var copy = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                copy.Write(buffer, 0, read);
+                if (copy.Length > MaxFileBytes)
+                    throw new PcapNgFormatException(
+                        $"Capture file is too large to open (limit {MaxFileBytes >> 20} MB).");
+            }
             bytes = copy.ToArray();
         }
         return Parse(bytes);

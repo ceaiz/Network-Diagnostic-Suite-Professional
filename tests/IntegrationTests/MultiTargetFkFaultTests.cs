@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace IntegrationTests;
 
 /// <summary>
-/// v2.8.0 bug-museum item 26 — the owner-reported installed-2.7.0 fault
+/// v2.8.0 defect-archive item 26 — the owner-reported installed-2.7.0 fault
 /// "Multi-target monitor fault: SQLite Error 19: 'FOREIGN KEY constraint
 /// failed'." while the multi-target grid itself showed live targets fine.
 ///
@@ -69,11 +69,6 @@ public sealed class MultiTargetFkFaultTests : IDisposable
             return Task.FromResult(new PingResult(target, [], stats, DateTimeOffset.UtcNow));
         }
 
-        public async IAsyncEnumerable<PingResult> PingContinuousAsync(string target, int timeoutMs, int intervalMs,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
-        {
-            while (!ct.IsCancellationRequested) yield return await PingOnceAsync(target, timeoutMs, ct);
-        }
 
         public Task<bool> IsReachableAsync(string target, int timeoutMs, CancellationToken ct = default) =>
             Task.FromResult(!DownHosts.Contains(target));

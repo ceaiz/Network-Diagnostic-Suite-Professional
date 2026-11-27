@@ -19,15 +19,8 @@ public sealed class SnapshotSequenceGate
     /// <summary>Issues the sequence number for a newly taken snapshot.</summary>
     public long Next() => Interlocked.Increment(ref _issued);
 
-    /// <summary>The most recently issued sequence.</summary>
-    public long LatestIssued => Volatile.Read(ref _issued);
-
     /// <summary>The most recently applied sequence (0 = none).</summary>
     public long LastApplied => Volatile.Read(ref _applied);
-
-    /// <summary>True when <paramref name="sequence"/> is still the newest
-    /// issued sequence (no newer snapshot exists yet).</summary>
-    public bool IsCurrent(long sequence) => sequence == Volatile.Read(ref _issued);
 
     /// <summary>
     /// Marks <paramref name="sequence"/> as published and returns true, or

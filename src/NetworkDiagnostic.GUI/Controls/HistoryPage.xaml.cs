@@ -13,6 +13,7 @@ public partial class HistoryPage : UserControl
     public HistoryPage()
     {
         InitializeComponent();
+        SpeedChart.StateKey = "History.Speed"; // v2.9.0: survives navigation
         _viewModel = App.GetService<HistoryViewModel>();
         DataContext = _viewModel;
         Loaded += OnLoaded;

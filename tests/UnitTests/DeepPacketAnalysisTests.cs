@@ -504,6 +504,25 @@ public sealed class ConversationAndStreamTests
     }
 
     [Fact]
+    public void TcpStream_HugeSequenceGap_TruncatesInsteadOfAllocatingTheGap()
+    {
+        // v2.9.0 (Part C, finding 9): the gap between two segments used
+        // to be padded with new byte[gap] — two spoofed segments ~2 GB
+        // apart in sequence space attempted a multi-GB allocation.
+        // Reassembly now stops at an oversized gap.
+        byte[] Seg(uint seq, string text) => IPv4(6, TcpSeq(51000, 80, seq, Encoding.ASCII.GetBytes(text)), dst: "93.184.216.34");
+        var packets = new List<DecodedPacket>
+        {
+            DecodeRaw(Seg(1000, "Hello"), Base),
+            DecodeRaw(Seg(1000 + 50_000_000, "far"), Base.AddSeconds(1)), // 50 MB gap
+        };
+        var key = ConversationKey.FromPacket(packets[0], out _);
+        var stream = StreamReconstructor.Reconstruct(key, packets);
+        Assert.Equal("Hello", stream.ForwardText);
+        Assert.True(stream.ForwardPayload.Length <= StreamReconstructor.MaxStreamBytes);
+    }
+
+    [Fact]
     public void UdpStream_ConcatenatesDatagramsPerDirectionInOrder()
     {
         var p1 = DecodeRaw(IPv4(17, Udp(53000, 9999, Encoding.ASCII.GetBytes("AB")), dst: "8.8.8.8"), Base);
@@ -513,6 +532,23 @@ public sealed class ConversationAndStreamTests
         var stream = StreamReconstructor.Reconstruct(key, [p1, p2, p3]);
         Assert.Equal("ABCD", stream.ForwardText);
         Assert.Equal("xy", stream.ReverseText);
+    }
+
+    [Fact]
+    public void ConversationsCsv_WritesHeaderAndRows_WithEscaping()
+    {
+        // v2.9.0 (Part B, item 10): the conversations/flows CSV export.
+        var p1 = DecodeRaw(IPv4(6, Tcp(51000, 443, 0x02), dst: "8.8.8.8"), Base, "chrome, nightly");
+        var p2 = DecodeRaw(IPv4(6, Tcp(443, 51000, 0x12), src: "8.8.8.8", dst: "192.168.1.10"), Base.AddSeconds(2), "chrome, nightly");
+        var conversations = ConversationAggregator.Aggregate([p1, p2]);
+        using var writer = new StringWriter();
+        ConversationCsvExporter.WriteTo(writer, conversations);
+        var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, lines.Length);
+        Assert.Equal(ConversationCsvExporter.Header, lines[0].TrimEnd('\r'));
+        // The process name contains a comma → RFC 4180 quoting applies.
+        Assert.Contains("\"chrome, nightly\"", lines[1]);
+        Assert.Contains("TCP,192.168.1.10,51000,8.8.8.8,443,1,1", lines[1]);
     }
 
     [Fact]

@@ -33,11 +33,6 @@ public sealed class Phase0CleanupTests
             return new PingResult(target, [], stats, DateTimeOffset.UtcNow);
         }
 
-        public async IAsyncEnumerable<PingResult> PingContinuousAsync(string target, int timeoutMs, int intervalMs,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
-        {
-            while (!ct.IsCancellationRequested) yield return await PingOnceAsync(target, timeoutMs, ct);
-        }
 
         public Task<bool> IsReachableAsync(string target, int timeoutMs, CancellationToken ct = default) =>
             Task.FromResult(true);

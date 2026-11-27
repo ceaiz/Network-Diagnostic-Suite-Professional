@@ -48,11 +48,6 @@ public sealed class MultiTargetApplyTests
             return Task.FromResult(new PingResult(target, [], stats, DateTimeOffset.UtcNow));
         }
 
-        public async IAsyncEnumerable<PingResult> PingContinuousAsync(string target, int timeoutMs, int intervalMs,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
-        {
-            while (!ct.IsCancellationRequested) yield return await PingOnceAsync(target, timeoutMs, ct);
-        }
 
         public Task<bool> IsReachableAsync(string target, int timeoutMs, CancellationToken ct = default) =>
             Task.FromResult(true);
@@ -278,12 +273,29 @@ public sealed class MultiTargetApplyTests
         tracker.RegisterTargets([a, b]);
         tracker.Apply(a, new TargetProbeOutcome(true, 20, DateTimeOffset.UtcNow));
 
-        tracker.RetainTargets([TargetStatusTracker.DisplayName(a)]);
+        tracker.RetainTargets([a]);
 
         var snapshots = tracker.GetSnapshots();
         Assert.Single(snapshots);
         Assert.Equal("a", snapshots[0].Name);
         Assert.Equal(TargetStatus.Ok, snapshots[0].Status); // live state kept, not reset
         Assert.Null(tracker.GetSnapshot("b"));
+    }
+
+    [Fact]
+    public void Tracker_same_display_name_different_hosts_are_tracked_separately()
+    {
+        // v2.9.0 (Part C, finding 13): two targets sharing a display name
+        // used to overwrite one shared tracker entry every round.
+        var tracker = new TargetStatusTracker();
+        var a = PingTarget("web", "a.example");
+        var b = PingTarget("web", "b.example");
+        tracker.RegisterTargets([a, b]);
+        tracker.Apply(a, new TargetProbeOutcome(true, 20, DateTimeOffset.UtcNow));
+        tracker.Apply(b, new TargetProbeOutcome(false, null, DateTimeOffset.UtcNow));
+
+        Assert.Equal(2, tracker.GetSnapshots().Count);
+        Assert.Equal(TargetStatus.Ok, tracker.GetSnapshot("web", "a.example")!.Status);
+        Assert.Equal(TargetStatus.Down, tracker.GetSnapshot("web", "b.example")!.Status);
     }
 }

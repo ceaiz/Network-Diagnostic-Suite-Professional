@@ -6,7 +6,6 @@ public interface IPingService
 {
     Task<PingResult> PingAsync(string target, int count, int timeoutMs, int intervalMs, CancellationToken ct = default);
     Task<PingResult> PingOnceAsync(string target, int timeoutMs, CancellationToken ct = default);
-    IAsyncEnumerable<PingResult> PingContinuousAsync(string target, int timeoutMs, int intervalMs, CancellationToken ct);
     Task<bool> IsReachableAsync(string target, int timeoutMs, CancellationToken ct = default);
 }
 

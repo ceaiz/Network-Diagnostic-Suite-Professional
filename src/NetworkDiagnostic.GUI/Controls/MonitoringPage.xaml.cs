@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Threading;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
@@ -20,6 +21,15 @@ public partial class MonitoringPage : UserControl
     public MonitoringPage()
     {
         InitializeComponent();
+        // v2.9.0 (Part 0, item 3): stable chart identities so kind +
+        // range survive navigation (ChartViewStateStore).
+        LatencyChart.StateKey = "Monitoring.Latency";
+        LossChart.StateKey = "Monitoring.Loss";
+        JitterChart.StateKey = "Monitoring.Jitter";
+        DnsChart.StateKey = "Monitoring.Dns";
+        HttpChart.StateKey = "Monitoring.Http";
+        GaugeChart.StateKey = "Monitoring.Gauge";
+        MultiTargetChart.StateKey = "Monitoring.MultiTarget";
         _viewModel = App.GetService<MonitoringViewModel>();
         DataContext = _viewModel;
 
@@ -45,7 +55,11 @@ public partial class MonitoringPage : UserControl
     {
         if (_subscribed) return;
         _subscribed = true;
+        // v2.9.0 (Part 0, item 2): the view model records samples without
+        // dispatcher marshaling while this page is not visible.
+        _viewModel.IsViewActive = true;
         ApplyPersistedChartKinds();
+        ApplyLayoutSettings();
         SubscribeChartKindChanges();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _refreshTimer.Tick += OnRefreshTimerTick;
@@ -61,6 +75,7 @@ public partial class MonitoringPage : UserControl
     {
         if (!_subscribed) return;
         _subscribed = false;
+        _viewModel.IsViewActive = false;
         UnsubscribeChartKindChanges();
         UnsubscribeSettingsChanged();
         _refreshTimer.Stop();
@@ -106,6 +121,7 @@ public partial class MonitoringPage : UserControl
 
     private void OnRefreshTimerTick(object? sender, EventArgs e)
     {
+        RefreshEventsSortIfNeeded();
         if (!_dirty) return;
         _dirty = false;
         RenderCharts();
@@ -138,6 +154,163 @@ public partial class MonitoringPage : UserControl
     private void UnsubscribeChartKindChanges()
     {
         foreach (var (chart, _) in Panels()) chart.KindChanged -= OnChartKindChanged;
+    }
+
+    // ── v2.9.0 (Part A): layout presets, sorting, persisted state ──────
+
+    private bool _applyingLayout;
+
+    /// <summary>Applies the persisted Part A layout state: chart size
+    /// preset, overlay series order, both grids' sorts and the events
+    /// list order. Runs on every load; guarded so applying state never
+    /// re-persists it.</summary>
+    private void ApplyLayoutSettings()
+    {
+        _applyingLayout = true;
+        try
+        {
+            var current = App.GetService<ISettingsService>().Current;
+            ApplyPreset(current.MonitoringChartPreset);
+            _viewModel.OverlaySortMode = current.MonitoringOverlaySort;
+            foreach (ComboBoxItem item in OverlaySortCombo.Items)
+                if (string.Equals(item.Tag?.ToString(), current.MonitoringOverlaySort, StringComparison.OrdinalIgnoreCase))
+                    OverlaySortCombo.SelectedItem = item;
+            if (OverlaySortCombo.SelectedItem is null && OverlaySortCombo.Items.Count > 0)
+                OverlaySortCombo.SelectedIndex = 0;
+            ApplyGridSort(TargetsGrid, current.MonitoringTargetsSort);
+            ApplyGridSort(AnomaliesGrid, current.MonitoringAnomaliesSort);
+            EventsSortToggle.IsChecked = current.MonitoringEventsNewestFirst;
+            ApplyEventsSort(current.MonitoringEventsNewestFirst);
+        }
+        catch (InvalidOperationException) { /* settings unavailable: defaults stand */ }
+        finally { _applyingLayout = false; }
+    }
+
+    private static void SaveLayoutSetting(Action<AppSettings> mutate)
+    {
+        try
+        {
+            var settings = App.GetService<ISettingsService>();
+            mutate(settings.Current);
+            settings.Save(settings.Current);
+        }
+        catch (InvalidOperationException) { /* persistence is best-effort */ }
+    }
+
+    private void OnPresetClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string preset }) return;
+        ApplyPreset(preset);
+        SaveLayoutSetting(s => s.MonitoringChartPreset = preset);
+    }
+
+    /// <summary>Chart panel size presets: the four chart rows share one
+    /// minimum height per preset (the latency row keeps its larger
+    /// weight). Rows remain splitter-resizable on top of the preset.</summary>
+    private void ApplyPreset(string? preset)
+    {
+        var (minHeight, name) = preset switch
+        {
+            "Compact" => (150d, "Compact"),
+            "Large" => (320d, "Large"),
+            _ => (220d, "Comfortable")
+        };
+        LatencyRow.MinHeight = minHeight;
+        ChartRow2.MinHeight = minHeight;
+        ChartRow3.MinHeight = minHeight;
+        ChartRow4.MinHeight = minHeight;
+        foreach (var (button, tag) in new[]
+        {
+            (PresetCompactButton, "Compact"),
+            (PresetComfortableButton, "Comfortable"),
+            (PresetLargeButton, "Large")
+        })
+            button.FontWeight = tag == name ? FontWeights.Bold : FontWeights.Normal;
+    }
+
+    private void OnOverlaySortChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_applyingLayout) return;
+        if (OverlaySortCombo.SelectedItem is not ComboBoxItem { Tag: string mode }) return;
+        _viewModel.OverlaySortMode = mode;
+        SaveLayoutSetting(s => s.MonitoringOverlaySort = mode);
+        _dirty = true; // re-push the overlay with the new series order
+    }
+
+    /// <summary>Persists a grid's sort after the user clicks a header:
+    /// the grid applies its own sorting first; the resulting view state
+    /// is read back on the next dispatcher turn and saved.</summary>
+    private void OnGridSorting(object sender, DataGridSortingEventArgs e)
+    {
+        if (_applyingLayout || sender is not System.Windows.Controls.DataGrid grid) return;
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            var view = CollectionViewSource.GetDefaultView(grid.ItemsSource);
+            var sort = view.SortDescriptions.FirstOrDefault();
+            var saved = sort.PropertyName is null
+                ? null
+                : $"{sort.PropertyName}|{sort.Direction}";
+            if (ReferenceEquals(grid, TargetsGrid))
+                SaveLayoutSetting(s => s.MonitoringTargetsSort = saved);
+            else
+                SaveLayoutSetting(s => s.MonitoringAnomaliesSort = saved);
+        });
+    }
+
+    private static void ApplyGridSort(System.Windows.Controls.DataGrid grid, string? saved)
+    {
+        if (string.IsNullOrWhiteSpace(saved)) return;
+        var parts = saved.Split('|');
+        if (parts.Length != 2 || !Enum.TryParse<ListSortDirection>(parts[1], out var direction)) return;
+        var view = CollectionViewSource.GetDefaultView(grid.ItemsSource);
+        view.SortDescriptions.Clear();
+        view.SortDescriptions.Add(new SortDescription(parts[0], direction));
+        foreach (var column in grid.Columns)
+        {
+            var member = column.SortMemberPath;
+            if (string.IsNullOrEmpty(member) && column is DataGridBoundColumn bound
+                && bound.Binding is System.Windows.Data.Binding binding)
+                member = binding.Path.Path;
+            column.SortDirection = string.Equals(member, parts[0], StringComparison.OrdinalIgnoreCase)
+                ? direction
+                : null;
+        }
+    }
+
+    private void OnEventsSortChanged(object sender, RoutedEventArgs e)
+    {
+        var newestFirst = EventsSortToggle.IsChecked == true;
+        ApplyEventsSort(newestFirst);
+        if (_applyingLayout) return;
+        SaveLayoutSetting(s => s.MonitoringEventsNewestFirst = newestFirst);
+    }
+
+    private bool _eventsNewestFirst = true;
+    private int _eventsSortedCount = -1;
+
+    private void ApplyEventsSort(bool newestFirst)
+    {
+        _eventsNewestFirst = newestFirst;
+        var view = CollectionViewSource.GetDefaultView(EventsList.ItemsSource);
+        view.SortDescriptions.Clear();
+        view.SortDescriptions.Add(new SortDescription(
+            nameof(EventRow.Time),
+            newestFirst ? ListSortDirection.Descending : ListSortDirection.Ascending));
+        _eventsSortedCount = _viewModel.Events.Count;
+    }
+
+    /// <summary>Keeps the events sort honest as new events arrive: the
+    /// view sort applies to the items present when it was set, and the
+    /// view model inserts new events at the head — which already IS the
+    /// newest-first order, but for oldest-first the view is refreshed
+    /// (re-sorted) whenever the count changed since the last refresh.
+    /// Called from the page's refresh tick.</summary>
+    private void RefreshEventsSortIfNeeded()
+    {
+        if (_eventsNewestFirst) return;
+        if (_viewModel.Events.Count == _eventsSortedCount) return;
+        _eventsSortedCount = _viewModel.Events.Count;
+        CollectionViewSource.GetDefaultView(EventsList.ItemsSource).Refresh();
     }
 
     private void OnChartKindChanged(object? sender, ChartKind kind)

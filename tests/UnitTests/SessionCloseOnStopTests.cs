@@ -27,11 +27,6 @@ public sealed class SessionCloseOnStopTests
             await Task.Delay(5, ct);
             return OkPing(target);
         }
-        public async IAsyncEnumerable<PingResult> PingContinuousAsync(string target, int timeoutMs, int intervalMs,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
-        {
-            while (!ct.IsCancellationRequested) yield return await PingOnceAsync(target, timeoutMs, ct);
-        }
         public Task<bool> IsReachableAsync(string target, int timeoutMs, CancellationToken ct = default) => Task.FromResult(true);
     }
 

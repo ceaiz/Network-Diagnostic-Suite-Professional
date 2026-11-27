@@ -18,6 +18,7 @@ public partial class DashboardPage : UserControl
     public DashboardPage()
     {
         InitializeComponent();
+        LatencyChart.StateKey = "Dashboard.Latency"; // v2.9.0: survives navigation
         _viewModel = App.GetService<DashboardViewModel>();
         DataContext = _viewModel;
         Loaded += OnLoaded;

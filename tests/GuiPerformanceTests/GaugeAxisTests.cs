@@ -8,7 +8,7 @@ using Xunit;
 namespace GuiPerformanceTests;
 
 /// <summary>
-/// v2.8.0 bug-museum item 27 — the owner-reported "Unexpected error" popup
+/// v2.8.0 defect-archive item 27 — the owner-reported "Unexpected error" popup
 /// "Date axis must have a ITickGenerator generator" (ScottPlot
 /// ArgumentException) on gauge charts, broken since the 2.7 chart work.
 ///

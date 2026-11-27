@@ -154,12 +154,12 @@ public sealed class PdfReportTests : IDisposable
     }
 
     [Fact]
-    public void ReportService_Render_IncludesPdfAlongsideExistingFormats()
+    public async Task ReportService_Render_IncludesPdfAlongsideExistingFormats()
     {
         var service = new ReportService(new NullSessionStore());
         var outDir = Path.Combine(_root, "rendered");
 
-        var generated = ReportService.Render(SampleDocument(), outDir);
+        var generated = await ReportService.RenderAsync(SampleDocument(), outDir);
 
         // The pdf format is exposed through the same Render lookup as every other format.
         foreach (var format in new[] { "json", "txt", "html", "xlsx", "pdf" })

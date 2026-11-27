@@ -1,5 +1,7 @@
+using System.Net;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.Core.Time;
 using NetworkDiagnostic.Domain.Models;
 using NetworkDiagnostic.Monitoring;
@@ -9,21 +11,21 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// v2.8.0 (item 26) — the BUG MUSEUM: one explicitly-named permanent
+/// v2.8.0 (item 26) — the DEFECT ARCHIVE: one explicitly-named permanent
 /// regression test per owner-reported defect, so a future failure names the
 /// defect it resurrects instead of an anonymous utility. Mapping:
 ///
-///   BugMuseum_ClockAxisMismatch_*        → 2.7.0 report: Live Monitoring chart
+///   DefectArchive_ClockAxisMismatch_*        → 2.7.0 report: Live Monitoring chart
 ///     axis disagreed with the Windows clock by the UTC offset (UTC OADates
 ///     labelled as wall-clock). Full suite: TimestampPolicyTests.
-///   BugMuseum_MultiTargetInput_*         → 2.7.0 report: multi-target entries
+///   DefectArchive_MultiTargetInput_*         → 2.7.0 report: multi-target entries
 ///     typed into Settings broke the monitor/grid. Full suite:
 ///     TargetHostValidatorTests + MultiTargetApplyTests.
-///   BugMuseum_TrafficSilentDeath_*       → 2.7.0/2.7.1 report: Live Traffic
+///   DefectArchive_TrafficSilentDeath_*       → 2.7.0/2.7.1 report: Live Traffic
 ///     died silently — one bad packet faulted the capture loop, IsRunning
 ///     stayed true, the Inspector sat empty with no error. Full suite:
 ///     PacketIngestGuardTests + LiveCaptureIngestTests.
-///   BugMuseum_ToolsSilentFailure_*       → 2.7.0/2.7.1 report: the Tools
+///   DefectArchive_ToolsSilentFailure_*       → 2.7.0/2.7.1 report: the Tools
 ///     section died silently (failures swallowed, section blank). Full
 ///     suites: SilentFailureSweepTests (service-failure surfacing contract)
 ///     and ToolsSmokeTests in GuiPerformanceTests (every tool's command
@@ -32,14 +34,34 @@ namespace UnitTests;
 ///     (IntegrationTests — "SQLite Error 19: FOREIGN KEY constraint failed")
 ///     and GaugeAxisTests (GuiPerformanceTests — "Date axis must have a
 ///     ITickGenerator" breaking gauge charts).
+///   DefectArchive_LiveDataStall_*            → 2.9.0 report (on 2.8.0): live
+///     monitoring/traffic data sometimes never appears at all, or stops
+///     after a few packets and never resumes, until the app is restarted.
+///     Full suite: PipelineWatchdogTests; the WPF consume-path guards are
+///     covered by TrafficEndToEndTests (GuiPerformanceTests).
+///   DefectArchive_MultiSectionLag_*          → 2.9.0 report: several sections
+///     running at once made the app heavy with multi-second delays.
+///     Pinned by MultiSectionBudgetTests (GuiPerformanceTests): hidden
+///     sections do no rendering work and the render budgets hold with
+///     every section active.
+///   DefectArchive_ChartNavReset_*            → 2.9.0 report: leaving the
+///     running Monitoring section and returning made the charts jump /
+///     reset before settling. Pinned by ChartStateRoundTripTests
+///     (GuiPerformanceTests): chart kind + range survive a navigation
+///     round-trip identically.
+///   DefectArchive_WebTrafficDead_*           → 2.9.0 report: the web
+///     dashboard's Live Traffic section showed nothing at all. Pinned by
+///     WebDashboardTrafficEndToEndTests (IntegrationTests): the real
+///     server + the real ingest pipeline must deliver fed packets to a
+///     web client.
 ///
 /// These tests pin the EXACT defect scenarios in miniature; the full suites
 /// above keep the detailed assertions.
 /// </summary>
-public sealed class BugMuseumTests
+public sealed class DefectArchiveTests
 {
     [Fact]
-    public void BugMuseum_ClockAxisMismatch_AxisValueIsWallClockNotUtc()
+    public void DefectArchive_ClockAxisMismatch_AxisValueIsWallClockNotUtc()
     {
         // Tehran (+03:30, no DST): 09:00 UTC is 12:30 on the owner's clock.
         var zone = TimeZoneInfo.CreateCustomTimeZone(
@@ -58,7 +80,7 @@ public sealed class BugMuseumTests
     }
 
     [Fact]
-    public void BugMuseum_MultiTargetInput_BadHostIsRejectedBeforeItReachesTheMonitor()
+    public void DefectArchive_MultiTargetInput_BadHostIsRejectedBeforeItReachesTheMonitor()
     {
         // The exact class of input that broke the grid: free text with spaces
         // and punctuation must be rejected at validation, while the owner's
@@ -70,7 +92,7 @@ public sealed class BugMuseumTests
     }
 
     [Fact]
-    public void BugMuseum_TrafficSilentDeath_OneBadPacketCannotKillCapture()
+    public void DefectArchive_TrafficSilentDeath_OneBadPacketCannotKillCapture()
     {
         var guard = new PacketIngestGuard();
 
@@ -100,9 +122,6 @@ public sealed class BugMuseumTests
             throw new InvalidOperationException("tool probe boom");
         public Task<PingResult> PingOnceAsync(string target, int timeoutMs, CancellationToken ct = default) =>
             throw new InvalidOperationException("tool probe boom");
-        public async IAsyncEnumerable<PingResult> PingContinuousAsync(string target, int timeoutMs, int intervalMs,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
-        { await Task.CompletedTask; yield break; }
         public Task<bool> IsReachableAsync(string target, int timeoutMs, CancellationToken ct = default) => Task.FromResult(false);
     }
 
@@ -136,7 +155,7 @@ public sealed class BugMuseumTests
     }
 
     [Fact]
-    public async Task BugMuseum_ToolsSilentFailure_ThrowingProbeSurfacesFaultInsteadOfVanishing()
+    public async Task DefectArchive_ToolsSilentFailure_ThrowingProbeSurfacesFaultInsteadOfVanishing()
     {
         // The silent-failure contract the Tools death violated: a probe
         // service that throws must surface through Faulted (which the hosts
@@ -160,5 +179,107 @@ public sealed class BugMuseumTests
         {
             await engine.StopAsync();
         }
+    }
+
+    // ── 2.9.0: live data dead / stalls after a few packets ─────────────
+
+    [Fact]
+    public void DefectArchive_LiveDataStall_WatchdogRestartsPipelineThatStopsAfterFivePackets()
+    {
+        // The owner's exact scenario in miniature: the pipeline produces
+        // a handful of packets and then nothing, ever, while claiming to
+        // run. Pre-2.9 nothing noticed — the section sat empty until the
+        // app was restarted. The watchdog must call for a restart after
+        // the stall window and raise the event the hosts log + surface.
+        var now = new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero);
+        var watchdog = new PipelineWatchdog("Live Traffic", TimeSpan.FromSeconds(3), clock: () => now);
+        PipelineStallInfo? stall = null;
+        watchdog.StallDetected += (_, info) => stall = info;
+        watchdog.SetRunning(true);
+        watchdog.ReportProgress(5);
+        Assert.Equal(PipelineStallAction.None, watchdog.Evaluate());
+        now = now.AddSeconds(3.1);
+        Assert.Equal(PipelineStallAction.Restart, watchdog.Evaluate());
+        Assert.NotNull(stall);
+        Assert.Equal(5, stall!.LastProgressValue);
+    }
+
+    [Fact]
+    public void DefectArchive_LiveDataStall_AcceleratedSoak_ListKeepsGrowingAndWatchdogNeverFires()
+    {
+        // A 30-minute-equivalent accelerated run through the REAL ingest
+        // pipeline (LiveCaptureService.IngestFrame → decode → buffer →
+        // aggregator), one virtual second per step on the watchdog's
+        // fake clock: the produced counter must keep moving the whole
+        // run, the buffer must hold the newest packets at the end, the
+        // aggregator totals must cover every fed packet, and the
+        // watchdog must never fire on a healthy pipeline. The moment
+        // production stops (end of the run), the same watchdog DOES
+        // call the stall — proving the silence above was health, not a
+        // dead watchdog.
+        using var capture = new LiveCaptureService();
+        var now = new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero);
+        var watchdog = new PipelineWatchdog("Live Traffic", TimeSpan.FromSeconds(3), clock: () => now);
+        watchdog.SetRunning(true);
+        const int steps = 1800;          // 30 virtual minutes at 1 step/s
+        const int framesPerStep = 10;
+        long lastTotal = -1;
+        for (var step = 0; step < steps; step++)
+        {
+            for (var i = 0; i < framesPerStep; i++)
+            {
+                capture.IngestFrame(
+                    SoakUdpFrame("192.168.1.10", "1.1.1.1", (ushort)(40000 + (step % 1000))),
+                    LinkFrameKind.Ethernet, now);
+            }
+            var produced = (long)capture.Buffer.Count + capture.Buffer.DroppedCount;
+            Assert.True(produced > lastTotal, $"production stalled at virtual second {step}");
+            lastTotal = produced;
+            watchdog.ReportProgress(produced);
+            Assert.Equal(PipelineStallAction.None, watchdog.Evaluate());
+            now = now.AddSeconds(1);
+        }
+        Assert.Equal(0, watchdog.StallCount);
+        Assert.Equal(steps * framesPerStep, lastTotal);
+        Assert.Equal((long)(steps * framesPerStep),
+            capture.Aggregator.ProcessTraffic().Sum(r => r.Packets));
+        Assert.Equal(capture.Buffer.Capacity, capture.Buffer.Count); // ring is full of the newest
+        var snapshot = capture.Buffer.Snapshot(1);
+        Assert.Single(snapshot);
+        // Production stops: the watchdog must notice within its window.
+        now = now.AddSeconds(3.1);
+        Assert.Equal(PipelineStallAction.Restart, watchdog.Evaluate());
+        Assert.Equal(1, watchdog.StallCount);
+    }
+
+    // Minimal Ethernet/IPv4/UDP frame builder for the soak (same shape
+    // as LiveCaptureIngestTests' builders).
+    private static byte[] SoakUdpFrame(string src, string dst, ushort sport)
+    {
+        var udp = new byte[8 + 4];
+        udp[0] = (byte)(sport >> 8); udp[1] = (byte)sport;
+        udp[2] = 0; udp[3] = 53;
+        udp[4] = (byte)(udp.Length >> 8); udp[5] = (byte)udp.Length;
+        udp[8] = 1; udp[9] = 2; udp[10] = 3; udp[11] = 4;
+        var ip = new byte[20 + udp.Length];
+        ip[0] = 0x45;
+        ip[2] = (byte)(ip.Length >> 8); ip[3] = (byte)ip.Length;
+        ip[5] = 0x01;
+        ip[8] = 64;
+        ip[9] = 17;
+        IPAddress.Parse(src).GetAddressBytes().CopyTo(ip, 12);
+        IPAddress.Parse(dst).GetAddressBytes().CopyTo(ip, 16);
+        udp.CopyTo(ip, 20);
+        uint sum = 0;
+        for (var i = 0; i + 1 < 20; i += 2) sum += (uint)((ip[i] << 8) | ip[i + 1]);
+        while ((sum >> 16) != 0) sum = (sum & 0xFFFF) + (sum >> 16);
+        var checksum = (ushort)~sum;
+        ip[10] = (byte)(checksum >> 8); ip[11] = (byte)checksum;
+        var frame = new byte[14 + ip.Length];
+        frame[0] = 0x02; frame[5] = 0x02;
+        frame[6] = 0x02; frame[11] = 0x01;
+        frame[12] = 0x08; frame[13] = 0x00;
+        ip.CopyTo(frame, 14);
+        return frame;
     }
 }

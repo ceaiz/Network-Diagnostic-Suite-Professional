@@ -347,6 +347,18 @@ public static class StreamReconstructor
             : new StreamReconstruction(key, ConcatDatagrams(forwardDatagrams), ConcatDatagrams(reverseDatagrams));
     }
 
+    /// <summary>v2.9.0 (Part C, finding 9): hard caps for reassembly.
+    /// A gap used to be padded with <c>new byte[gap]</c> where the gap is
+    /// the raw sequence-space distance — two spoofed segments ~2 GB apart
+    /// in one 4-tuple (or a hand-made pcapng opened offline) attempted a
+    /// multi-GB zero allocation and could kill the process. Gaps beyond
+    /// <see cref="MaxGapBytes"/> are no longer padded: reassembly stops
+    /// at the gap (the stream is truncated there, which the Follow Stream
+    /// view shows as the end of the captured data), and the total is
+    /// capped at <see cref="MaxStreamBytes"/>.</summary>
+    public const int MaxGapBytes = 1 << 20;        // 1 MB
+    public const int MaxStreamBytes = 16 << 20;    // 16 MB
+
     private static byte[] Reassemble(List<(uint Seq, byte[] Data, int Order)> segments)
     {
         if (segments.Count == 0) return [];
@@ -369,12 +381,17 @@ public static class StreamReconstructor
         {
             if (offset > assembled.Count)
             {
+                var gap = offset - assembled.Count;
+                if (gap > MaxGapBytes) break; // finding 9: never pad an unbounded gap
                 // Gap (missing capture): pad with zeros so offsets stay honest.
-                assembled.AddRange(new byte[offset - assembled.Count]);
+                assembled.AddRange(new byte[gap]);
             }
             var skip = assembled.Count - offset;
             if (skip >= data.Length) continue; // fully retransmitted
-            assembled.AddRange(data.AsSpan(skip).ToArray());
+            var take = Math.Min(data.Length - skip, MaxStreamBytes - assembled.Count);
+            if (take <= 0) break;
+            assembled.AddRange(data.AsSpan(skip, take).ToArray());
+            if (assembled.Count >= MaxStreamBytes) break;
         }
         return [.. assembled];
     }

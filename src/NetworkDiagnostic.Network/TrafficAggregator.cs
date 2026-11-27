@@ -58,6 +58,18 @@ public sealed class TrafficAggregator
     /// dictionary without bound (v2.5 audit fix).</summary>
     private const int PerSecondRetentionSeconds = 3600;
 
+    /// <summary>v2.9.0 (Part C, finding 6): caps for the per-destination
+    /// and per-process maps. The v2.5 fix pruned only the per-second map;
+    /// these two gained an entry for every distinct remote address /
+    /// process name for the LIFE of a capture (scan- or P2P-heavy traffic
+    /// grows them indefinitely, and every 1 s chart tick fully sorts
+    /// them). At the cap, the smallest-traffic entries are evicted —
+    /// the same policy the DNS cache uses. The top-N reads the charts
+    /// make are unaffected in practice: an evicted entry had less
+    /// traffic than everything kept.</summary>
+    public const int MaxDestinations = 4096;
+    public const int MaxProcesses = 1024;
+
     private readonly Func<DateTimeOffset> _clock;
     private readonly object _gate = new();
     private readonly Dictionary<long, (long In, long Out)> _perSecond = [];
@@ -106,6 +118,7 @@ public sealed class TrafficAggregator
             else proc.In += packet.Length;
             proc.Packets++;
             _perProcess[name] = proc;
+            if (_perProcess.Count > MaxProcesses) PruneProcesses();
 
             _perProtocol.TryGetValue(packet.Protocol, out var proto);
             proto.Bytes += packet.Length;
@@ -119,7 +132,27 @@ public sealed class TrafficAggregator
             dest.Bytes += packet.Length;
             dest.Packets++;
             _perDestination[remoteAddress] = dest;
+            if (_perDestination.Count > MaxDestinations) PruneDestinations();
         }
+    }
+
+    /// <summary>Evicts the smallest-byte half of the destination map
+    /// (finding 6). Called under <see cref="_gate"/> when the cap is
+    /// exceeded; halving keeps the amortized cost negligible.</summary>
+    private void PruneDestinations()
+    {
+        var ordered = _perDestination.OrderBy(kv => kv.Value.Bytes).ToList();
+        var remove = ordered.Count - MaxDestinations / 2;
+        for (var i = 0; i < remove; i++) _perDestination.Remove(ordered[i].Key);
+    }
+
+    /// <summary>Evicts the smallest-traffic half of the process map
+    /// (finding 6). Called under <see cref="_gate"/>.</summary>
+    private void PruneProcesses()
+    {
+        var ordered = _perProcess.OrderBy(kv => kv.Value.In + kv.Value.Out).ToList();
+        var remove = ordered.Count - MaxProcesses / 2;
+        for (var i = 0; i < remove; i++) _perProcess.Remove(ordered[i].Key);
     }
 
     /// <summary>

@@ -47,6 +47,7 @@ public sealed class DiagnosticsBundleService
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Traffic Inspector (startup self-check): {_health.InspectorResolution}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Live Traffic now: {TrafficStateText()}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Ingest errors this session: {_capture.IngestGuard.TotalErrors}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  Pipeline watchdog: {_health.LastWatchdogEvent ?? "no stalls detected"} (restarts this session: {_health.WatchdogRestartCount})");
         sb.AppendLine("Recent Diagnostics Log entries (newest first):");
         try
         {

@@ -63,6 +63,9 @@ public partial class SystemStatusViewModel : ObservableObject
     [ObservableProperty] private string _toolsHealth = "";
     [ObservableProperty] private string _captureConstruction = "";
     [ObservableProperty] private string _inspectorHealth = "";
+    // v2.9.0 (Part 0, item 1): pipeline watchdog — the last stall/restart
+    // event across the watched pipelines, or "no stalls" while healthy.
+    [ObservableProperty] private string _watchdogHealth = "";
 
     /// <summary>v2.7.1 (item 8): copies the one-text diagnostics bundle.</summary>
     [RelayCommand]
@@ -103,9 +106,12 @@ public partial class SystemStatusViewModel : ObservableObject
     {
         if (_health is null)
         {
-            TrafficHealth = ToolsHealth = CaptureConstruction = InspectorHealth = Unavailable;
+            TrafficHealth = ToolsHealth = CaptureConstruction = InspectorHealth = WatchdogHealth = Unavailable;
             return;
         }
+        WatchdogHealth = string.IsNullOrWhiteSpace(_health.LastWatchdogEvent)
+            ? LocalizationService.Get("Str.Status.WatchdogNone", "No stalls detected")
+            : _health.LastWatchdogEvent;
         CaptureConstruction = _health.CaptureConstruction;
         InspectorHealth = _health.InspectorResolution;
         ToolsHealth = _health.ToolsResolution == SectionHealthRegistry.Ok

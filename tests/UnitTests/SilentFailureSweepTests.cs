@@ -21,12 +21,6 @@ public sealed class SilentFailureSweepTests
         public Task<PingResult> PingOnceAsync(string target, int timeoutMs, CancellationToken ct = default) =>
             throw new InvalidOperationException("ping service boom");
 
-        public async IAsyncEnumerable<PingResult> PingContinuousAsync(string target, int timeoutMs, int intervalMs,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
 
         public Task<bool> IsReachableAsync(string target, int timeoutMs, CancellationToken ct = default) =>
             Task.FromResult(false);

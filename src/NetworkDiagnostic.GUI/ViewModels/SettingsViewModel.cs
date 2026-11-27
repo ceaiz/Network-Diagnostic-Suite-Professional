@@ -840,8 +840,13 @@ public partial class SettingsViewModel : ObservableObject
         if (!DialogService.Confirm($"Delete ALL sessions older than {PurgeDays} days?\nThis cannot be undone.", "Purge old history")) return;
         try
         {
-            var removed = await _sessions.PurgeOlderThanAsync(DateTimeOffset.UtcNow.AddDays(-PurgeDays));
-            _notifier.ShowToast($"{removed} session(s) removed.", removed > 0 ? "Good" : "Informational");
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-PurgeDays);
+            var removed = await _sessions.PurgeOlderThanAsync(cutoff);
+            // v2.9.0 (Part C, finding 2): the manual purge covers the
+            // multi-target samples table too, with the same cutoff.
+            var samples = await App.GetService<NetworkDiagnostic.Infrastructure.Repositories.MultiTargetSampleRepository>()
+                .DeleteOlderThanAsync(cutoff);
+            _notifier.ShowToast($"{removed} session(s) and {samples} multi-target sample(s) removed.", removed > 0 || samples > 0 ? "Good" : "Informational");
         }
         catch (Exception ex) { DialogService.Error("Purge failed: " + ex.Message); }
     }

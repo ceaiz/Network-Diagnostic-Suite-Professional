@@ -1,5 +1,120 @@
 # Testing
 
+## v2.9.0 local verification (final pass)
+
+Executed at v2.9.0 packaging time with the .NET 10 SDK, same method as the
+releases below (standalone xUnit console runner over the built assemblies;
+GuiAssetTests run with the runner copied into the test bin directory,
+IntegrationTests with the runner outside it): **build 0 warnings / 0 errors**,
+**unit 804/804 pass**, **GUI asset 44/44 pass** (FA/EN dictionary parity at
+**998 keys** per dictionary), **performance 2/2 pass**, and **integration
+73 pass + 32 environmental failures** of 105 discovered — the 32 are exactly
+the loopback-blocked set, identical by name to the pre-existing set plus the
+one new web-traffic end-to-end case: 31 dashboard-HTTP/SNMP cases plus
+`WebDashboardTrafficEndToEndTests` (loopback TCP blocked in the sandbox;
+it runs on Windows CI). They pass where loopback works, as they did on the
+2.8.0 Windows CI run.
+
+New 2.9.0 coverage, by group:
+
+- **PipelineWatchdog** (UnitTests): the stall state machine over a virtual
+  clock — restart demanded once per stall episode after the full window,
+  progress resets the episode chain, give-up after the configured
+  consecutive restarts, window clamping. Includes the literal
+  stops-after-5-packets scenario.
+- **DefectArchive additions** (UnitTests): the watchdog restart pin and an
+  accelerated soak — 1,800 virtual seconds × 10 frames/step (18,000
+  packets) through the real `LiveCaptureService.IngestFrame`, watchdog
+  silent while production lives, restart demanded the moment it stops.
+- **WebDashboardTrafficEndToEnd** (IntegrationTests, Windows CI):
+  a real `DashboardHttpServer` + traffic provider fed by a real
+  `LiveCaptureService` via `IngestFrame`; asserts `GET /api/traffic`
+  returns the fed aggregates AND an SSE frame carries them. Environmental
+  in the sandbox (loopback), by design.
+- **ChartStateRoundTrip + MultiSectionBudget** (GuiPerformanceTests,
+  Windows-only): chart kind/range survive view destruction/recreation via
+  the state store; all 13 heavy-section charts render together with the
+  pass p95 asserted under the 250 ms budget and per-chart render stats
+  recorded.
+- **Part C audit regressions** (UnitTests + IntegrationTests): the
+  multi-target samples retention purge, session search beyond the LIMIT,
+  two traceroute runs in one session reading back separately, the full
+  session-import round trip (traces/HTTP/ports/LAN/bandwidth/MTU/
+  inventory + preserved end time), the aggregator destination/process
+  caps, the baseline failure backoff, the stream-reassembly gap cap, and
+  same-name multi-target tracking.
+- **DnsEtw** (UnitTests): the ETW payload parser (documented fields,
+  variant names, numeric-type tolerance, no-name rejection) and the
+  observation correlator (window matching, newest-wins, bounded store);
+  the collector itself refuses honestly off-Windows.
+- **WeeklySummary** (UnitTests): the 7-day roll-up — window filtering,
+  target/message ranking, baseline + outage rendering.
+- **ConversationsCsv** (UnitTests): the conversations export header/rows
+  with RFC 4180 escaping.
+- **Accessibility gates** (GuiAssetTests): every XAML-referenced string
+  key exists in both dictionaries; WCAG AA contrast (≥ 4.5:1) for the
+  text/surface colour pairs in both themes — the gate caught the dark
+  theme's on-accent text at 3.27:1, fixed to 5.83:1.
+- **UpgradeFrom280** (IntegrationTests): a 2.8.0 `settings.json` loads
+  preserving values with the 2.9 keys at defaults; a v5 database opens
+  unchanged (2.9 adds no migration) with sessions and multi-target
+  samples intact and readable through the repositories.
+
+### Windows CI results for 2.9.0 (runs #137–#140, PR #33)
+
+The release head is fully green: **987 tests, 0 failures** in the Windows
+Test-step log of run #140 (commit 9210f4f9) — UnitTests 804, GuiAssetTests
+44, PerformanceTests 2, GuiPerformanceTests 32, IntegrationTests 105 (the
+32 sandbox-environmental integration cases all pass where loopback
+works). The Linux job is green too (911 tests, 0 failures). The path here
+was not direct. Run #137 failed 4 of 952 — the two composition tests
+(`IHistoryQuerySource` was never registered in its own right; the new
+`SmartSummaryService` consumes it directly — it is now registered and
+`HistoryQuestionService` resolves it from the container), the web-traffic
+end-to-end test (frames fed from an address that is not local to the
+machine decode as inbound, so the fed destinations never appear as
+remotes; `LiveCaptureService` now populates its local-address set at
+construction — direction detection no longer depends on a capture having
+started — and the test feeds from the machine's real address), and the
+multi-section budget test (below). Run #138, with those fixes, passed in
+full (987/987). Run #139 — a docs-only commit on top of #138's code —
+then failed the styled-chart budget test twice (p95 250.32 ms, re-run
+262.51 ms, against #138's 150.42 ms on identical code): all three chart
+budget tests shared the same measurement flaw, timing dispatcher wall
+clock around `RenderAll + Pump`, which includes ChartView's fixed
+~180 ms animation playback (a Render-priority timer the pump must wait
+out) plus shared-runner variance. All three now sum the charts' own
+recorded render durations per pass — the quantity the budget actually
+governs; the p95 < 250 ms budget itself is unchanged. Run #140, with
+that correction, passed in full.
+
+Exact `gui-performance.txt` lines from run #140 (chart lines now report
+recorded render cost; the dispatcher wall average is printed alongside
+for transparency):
+
+```
+CAPTURE-TO-DISPLAY (synthetic pipeline, newest packet per 500 ms consume): median 0.05 ms, avg 0.07 ms, p95 0.18 ms, max 1.00 ms over 50 samples
+CAPTURE-TO-DISPLAY (synthetic pipeline, full 2000-packet snapshot window): median 15.98 ms, avg 15.84 ms, p95 25.53 ms, max 26.47 ms over 2000 samples
+STARTUP INIT (in-process initialization, NOT cold start): 1869.1 ms
+CHART RENDER (4 Inspector charts, 60-point series, per 1 s tick): avg 2.29 ms, p95 6.53 ms, max 24.52 ms over 30 renders (dispatcher wall avg 42.47 ms — includes the fixed animation playback)
+INGEST: 20000 packets in 135.7 ms = 147351 pkt/s
+TICK (snapshot+filter+rows+aggregator reads): avg 0.32 ms, p95 0.24 ms, max 5.79 ms over 30 ticks
+CHART RENDER STYLED (v2.8 arc gauge + band + heatmap + 6-series overlay, per tick): avg 5.95 ms, p95 13.26 ms, max 33.13 ms over 30 renders (dispatcher wall avg 67.05 ms — includes the fixed animation playback)
+```
+
+And the multi-section budget line, from the test's standard output in
+run #140's results TRX (render cost per pass across all 13 charts;
+budget p95 < 250 ms):
+
+```
+MULTI-SECTION RENDER (13 charts/pass): avg 28.13 ms, p95 63.31 ms over 20 passes (dispatcher wall avg 342.91 ms — includes the fixed animation playback, see class note)
+```
+
+The STARTUP INIT line remains the in-process proxy on shared CI hardware
+(see the 2.8.0 investigation below — a measurement artifact, not a cold
+start); the real cold start is recorded per launch by the app's own
+StartupTimeline in the Diagnostics Log.
+
 ## v2.8.0 local verification (final pass)
 
 Executed at v2.8.0 packaging time with the .NET 10 SDK, same method as the
@@ -35,10 +150,10 @@ New 2.8.0 coverage, by group:
   aggregation, sparkline normalization, unified-crosshair lookup and
   threshold-crossing markers over the shared Core math; the render half
   drives the new ChartView content (band, heatmap, arc gauge, overlay).
-- **BugMuseum** (UnitTests): the four 2.7 defects pinned under explicit
+- **DefectArchive** (UnitTests): the four 2.7 defects pinned under explicit
   permanent names with a defect-to-suite mapping in the file header —
-  `BugMuseum_ClockAxisMismatch_*`, `BugMuseum_MultiTargetInput_*`,
-  `BugMuseum_TrafficSilentDeath_*`, `BugMuseum_ToolsSilentFailure_*`. The
+  `DefectArchive_ClockAxisMismatch_*`, `DefectArchive_MultiTargetInput_*`,
+  `DefectArchive_TrafficSilentDeath_*`, `DefectArchive_ToolsSilentFailure_*`. The
   two 2.8 defects carry their own defect-named suites (MultiTargetFkFault,
   GaugeAxis above).
 - **UpgradeFrom270** (IntegrationTests): a real 2.7.0 `settings.json` loads

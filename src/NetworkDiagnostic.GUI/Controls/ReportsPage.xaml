@@ -33,6 +33,7 @@
                             <ComboBox ItemsSource="{Binding ReportTypes}" SelectedItem="{Binding SelectedReportType}" Width="150" AutomationProperties.Name="Report type"/>
                         </StackPanel>
                         <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="12,0,0,0">
+                            <Button Command="{Binding GenerateWeeklySummaryCommand}" Content="{DynamicResource Str.Reports.WeeklySummary}" Margin="0,0,8,0"/>
                             <Button Command="{Binding GenerateCommand}" Content="{DynamicResource Str.Reports.Generate}"/>
                         </StackPanel>
                         <TextBlock Grid.Column="1" Text="{DynamicResource Str.Common.NoSessions}" HorizontalAlignment="Center" VerticalAlignment="Center"

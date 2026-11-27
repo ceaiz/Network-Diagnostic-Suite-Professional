@@ -252,7 +252,20 @@ public sealed class ProcessAttributionService : IDisposable
     private readonly LastKnownOwnerCache _ownerCache;
     // PID → (process start time when resolved, name). The start time is the
     // process identity: a reused PID has a different one (v2.7.0).
-    private readonly ConcurrentDictionary<int, (DateTimeOffset? StartTime, string? Name)> _nameCache = new();
+    /// <summary>One cached process name (v2.9.0, finding 16): the round
+    /// counters let validation expire entries that used to live forever —
+    /// a null name cached during a process-exit race (which pinned the
+    /// PID to "PID n" until app restart when the PID was reused) and
+    /// entries for PIDs that left the connection table long ago.</summary>
+    private sealed class NameCacheEntry
+    {
+        public required DateTimeOffset? StartTime { get; init; }
+        public required string? Name { get; init; }
+        public int AbsentRounds;
+        public int NullRounds;
+    }
+
+    private readonly ConcurrentDictionary<int, NameCacheEntry> _nameCache = new();
     private readonly object _timerGate = new();
     private Timer? _timer;
     private ConnectionTableSnapshot _snapshot = ConnectionTableSnapshot.Empty;
@@ -356,7 +369,7 @@ public sealed class ProcessAttributionService : IDisposable
         if (_nameCache.TryGetValue(pid, out var cached)) return cached.Name;
         var startTime = _startTimeProvider(pid);
         var name = _nameResolver(pid);
-        _nameCache[pid] = (startTime, name);
+        _nameCache[pid] = new NameCacheEntry { StartTime = startTime, Name = name };
         return name;
     }
 
@@ -365,10 +378,16 @@ public sealed class ProcessAttributionService : IDisposable
     /// present in the table, a cached name whose recorded process start time
     /// differs from the live process's start time belongs to a dead process
     /// that previously held the PID — drop it so the next lookup resolves
-    /// the current owner. Entries for PIDs absent from the table are kept:
-    /// they are the last-known names the owner cache still attributes to.
-    /// When either start time is unobtainable (system processes, access
-    /// denied) the entry is left alone — no evidence of reuse.
+    /// the current owner. When either start time is unobtainable (system
+    /// processes, access denied) the entry is left alone — no evidence
+    /// of reuse.
+    /// v2.9.0 (finding 16) adds the two expiries the guard used to lack:
+    /// a cached NULL name (a lookup that raced a process exit) is dropped
+    /// after a few rounds so a reused PID gets re-resolved instead of
+    /// displaying "PID n" forever, and entries for PIDs absent from the
+    /// table are pruned after a long absence so the cache cannot grow
+    /// monotonically over a long capture. Short absences are still kept:
+    /// they are the last-known names the owner cache attributes to.
     /// </summary>
     private void ValidateNameCache(IReadOnlyList<ConnectionRow> rows)
     {
@@ -377,7 +396,18 @@ public sealed class ProcessAttributionService : IDisposable
         foreach (var row in rows) live.Add(row.ProcessId);
         foreach (var (pid, entry) in _nameCache)
         {
-            if (!live.Contains(pid)) continue;
+            if (!live.Contains(pid))
+            {
+                if (++entry.AbsentRounds > 30) _nameCache.TryRemove(pid, out _);
+                continue;
+            }
+            entry.AbsentRounds = 0;
+            if (entry.Name is null)
+            {
+                if (++entry.NullRounds > 3) _nameCache.TryRemove(pid, out _);
+                continue;
+            }
+            entry.NullRounds = 0;
             var current = _startTimeProvider(pid);
             if (entry.StartTime is { } cached && current is { } now && now != cached)
             {

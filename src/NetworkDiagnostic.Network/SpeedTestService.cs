@@ -181,8 +181,26 @@ public sealed class SpeedTestService : IDisposable
                 // Files are written newest-first; keep that order, just cap.
                 _history.AddRange(loaded.Take(MaxHistoryEntries));
             }
-            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or NotSupportedException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
             {
+                // v2.9.0 (Part C, finding 22): a TRANSIENT read failure
+                // (the file momentarily locked by the other process that
+                // shares it) used to clear the in-memory history — and
+                // the next Add() then persisted that near-empty list
+                // over the previously good file, destroying the history
+                // permanently. Keep serving what is already in memory.
+            }
+            catch (JsonException)
+            {
+                // A genuinely corrupt file: preserve it for inspection
+                // (same pattern as JsonSettingsService.PreserveBrokenFile)
+                // and start fresh, instead of silently discarding it.
+                try
+                {
+                    var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                    File.Copy(_historyFilePath, _historyFilePath + $".broken-{stamp}", overwrite: false);
+                }
+                catch (Exception) { /* best-effort preservation */ }
                 _history.Clear();
             }
             return [.. _history];

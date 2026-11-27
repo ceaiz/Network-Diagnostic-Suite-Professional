@@ -15,11 +15,13 @@ public partial class ReportsViewModel : ObservableObject
     private readonly ISessionStore _sessions;
     private readonly ISettingsService _settings;
     private readonly IUiNotifier _notifier;
+    private readonly SmartSummaryService _smartSummary;
 
     public ReportsViewModel(ReportService reports, ISessionStore sessions, ISettingsService settings,
-        IUiNotifier notifier)
+        IUiNotifier notifier, SmartSummaryService smartSummary)
     {
         _reports = reports; _sessions = sessions; _settings = settings; _notifier = notifier;
+        _smartSummary = smartSummary;
         Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsSessionsEmpty));
         Generated.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsGeneratedEmpty));
     }
@@ -107,6 +109,31 @@ public partial class ReportsViewModel : ObservableObject
         {
             StatusText = string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Reports.GenerationFailedStatus", "Report generation failed: {0}"), ex.Message);
             DialogService.Error(string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Reports.GenerationFailedDialog", "Report generation failed:\n{0}"), ex.Message));
+        }
+        finally { IsBusy = false; }
+    }
+
+    /// <summary>Weekly smart summary (v2.9.0, Part B item 9): builds the
+    /// last-7-days roll-up on demand and lists the written file with the
+    /// generated reports. The same summary also generates automatically
+    /// in the background when a week has passed (App startup).</summary>
+    [RelayCommand]
+    private async Task GenerateWeeklySummaryAsync()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            var path = await _smartSummary.GenerateAsync();
+            Generated.Add(new GeneratedReport("TXT", path));
+            StatusText = string.Format(CultureInfo.CurrentCulture,
+                LocalizationService.Get("Str.Vm.Reports.WeeklySummaryDone", "Weekly smart summary written to {0}"), path);
+            _notifier.ShowToast(LocalizationService.Get("Str.Vm.Reports.WeeklySummaryToast", "Weekly smart summary generated."), "Good");
+        }
+        catch (Exception ex)
+        {
+            StatusText = string.Format(CultureInfo.CurrentCulture,
+                LocalizationService.Get("Str.Vm.Reports.WeeklySummaryFailed", "Weekly smart summary failed: {0}"), ex.Message);
         }
         finally { IsBusy = false; }
     }

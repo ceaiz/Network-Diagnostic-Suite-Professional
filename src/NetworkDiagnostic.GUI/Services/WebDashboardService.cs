@@ -2,6 +2,8 @@ using System.IO;
 using Microsoft.Extensions.Logging;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Services;
+using NetworkDiagnostic.Domain.Models;
+using NetworkDiagnostic.Infrastructure.Repositories;
 using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.Core.Time;
 using NetworkDiagnostic.GUI.ViewModels;
@@ -95,7 +97,9 @@ public sealed class WebDashboardService
         Microsoft.Extensions.Logging.ILogger<WebDashboardService> logger,
         AppDiagnosticsLog? diagnostics = null,
         TrafficInspectorViewModel? traffic = null,
-        IMultiTargetSampleStore? multiTargetSamples = null)
+        IMultiTargetSampleStore? multiTargetSamples = null,
+        IEventRecorder? eventRecorder = null,
+        EventRepository? eventStore = null)
     {
         _monitoring = monitoring;
         _inventory = inventory;
@@ -114,6 +118,65 @@ public sealed class WebDashboardService
             if (e.PropertyName is nameof(MonitoringViewModel.SampleCount) or nameof(MonitoringViewModel.State))
                 _ = TriggerBroadcastAsync();
         };
+        // v2.9.0 (Part 0, item 4): the web Live Traffic section rides the
+        // SSE snapshot's traffic payload, which previously only changed
+        // when Live Monitoring produced a sample — with Live Monitoring
+        // stopped (the common case while inspecting traffic) the web
+        // section never updated after connect and looked permanently
+        // dead. The inspector's own chart tick now drives the broadcast,
+        // exactly like the monitoring sample count does.
+        if (_traffic is not null)
+        {
+            _traffic.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(TrafficInspectorViewModel.ChartTick)
+                    or nameof(TrafficInspectorViewModel.IsRunning))
+                    _ = TriggerBroadcastAsync();
+            };
+        }
+        // v2.9.0 (Part C, finding 3): the dashboard events feed was never
+        // populated in this host — RecordEvent had no caller and nothing
+        // subscribed to the event recorder, so every snapshot served
+        // events: [] forever. Mirror the Service host: subscribe to
+        // EventRecorded and seed the newest stored events once.
+        if (eventRecorder is not null)
+            eventRecorder.EventRecorded += OnEventRecorded;
+        if (eventStore is not null)
+            _ = SeedEventsAsync(eventStore);
+    }
+
+    private void OnEventRecorded(object? sender, NetworkEvent e)
+    {
+        lock (_eventsSync)
+        {
+            _events.Insert(0, new EventDto(e.Timestamp.ToUnixTimeSeconds(), e.SeverityName, e.CategoryName, e.Message));
+            while (_events.Count > 100) _events.RemoveAt(_events.Count - 1);
+        }
+        _ = TriggerBroadcastAsync();
+    }
+
+    private async Task SeedEventsAsync(EventRepository store)
+    {
+        try
+        {
+            var stored = await store.QueryAsync(null, null, null, null, null, 30);
+            lock (_eventsSync)
+            {
+                // QueryAsync returns newest first; keep the live list's
+                // newest-first order and never duplicate a live event
+                // that arrived while the seed query ran.
+                foreach (var e in stored)
+                {
+                    var dto = new EventDto(e.Timestamp.ToUnixTimeSeconds(), e.SeverityName, e.CategoryName, e.Message);
+                    if (!_events.Contains(dto)) _events.Add(dto);
+                }
+                while (_events.Count > 100) _events.RemoveAt(_events.Count - 1);
+            }
+        }
+        catch (Exception ex)
+        {
+            _diagnostics?.Add(DiagnosticsCategories.Dashboard, "Dashboard event seed failed: " + ex.Message);
+        }
     }
 
     /// <summary>The app data directory (same construction as the composition
