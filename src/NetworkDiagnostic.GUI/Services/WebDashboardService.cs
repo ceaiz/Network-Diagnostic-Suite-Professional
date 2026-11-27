@@ -189,8 +189,15 @@ public sealed class WebDashboardService
     public async Task StartAsync()
     {
         if (IsRunning) return;
-        _token = DashboardHttpServer.GenerateAccessToken();
-        _readOnlyToken = DashboardHttpServer.GenerateAccessToken();
+        // v2.9.1 (forensic fix): the access tokens are generated ONCE,
+        // at construction, and stay stable for the whole process
+        // lifetime. Regenerating them on every start (the old code)
+        // invalidated every already-open browser page on each
+        // stop/start cycle: the page kept presenting the previous
+        // token, /events and /api/snapshot answered 401, and the
+        // charts sat empty until a manual page refresh (the owner's
+        // application.log, 2026-11-27 00:45–00:48: repeated
+        // "Dashboard auth rejected (401)" right after restarts).
         var useHttps = _settings.Current.DashboardUseHttps;
         string? certThumbprint = null;
         if (useHttps)
