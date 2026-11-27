@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using NetworkDiagnostic.Core.Services;
@@ -36,6 +37,19 @@ public sealed class WebDashboardTrafficEndToEndTests
 
     private static HttpClient Client(int port) => new() { BaseAddress = new Uri($"http://127.0.0.1:{port}/"), Timeout = TimeSpan.FromSeconds(10) };
 
+    /// <summary>The machine's own first non-loopback IPv4 address — the
+    /// fed frames must originate from a genuinely local address, because
+    /// the pipeline decides direction (and therefore which side is the
+    /// "remote destination") from the machine's real address set. The
+    /// first CI run fed 192.168.1.10, which is not local to the runner,
+    /// so every frame read as inbound and the asserted destinations
+    /// never appeared as remotes.</summary>
+    private static string LocalIp() => NetworkInterface.GetAllNetworkInterfaces()
+        .SelectMany(ni => ni.GetIPProperties().UnicastAddresses)
+        .Select(ua => ua.Address)
+        .First(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
+        .ToString();
+
     /// <summary>The payload shape the SPA consumes (renderTraffic),
     /// built from the real aggregator — destinations come from
     /// TopDestinations, protocols from ProtocolShare, throughput from
@@ -59,10 +73,11 @@ public sealed class WebDashboardTrafficEndToEndTests
     {
         using var capture = new LiveCaptureService();
         var now = DateTimeOffset.UtcNow;
+        var local = LocalIp();
         for (var i = 0; i < 12; i++)
-            capture.IngestFrame(UdpFrame("192.168.1.10", "1.1.1.1"), LinkFrameKind.Ethernet, now);
+            capture.IngestFrame(UdpFrame(local, "1.1.1.1"), LinkFrameKind.Ethernet, now);
         for (var i = 0; i < 6; i++)
-            capture.IngestFrame(TcpFrame("192.168.1.10", "93.184.216.34"), LinkFrameKind.Ethernet, now);
+            capture.IngestFrame(TcpFrame(local, "93.184.216.34"), LinkFrameKind.Ethernet, now);
         Assert.Equal(18, capture.Buffer.Count); // the pipeline really ingested them
 
         var port = FreePort();

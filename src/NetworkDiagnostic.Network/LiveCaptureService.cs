@@ -51,7 +51,11 @@ public sealed class LiveCaptureService : IDisposable
     private Task? _captureTask;
     private ILiveDevice? _device;
     private Socket? _socket;
-    private HashSet<IPAddress> _localAddresses = [];
+    // v2.9.0 CI fix: the local-address set is populated at construction,
+    // not only in StartCapture — IngestFrame is a public pipeline entry
+    // (offline replay, end-to-end tests), and direction detection must
+    // not depend on a capture having been started first.
+    private HashSet<IPAddress> _localAddresses = CollectLocalAddresses();
     private bool _disposed;
 
     /// <summary>True while a capture backend is running.</summary>
@@ -511,7 +515,9 @@ public sealed class LiveCaptureService : IDisposable
 
     private bool IsLocalAddress(IPAddress ip) => _localAddresses.Contains(ip);
 
-    private void RefreshLocalAddresses()
+    private void RefreshLocalAddresses() => _localAddresses = CollectLocalAddresses();
+
+    private static HashSet<IPAddress> CollectLocalAddresses()
     {
         var set = new HashSet<IPAddress> { IPAddress.Loopback, IPAddress.IPv6Loopback };
         try
@@ -528,7 +534,7 @@ public sealed class LiveCaptureService : IDisposable
         {
             // Loopback-only direction detection is an acceptable degradation.
         }
-        _localAddresses = set;
+        return set;
     }
 
     /// <summary>Result of a read-only capture-driver probe (v2.7.0, System

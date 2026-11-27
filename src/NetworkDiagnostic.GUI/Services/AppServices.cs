@@ -93,9 +93,15 @@ public static class AppServices
             sp.GetRequiredService<IBaselineSource>()));
         services.AddSingleton<AnomalyDetector>();
         // History Q&A (Phase 2): template service over the Infrastructure
-        // history-query repository; HistoryViewModel injects it.
+        // history-query repository; HistoryViewModel injects it. The
+        // source is registered in its own right: SmartSummaryService
+        // (v2.9.0) consumes IHistoryQuerySource directly — the 2.9.0 CI
+        // composition tests caught it resolving the repository only
+        // inside this factory, which left the interface unresolvable.
+        services.AddSingleton<IHistoryQuerySource>(sp => new HistoryQueryRepository(
+            sp.GetRequiredService<IDatabase>()));
         services.AddSingleton<HistoryQuestionService>(sp => new HistoryQuestionService(
-            new HistoryQueryRepository(sp.GetRequiredService<IDatabase>())));
+            sp.GetRequiredService<IHistoryQuerySource>()));
         // Desktop notifications + alert sound (Phase 3 item 5): GUI-only —
         // the tray is attached in CompleteGuiStartupAsync once it exists.
         services.AddSingleton<DesktopNotificationService>();
