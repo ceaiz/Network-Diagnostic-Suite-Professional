@@ -43,7 +43,17 @@ public sealed class PipelineFileLogTests
             var logPath = Path.Combine(appData, "logs", "application.log");
             Assert.True(File.Exists(logPath),
                 "application.log was not created under the app data logs folder");
-            var log = await File.ReadAllTextAsync(logPath);
+            // The app's file logger holds the log open for writing
+            // (FileShare.Read). File.ReadAllTextAsync asks for
+            // FileShare.Read, which refuses to coexist with an open
+            // writer under Windows share semantics — CI run #149
+            // failed exactly there. Read the live file the way a
+            // user tailing it would: FileShare.ReadWrite.
+            string log;
+            await using (var stream = new FileStream(
+                logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var reader = new StreamReader(stream))
+                log = await reader.ReadToEndAsync();
             Assert.Contains("Watchdog: Live Traffic kept stalling after repeated restarts", log);
             Assert.Contains("TrafficInspectorViewModel", log);
         });
