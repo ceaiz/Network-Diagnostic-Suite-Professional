@@ -18,7 +18,7 @@
         <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="220"/>
+                    <ColumnDefinition Width="300"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
@@ -36,31 +36,31 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Str.Status.AppVersion}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Str.Status.AppVersion}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding AppVersion}" FontSize="12.5" Margin="0,2"/>
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Str.Status.OsVersion}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Str.Status.OsVersion}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding OsVersion}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Str.Status.Npcap}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Str.Status.Npcap}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding NpcapStatus}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
-                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Str.Status.NpcapVersion}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Str.Status.NpcapVersion}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding NpcapVersion}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
-                <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Str.Status.GeoIp}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Str.Status.GeoIp}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding GeoIpStatus}" FontSize="12.5" Margin="0,2"/>
-                <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource Str.Status.GeoIpLastRefresh}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource Str.Status.GeoIpLastRefresh}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding GeoIpLastRefresh}" FontSize="12.5" Margin="0,2"/>
-                <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource Str.Status.Database}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource Str.Status.Database}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding DatabaseStatus}" FontSize="12.5" Margin="0,2"/>
-                <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource Str.Status.DatabaseSize}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource Str.Status.DatabaseSize}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding DatabaseSize}" FontSize="12.5" Margin="0,2"/>
-                <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource Str.Status.TrafficHealth}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource Str.Status.TrafficHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding TrafficHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
-                <TextBlock Grid.Row="9" Grid.Column="0" Text="{DynamicResource Str.Status.ToolsHealth}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="9" Grid.Column="0" Text="{DynamicResource Str.Status.ToolsHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding ToolsHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
-                <TextBlock Grid.Row="10" Grid.Column="0" Text="{DynamicResource Str.Status.CaptureConstruction}" FontSize="12.5" Margin="0,2"/>
-                <TextBlock Grid.Row="10" Grid.Column="1" Text="{Binding CaptureConstruction}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
-                <TextBlock Grid.Row="11" Grid.Column="0" Text="{DynamicResource Str.Status.InspectorHealth}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock x:Name="CaptureConstructionLabel" Grid.Row="10" Grid.Column="0" Text="{DynamicResource Str.Status.CaptureConstruction}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
+                <TextBlock x:Name="CaptureConstructionValue" Grid.Row="10" Grid.Column="1" Text="{Binding CaptureConstruction}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="11" Grid.Column="0" Text="{DynamicResource Str.Status.InspectorHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="11" Grid.Column="1" Text="{Binding InspectorHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
-                <TextBlock Grid.Row="12" Grid.Column="0" Text="{DynamicResource Str.Status.WatchdogHealth}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="12" Grid.Column="0" Text="{DynamicResource Str.Status.WatchdogHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="12" Grid.Column="1" Text="{Binding WatchdogHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
             </Grid>
         </Border>

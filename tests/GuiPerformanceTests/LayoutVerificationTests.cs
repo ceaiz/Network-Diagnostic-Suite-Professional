@@ -1,0 +1,177 @@
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using NetworkDiagnostic.GUI;
+using NetworkDiagnostic.GUI.Controls;
+using NetworkDiagnostic.GUI.Services;
+using NetworkDiagnostic.Visualization.Controls;
+using Xunit;
+
+namespace GuiPerformanceTests;
+
+/// <summary>
+/// v2.9.1 (Item 4): layout verification for the four targeted desktop
+/// layout defects from the owner's 2.9.0 smoke —
+///  1. Monitoring header: the title collided with the Interval field
+///     and the Start/Pause/Resume/Stop/Export buttons;
+///  2. the chart toolbar clipped at its right end ("E...");
+///  3. the chart grid's bottom row (gauge + multi-target overlay) and
+///     the right rail were cut off by the viewport, unreachable;
+///  4. System Status: the "Capture service construction (self-check)"
+///     label collided with its OK value.
+/// Each page is hosted in a real window at 1920×1080 and at 1280×720
+/// (the effective layout size a 150% DPI scale produces on a
+/// 1920×1080 panel) and the named elements' bounds are asserted.
+/// The pages resolve their view models through App.GetService, so the
+/// test first installs a real provider into the host App — the same
+/// registration path App.OnStartup uses — via the App's private
+/// services field.
+/// Windows-CI only, like the rest of this project (WPF cannot run in
+/// the Linux sandbox).
+/// </summary>
+[Collection(AppHostCollectionDefinition.Name)]
+public sealed class LayoutVerificationTests
+{
+    private static Rect BoundsOf(FrameworkElement element, Visual ancestor) =>
+        element.TransformToAncestor(ancestor)
+            .TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+    private static T Named<T>(FrameworkElement root, string name) where T : FrameworkElement =>
+        (T)(root.FindName(name) ?? throw new InvalidOperationException($"element '{name}' not found"));
+
+    private static void Host(FrameworkElement page, double width, double height, Action<FrameworkElement> assert)
+    {
+        StaAppHost.Run(() =>
+        {
+            var appData = Path.Combine(Path.GetTempPath(), "ndsp-layout-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(appData);
+            var provider = AppServices.BuildServiceProvider(appData);
+            var servicesField = typeof(App).GetField("_services", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("App._services field not found.");
+            servicesField.SetValue(Application.Current, provider);
+            var window = new Window
+            {
+                Content = page,
+                Width = width,
+                Height = height,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false
+            };
+            window.Show();
+            try
+            {
+                page.UpdateLayout();
+                assert(page);
+            }
+            finally
+            {
+                window.Close();
+                servicesField.SetValue(Application.Current, null);
+                provider.Dispose();
+            }
+            return true;
+        });
+    }
+
+    private static void AssertWithinPage(Rect bounds, double width, double height, string what)
+    {
+        Assert.True(bounds.Left >= -0.5 && bounds.Top >= -0.5 && bounds.Right <= width + 0.5 && bounds.Bottom <= height + 0.5,
+            $"{what} escapes the page: [{bounds.Left:0.0},{bounds.Top:0.0}]-[{bounds.Right:0.0},{bounds.Bottom:0.0}] in {width}x{height}");
+    }
+
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 720)]
+    public void Monitoring_HeaderControlsWrapInsteadOfCollidingWithTheTitle(double width, double height)
+    {
+        Host(new MonitoringPage(), width, height, page =>
+        {
+            var title = Named<TextBlock>(page, "MonitoringTitle");
+            var controls = Named<WrapPanel>(page, "HeaderControls");
+            var titleBounds = BoundsOf(title, page);
+            var controlsBounds = BoundsOf(controls, page);
+            // The title's column and the controls' column never overlap:
+            Assert.True(titleBounds.Right <= controlsBounds.Left + 0.5,
+                $"title [{titleBounds.Left:0.0}..{titleBounds.Right:0.0}] overlaps controls [{controlsBounds.Left:0.0}..{controlsBounds.Right:0.0}]");
+            // …and every control stays inside the page (wrapped, not clipped):
+            foreach (var child in controls.Children.OfType<FrameworkElement>())
+                AssertWithinPage(BoundsOf(child, page), width, height, $"header control {child.GetType().Name}");
+            // The Interval field itself is fully visible:
+            var interval = Named<TextBox>(page, "IntervalBox");
+            AssertWithinPage(BoundsOf(interval, page), width, height, "Interval field");
+            Assert.True(interval.ActualWidth >= 50, "Interval field is squeezed shut");
+        });
+    }
+
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 720)]
+    public void Monitoring_ToolbarChildrenStayInsideTheToolbar(double width, double height)
+    {
+        Host(new MonitoringPage(), width, height, page =>
+        {
+            var toolbar = Named<WrapPanel>(page, "ChartToolbar");
+            var toolbarBounds = BoundsOf(toolbar, page);
+            AssertWithinPage(toolbarBounds, width, height, "chart toolbar");
+            foreach (var child in toolbar.Children.OfType<FrameworkElement>())
+            {
+                var b = BoundsOf(child, page);
+                Assert.True(b.Left >= toolbarBounds.Left - 0.5 && b.Right <= toolbarBounds.Right + 0.5 &&
+                            b.Top >= toolbarBounds.Top - 0.5 && b.Bottom <= toolbarBounds.Bottom + 0.5,
+                    $"toolbar child {child.GetType().Name} [{b.Left:0.0},{b.Top:0.0}]-[{b.Right:0.0},{b.Bottom:0.0}] escapes toolbar [{toolbarBounds.Left:0.0},{toolbarBounds.Top:0.0}]-[{toolbarBounds.Right:0.0},{toolbarBounds.Bottom:0.0}]");
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 720)]
+    public void Monitoring_GaugeRowIsReachableAndTheRailIsNotClipped(double width, double height)
+    {
+        Host(new MonitoringPage(), width, height, page =>
+        {
+            var scroll = Named<ScrollViewer>(page, "ChartScroll");
+            var grid = Named<Grid>(page, "ChartGrid");
+            var gauge = Named<ChartView>(page, "GaugeChart");
+            // The gauge sits fully inside the chart grid (no internal
+            // overflow past the grid's own bottom)…
+            var gaugeInGrid = BoundsOf(gauge, grid);
+            Assert.True(gaugeInGrid.Bottom <= grid.ActualHeight + 0.5,
+                $"gauge bottom {gaugeInGrid.Bottom:0.0} exceeds chart grid height {grid.ActualHeight:0.0}");
+            Assert.True(gauge.ActualHeight >= 100, $"gauge is squeezed to {gauge.ActualHeight:0.0} px");
+            // …and the ScrollViewer's extent covers it, so it is
+            // REACHABLE by scrolling even when it starts below the fold
+            // (the 2.9.0 defect: cut off with no way to reach it).
+            Assert.True(scroll.ExtentHeight >= gaugeInGrid.Bottom - 0.5,
+                $"scroll extent {scroll.ExtentHeight:0.0} does not cover the gauge bottom {gaugeInGrid.Bottom:0.0}");
+            // The right rail's grid stays inside the page horizontally:
+            var targets = Named<DataGrid>(page, "TargetsGrid");
+            var targetsBounds = BoundsOf(targets, page);
+            Assert.True(targetsBounds.Left >= -0.5 && targetsBounds.Right <= width + 0.5,
+                $"targets grid [{targetsBounds.Left:0.0}..{targetsBounds.Right:0.0}] escapes the {width} px page width");
+        });
+    }
+
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 720)]
+    public void SystemStatus_CaptureConstructionLabelDoesNotCollideWithItsValue(double width, double height)
+    {
+        Host(new SystemStatusPage(), width, height, page =>
+        {
+            var label = Named<TextBlock>(page, "CaptureConstructionLabel");
+            var value = Named<TextBlock>(page, "CaptureConstructionValue");
+            var labelBounds = BoundsOf(label, page);
+            var valueBounds = BoundsOf(value, page);
+            Assert.True(labelBounds.Right <= valueBounds.Left + 0.5,
+                $"label [{labelBounds.Left:0.0}..{labelBounds.Right:0.0}] collides with value [{valueBounds.Left:0.0}..{valueBounds.Right:0.0}]");
+            AssertWithinPage(labelBounds, width, height, "capture-construction label");
+            AssertWithinPage(valueBounds, width, height, "capture-construction value");
+            // The label wraps (2.9.1 fix): its text is laid out inside
+            // its own column rather than running under the value.
+            Assert.Equal(TextWrapping.Wrap, label.TextWrapping);
+        });
+    }
+}

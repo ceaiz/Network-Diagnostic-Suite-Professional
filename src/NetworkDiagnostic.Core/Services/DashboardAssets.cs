@@ -438,10 +438,28 @@ function showTipMulti(canvas, clientX, clientY){
 }
 // Arc gauge (item 11): 270° zones + centre digital readout, same zone
 // fractions as the desktop gauge (ChartPalette 0.60 / 0.85).
+function gaugeGeometry(w, h, lw){
+  // v2.9.1 (Item 3): the 270° arc (135° → 405°) reaches r above cy and
+  // r·sin(45°) ≈ 0.7071·r below cy at its endpoints, and the stroke
+  // adds lw/2 on every side. The radius is therefore bounded by the
+  // half-width, by the space above cy, and by the endpoint drop
+  // ((h − pad − cy) / 0.7071 = (h − pad − cy)·√2). The pre-2.9.1
+  // formula bounded r by the FULL height (min(w/2 − 16, h − 44)): at
+  // the gauge's 800×190 frame that gave r = 146 around cy = 111 — a
+  // stroked bounding box of y ∈ [−43, 223] in a 190 px frame, so the
+  // canvas showed only the arc's left/right edge slivers (the owner's
+  // screenshot). The C# mirror of this math is pinned by
+  // WebGaugeGeometryTests.
+  const pad = lw/2 + 2;
+  const cx = w/2;
+  const cy = Math.round(h/2 + 10);
+  const r = Math.max(8, Math.min(cx - pad, cy - pad, (h - pad - cy) * Math.SQRT2));
+  return { cx, cy, r };
+}
 function drawGauge(canvas, value, max, label, invert){
   if(!canvas) return;
   const { ctx, w, h } = setupCanvas(canvas);
-  const cx = w/2, cy = h/2 + 16, r = Math.min(w/2 - 16, h - 44);
+  const { cx, cy, r } = gaugeGeometry(w, h, 17);
   const frac = Math.max(0, Math.min(1, value / (max || 1)));
   const a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
   const zone = f => { const z = invert ? 1 - f : f; return z < 0.6 ? "#37B26C" : z < 0.85 ? "#D9A13B" : "#D95757"; };
@@ -649,8 +667,26 @@ function push(series, t, v, cap){
   const arr = hist[series]; arr.push({t, v});
   while(arr.length > cap) arr.shift();
 }
+function windowAnchor(points){
+  // v2.9.1 (Item 2): the window is anchored to the DATA, not only to
+  // the viewing device's wall clock. Samples are stamped on the
+  // monitoring host; when the viewer's clock runs behind the sample
+  // clock (clock skew, a phone set to the wrong time, a VM), the old
+  // "now − window" cut dropped EVERY point — the charts drew nothing
+  // while the stat cards, computed from the same snapshot, stayed
+  // alive (the owner's empty-chart report, reproduced exactly with
+  // samples stamped 2 h ahead of the viewer). Anchoring the window's
+  // end at the newest sample keeps the most recent window of data
+  // visible whatever the viewer's clock says. While monitoring runs,
+  // the newest sample IS ~now, so live behaviour is unchanged; when
+  // monitoring has stopped, the charts show the last window of data
+  // (and the window note says how old it is) instead of going blank.
+  let newest = 0;
+  for(const p of points) if(p.t > newest) newest = p.t;
+  return newest > 0 ? newest : Date.now()/1000;
+}
 function windowed(points){
-  const cut = (Date.now()/1000) - windowMinutes*60;
+  const cut = windowAnchor(points) - windowMinutes*60;
   return points.filter(p => p.t >= cut);
 }
 function fmtSpan(seconds){
@@ -659,15 +695,27 @@ function fmtSpan(seconds){
   return m ? tf("{0} h {1} min", h, m) : tf("{0} h", h);
 }
 function updateWindowNote(){
-  let first = Infinity, last = -Infinity, total = 0;
+  let first = Infinity, last = -Infinity, total = 0, inWindow = 0;
   for(const k of ["lat","loss","jit","dns","http"]){
     const a = hist[k]; total += a.length;
     if(a.length){ first = Math.min(first, a[0].t); last = Math.max(last, a[a.length-1].t); }
+    inWindow += windowed(a).length;
   }
+  // v2.9.1 (Item 2): the note must describe what is actually on the
+  // charts. The old text claimed "Showing all available data (1 min)"
+  // while the selected window was 5m and the charts were empty, and
+  // rendered the 24 h retention as "24 h 5 min". Now: a stale series
+  // says how old its newest sample is, a young series says all of it
+  // is shown, and a full window names the selected window and the
+  // true in-window sample count.
+  const age = total === 0 ? 0 : Math.max(0, (Date.now()/1000) - last);
+  const shown = total === 0 ? 0 : Math.min(last - first, windowMinutes*60);
   const note = total === 0 ? t("No samples yet.")
-    : (last - first) < windowMinutes*60 - 60
-      ? tf("Showing all available data ({0}) — the server only keeps the last {1} of samples.", fmtSpan(last - first), fmtSpan(MAX_KEEP_SECONDS))
-      : tf("Showing last {0} ({1} samples in window).", fmtSpan(windowMinutes*60), total);
+    : age > 90
+      ? tf("Last sample {0} ago — showing the most recent {1} of data.", fmtSpan(age), fmtSpan(shown))
+      : (last - first) < windowMinutes*60 - 60
+        ? tf("Showing all available data ({0}).", fmtSpan(last - first))
+        : tf("Showing last {0} ({1} samples in window).", fmtSpan(windowMinutes*60), inWindow);
   document.querySelectorAll(".window-note").forEach(n => n.textContent = note);
 }
 
@@ -740,7 +788,12 @@ function render(snap){
     '<div class="card"><div class="k">'+c[0]+'</div><div class="v '+c[2]+'">'+c[1]+'</div></div>').join("");
   syncCtlButtons();
   // Retain up to the longest window; the selector below only displays windowMinutes of it.
-  const keepCut = (Date.now()/1000) - MAX_KEEP_SECONDS;
+  // v2.9.1 (Item 2): retention is anchored to the data too (see
+  // windowAnchor) — a viewer clock more than a day behind the sample
+  // clock must not prune the whole history on arrival.
+  let newestT = 0;
+  for(const key of ["lat","loss","jit","dns","http"]){ const a = hist[key]; if(a.length) newestT = Math.max(newestT, a[a.length-1].t); }
+  const keepCut = (newestT > 0 ? newestT : Date.now()/1000) - MAX_KEEP_SECONDS;
   for(const key of ["lat","loss","jit","dns","http"]) while(hist[key].length && hist[key][0].t < keepCut) hist[key].shift();
   updateWindowNote();
   const lat = windowed(hist.lat), loss = windowed(hist.loss), jit = windowed(hist.jit),
@@ -778,7 +831,10 @@ function render(snap){
 function renderTargets(snap){
   if(!snap.targets) return;
   const tg = snap.targets;
-  const cut = (Date.now()/1000) - windowMinutes*60;
+  // v2.9.1 (Item 2): data-anchored window, same rule as windowed().
+  let tgNewest = 0;
+  (tg.series || []).forEach(s => { if(s.points.length) tgNewest = Math.max(tgNewest, s.points[s.points.length-1][0]); });
+  const cut = (tgNewest > 0 ? tgNewest : Date.now()/1000) - windowMinutes*60;
   const byHost = {};
   (tg.series || []).forEach(s => { byHost[s.host] = s; });
   const tbody = $("mtTable").querySelector("tbody");

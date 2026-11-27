@@ -1,4 +1,5 @@
 using System.Net;
+using NetworkDiagnostic.UnitTests;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Services;
@@ -250,6 +251,77 @@ public sealed class DefectArchiveTests
         now = now.AddSeconds(3.1);
         Assert.Equal(PipelineStallAction.Restart, watchdog.Evaluate());
         Assert.Equal(1, watchdog.StallCount);
+    }
+
+    [Fact]
+    public async Task DefectArchive_LiveTrafficStall_HomeNetworkMixSoak_ThirtyMinuteEquivalent_ThenRebuildResumes()
+    {
+        // v2.9.1 (Item 1) acceptance soak. The 2.9.0 soak fed ONE frame
+        // type (small UDP) and passed while the owner's real network
+        // stalled; this run feeds a home-network mix — HTTPS bulk TCP,
+        // DNS, ARP, broadcast UDP — through the REAL ingest pipeline
+        // for a 30-minute-equivalent (1800 virtual seconds), with the
+        // watchdog fed the LIFETIME enqueued stage counter exactly as
+        // the Inspector VM feeds it. Assertions: production never
+        // stalls, the watchdog never fires on the healthy pipeline,
+        // every stage accounts for every frame. Then production stops
+        // (the owner's scenario): the watchdog must demand a restart,
+        // the session is REBUILT (fresh pipeline state), production
+        // resumes, and the lifetime counter advances past the pre-stall
+        // total with no further stall — the recovery 2.9.0's
+        // same-instance restart could not deliver.
+        using var capture = new LiveCaptureService();
+        var now = new DateTimeOffset(2026, 11, 27, 15, 30, 0, TimeSpan.Zero);
+        var watchdog = new PipelineWatchdog("Live Traffic", TimeSpan.FromSeconds(3), clock: () => now);
+        watchdog.SetRunning(true);
+        const int steps = 1800;           // 30 virtual minutes at 1 step/s
+        const int framesPerStep = 20;     // 12 HTTPS + 4 DNS + 2 ARP + 2 broadcast
+        long fed = 0;
+        for (var step = 0; step < steps; step++)
+        {
+            var sport = (ushort)(40000 + (step % 5000));
+            for (var i = 0; i < 12; i++)
+                capture.IngestFrame(LiveTrafficPipelineTests.HttpsBulkFrame("192.168.1.10", "142.250.1.1", (ushort)(sport + i)), LinkFrameKind.Ethernet, now);
+            for (var i = 0; i < 4; i++)
+                capture.IngestFrame(LiveTrafficPipelineTests.DnsFrame("192.168.1.10", "1.1.1.1", (ushort)(sport + 100 + i)), LinkFrameKind.Ethernet, now);
+            for (var i = 0; i < 2; i++)
+                capture.IngestFrame(LiveTrafficPipelineTests.ArpFrame("192.168.1.1", "192.168.1.10"), LinkFrameKind.Ethernet, now);
+            for (var i = 0; i < 2; i++)
+                capture.IngestFrame(LiveTrafficPipelineTests.BroadcastUdpFrame("192.168.1.20", (ushort)(sport + 200 + i)), LinkFrameKind.Ethernet, now);
+            fed += framesPerStep;
+            var produced = capture.StageCounters.Enqueued;
+            Assert.Equal(fed, capture.StageCounters.Captured);
+            watchdog.ReportProgress(produced);
+            Assert.Equal(PipelineStallAction.None, watchdog.Evaluate());
+            now = now.AddSeconds(1);
+        }
+        Assert.Equal(0, watchdog.StallCount);
+        var counters = capture.StageCounters;
+        Assert.Equal(fed, counters.Decoded + counters.DecodeDropped);
+        Assert.Equal(counters.Decoded, counters.Enqueued);
+        Assert.Equal(counters.Decoded, counters.Aggregated);
+        Assert.Equal(counters.Decoded, capture.Aggregator.ProcessTraffic().Sum(r => r.Packets));
+        var preStallTotal = counters.Enqueued;
+
+        // Production stops: the watchdog must notice within its window.
+        now = now.AddSeconds(3.1);
+        Assert.Equal(PipelineStallAction.Restart, watchdog.Evaluate());
+
+        // The TRUE rebuild, then production resumes on the fresh state.
+        await capture.RestartSessionAsync("127.0.0.1");
+        Assert.Equal(1, capture.SessionGeneration);
+        Assert.Equal(0, capture.Buffer.Count);
+        for (var step = 0; step < 30; step++)
+        {
+            for (var i = 0; i < framesPerStep; i++)
+                capture.IngestFrame(LiveTrafficPipelineTests.DnsFrame("192.168.1.10", "1.1.1.1", (ushort)(53000 + i)), LinkFrameKind.Ethernet, now);
+            watchdog.ReportProgress(capture.StageCounters.Enqueued);
+            Assert.Equal(PipelineStallAction.None, watchdog.Evaluate());
+            now = now.AddSeconds(1);
+        }
+        Assert.True(capture.StageCounters.Enqueued > preStallTotal,
+            "the lifetime counter must advance past the pre-stall total after a rebuild");
+        Assert.Equal(1, watchdog.StallCount); // only the deliberate stall was ever counted
     }
 
     // Minimal Ethernet/IPv4/UDP frame builder for the soak (same shape

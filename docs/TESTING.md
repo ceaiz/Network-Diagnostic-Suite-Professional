@@ -1,5 +1,82 @@
 # Testing
 
+## v2.9.1 local verification (final pass)
+
+Executed at v2.9.1 packaging time with the .NET 10 SDK, same method as
+the releases below (standalone xUnit console runner over the built
+assemblies; GuiAssetTests with the runner copied into the test bin
+directory): **build 0 warnings / 0 errors** (full solution, Release),
+**unit 813/813 pass**, **GUI asset 46/46 pass**, **performance 2/2
+pass**, and **integration 75 pass + 33 environmental failures** of 108
+discovered — the 33 are exactly the loopback-blocked set: the 32 named
+2.9.0 cases (dashboard-HTTP classes + the SNMP live-agent case + the
+2.9.0 traffic E2E) plus the one new 2.9.1 case,
+`DashboardChartSeriesEndToEndTests` (same loopback block; it runs on
+Windows CI). GuiPerformanceTests (incl. the new
+`LayoutVerificationTests`) compile locally and run only on Windows CI,
+as with every GUI test in this repo.
+
+New 2.9.1 coverage, by item:
+
+- **Item 1 (Live Traffic stall):** `LiveTrafficPipelineTests`
+  (UnitTests) — stage-counter accounting on a mixed ingest (every
+  captured frame is decoded or decode-dropped; every decoded packet is
+  attributed, enqueued and aggregated); the session rebuild swaps
+  *every* pipeline instance (buffer, aggregator, guard, attribution)
+  while the lifetime counters keep advancing; a rebuild completes
+  while an ingest caller is blocked mid-run and consumption then
+  resumes into the new state. Plus a DefectArchive soak: 1,800 virtual
+  seconds × 20 mixed frames/step (HTTPS bulk TCP, DNS, ARP, broadcast
+  UDP — 36,600 frames) through the real ingest path, watchdog fed the
+  lifetime enqueued counter, zero fires while production lives; then
+  production stops, a restart is demanded, the session is rebuilt, and
+  production resumes past the pre-stall total. Item 1's root-cause
+  work: the 2.9.0 restart provably reused all pipeline state and the
+  same device object, and `StopAsync` awaited the capture loop with no
+  timeout; the alternatives were eliminated by code reading (decoder
+  bounded — IPv6 extension walk capped at 8, TCP/UDP length-checked;
+  ring buffer non-blocking, drops on full; aggregator lock-free;
+  attribution holds no deadlock-capable lock; the ingest guard already
+  contains per-packet exceptions, so an *exception* cannot silently
+  kill the loop — the residue is a hang in the per-packet path or a
+  wedged native handle, both cleared only by a true rebuild). The
+  on-hardware trigger itself was NOT reproduced in the sandbox — see
+  `docs/LIMITATIONS.md`; the item ships as instrumentation +
+  true-restart, pending owner verification.
+- **Item 2 (dashboard charts):** `DashboardChartSeriesEndToEndTests`
+  (IntegrationTests, Windows CI) — known samples through real
+  `TimeSeriesBuffer`s and the production `DashboardSeries.FromBuffer`
+  mapping (extracted verbatim from `WebDashboardService`) through a
+  real `DashboardHttpServer`; GET /api/snapshot and the SSE frame must
+  carry the exact points, stale series verbatim. Locally, the fix was
+  additionally exercised against the real served page under a Node
+  harness: pre-fix, samples stamped 2 h ahead of the viewer rendered
+  0/6 points; post-fix 6/6 (fresh samples 6/6 both ways).
+- **Item 3 (gauge):** `WebGaugeGeometryTests` (UnitTests) mirror the
+  shipped `gaugeGeometry` math and assert the stroked arc bounding box
+  stays inside the frame at values 0/50/97/100 across 800×190,
+  360×170, 1200×190 and 300×140 frames, and pin the pre-2.9.1
+  formula's violation (bbox y ∈ [−43.5, 222.7] in a 190 px frame).
+  `DashboardAssetsTests` pin the served JS to the same formula and to
+  the data-anchored window (`windowAnchor`), and against the broken
+  strings returning.
+- **Item 4 (layout):** `LayoutVerificationTests` (GuiPerformanceTests,
+  Windows CI) host MonitoringPage and SystemStatusPage at 1920×1080
+  and 1280×720 (150%-DPI-equivalent) and assert header non-overlap,
+  toolbar containment, gauge scroll-reachability, rail containment and
+  the System Status label/value non-collision.
+- **Upgrade gate:** `UpgradeFrom290Tests` (IntegrationTests, runs
+  locally) — a 2.9.0 settings.json with non-default 2.9 keys loads with
+  every value preserved; a v5 database opens unchanged (user_version
+  still 5, sessions and multi-target samples intact and readable).
+
+What CI must prove for 2.9.1 (cannot be proven in the sandbox):
+GuiPerformanceTests incl. `LayoutVerificationTests` and the chart
+budget tests; the full dashboard-HTTP integration set incl.
+`DashboardChartSeriesEndToEndTests` and `WebDashboardTrafficEndToEndTests`;
+the GUI end-to-end tests. The on-hardware stall trigger remains
+owner-verification only (2.9.1 smoke checklist, item 2).
+
 ## v2.9.0 local verification (final pass)
 
 Executed at v2.9.0 packaging time with the .NET 10 SDK, same method as the

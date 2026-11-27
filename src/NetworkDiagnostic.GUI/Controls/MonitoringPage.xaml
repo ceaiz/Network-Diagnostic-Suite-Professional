@@ -19,11 +19,20 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <DockPanel Grid.Row="0" Margin="0,0,0,10">
-            <TextBlock Text="{DynamicResource Str.Nav.LiveMonitoring}" Style="{StaticResource PageTitle}"/>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+        <!-- v2.9.1 (Item 4): the header was a DockPanel whose right-docked
+             non-wrapping StackPanel ran INTO the title at reduced width
+             (the owner's collision screenshot). Title and controls now
+             sit in separate grid columns and the controls WRAP to a
+             second line instead of overlapping the title. -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="MonitoringTitle" Text="{DynamicResource Str.Nav.LiveMonitoring}" Style="{StaticResource PageTitle}" VerticalAlignment="Top"/>
+            <WrapPanel x:Name="HeaderControls" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12,0,0,0">
                 <TextBlock Text="{DynamicResource Str.Common.IntervalSeconds}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox Text="{Binding IntervalText, UpdateSourceTrigger=PropertyChanged}" Width="56" AutomationProperties.Name="Monitoring interval in seconds"
+                <TextBox x:Name="IntervalBox" Text="{Binding IntervalText, UpdateSourceTrigger=PropertyChanged}" Width="56" AutomationProperties.Name="Monitoring interval in seconds"
                          VerticalContentAlignment="Center" MaxLength="4"
                          ToolTip="{DynamicResource Str.Monitoring.IntervalToolTip}"/>
                 <Button Command="{Binding StartCommand}" Content="{DynamicResource Str.Start}" Margin="10,0,4,0"
@@ -32,8 +41,8 @@
                 <Button Command="{Binding ResumeCommand}" Content="{DynamicResource Str.Resume}" Margin="4,0"/>
                 <Button Command="{Binding StopCommand}" Content="{DynamicResource Str.Stop}" Margin="4,0"/>
                 <Button Command="{Binding ExportCommand}" Content="{DynamicResource Str.Common.ExportJson}" Margin="12,0,0,0" ToolTip="{DynamicResource Str.Monitoring.ExportToolTip}"/>
-            </StackPanel>
-        </DockPanel>
+            </WrapPanel>
+        </Grid>
         <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -74,7 +83,11 @@
 
             <!-- ── Chart region: toolbar + resizable panel grid ── -->
             <DockPanel Grid.Column="0">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                <!-- v2.9.1 (Item 4): the toolbar was a non-wrapping
+                     horizontal StackPanel — at reduced width its right
+                     end (the sort combo) clipped mid-word ("E...").
+                     It wraps now. -->
+                <WrapPanel x:Name="ChartToolbar" DockPanel.Dock="Top" Margin="0,0,0,8">
                     <TextBlock Text="{DynamicResource Str.Monitoring.ChartType}" FontSize="11.5" Opacity="0.7" VerticalAlignment="Center"/>
                     <TextBlock Text="{DynamicResource Str.Monitoring.ChartSize}" FontSize="11.5" VerticalAlignment="Center" Margin="18,0,6,0"/>
                     <Button x:Name="PresetCompactButton" Tag="Compact" Click="OnPresetClick" Padding="10,3"
@@ -89,8 +102,16 @@
                         <ComboBoxItem Tag="Latency" Content="{DynamicResource Str.Monitoring.SortByLatency}"/>
                         <ComboBoxItem Tag="Status" Content="{DynamicResource Str.Monitoring.SortByStatus}"/>
                     </ComboBox>
-                </StackPanel>
-                <Grid>
+                </WrapPanel>
+                <!-- v2.9.1 (Item 4): the chart grid's four rows carry a
+                     220 px minimum each (~895 px with splitters) but sat
+                     in the page's * row with NO scrolling — at ordinary
+                     window heights the bottom row (gauge + multi-target
+                     overlay) was cut off by the viewport, unreachable.
+                     The grid now scrolls vertically; rows keep their
+                     minimums and splitter resizing. -->
+                <ScrollViewer x:Name="ChartScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid x:Name="ChartGrid">
                     <Grid.RowDefinitions>
                         <RowDefinition x:Name="LatencyRow" Height="1.3*" MinHeight="220"/>
                         <RowDefinition Height="5"/>
@@ -140,6 +161,7 @@
                         <vis:ChartView x:Name="MultiTargetChart" Grid.Column="2" Margin="2,0,0,0"/>
                     </Grid>
                 </Grid>
+                </ScrollViewer>
             </DockPanel>
 
             <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
@@ -149,7 +171,11 @@
                 <StackPanel>
                     <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                         <StackPanel>
-                            <StackPanel Orientation="Horizontal">
+                            <!-- v2.9.1 (Item 4): this header row was a
+                                 non-wrapping StackPanel inside the
+                                 ~330 px rail card — the buttons clipped
+                                 outside the card. It wraps now. -->
+                            <WrapPanel>
                                 <TextBlock Text="{DynamicResource Str.Monitoring.MultiTargetGrid}" Style="{StaticResource SectionLabel}"/>
                                 <TextBlock Text="{Binding MultiTargetState}" FontSize="11.5" Margin="12,0,0,0" VerticalAlignment="Center"
                                            Foreground="{DynamicResource Brush.TextSecondary}"/>
@@ -157,7 +183,7 @@
                                         Margin="12,0,0,0" Padding="10,3" VerticalAlignment="Center"/>
                                 <Button Command="{Binding StopMultiTargetOnlyCommand}" Content="{DynamicResource Str.Monitoring.StopMultiTarget}"
                                         Margin="6,0,0,0" Padding="10,3" VerticalAlignment="Center"/>
-                            </StackPanel>
+                            </WrapPanel>
                             <TextBlock Text="{Binding MultiTargetStatusMessage}" FontSize="11.5" Margin="0,4,0,0" TextWrapping="Wrap"
                                        Foreground="{DynamicResource Brush.TextSecondary}"/>
                             <DataGrid x:Name="TargetsGrid" ItemsSource="{Binding MultiTargets}" AutoGenerateColumns="False" IsReadOnly="True"
@@ -166,8 +192,8 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="{DynamicResource Str.Common.Name}" Binding="{Binding Name}" Width="*" SortMemberPath="Name"/>
                                     <DataGridTextColumn Header="{DynamicResource Str.Common.Host}" Binding="{Binding Host}" Width="*" SortMemberPath="Host"/>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Group}" Binding="{Binding Group}" Width="90" SortMemberPath="Group"/>
-                                    <DataGridTemplateColumn Header="{DynamicResource Str.Common.Status}" Width="100" SortMemberPath="Status">
+                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Group}" Binding="{Binding Group}" Width="76" SortMemberPath="Group"/>
+                                    <DataGridTemplateColumn Header="{DynamicResource Str.Common.Status}" Width="94" SortMemberPath="Status">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal">
@@ -177,15 +203,15 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Latency}" Binding="{Binding LatencyText}" Width="84" SortMemberPath="LastLatencyMs"/>
-                                    <DataGridTemplateColumn Header="{DynamicResource Str.Monitoring.Sparkline}" Width="76" CanUserSort="False">
+                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Latency}" Binding="{Binding LatencyText}" Width="74" SortMemberPath="LastLatencyMs"/>
+                                    <DataGridTemplateColumn Header="{DynamicResource Str.Monitoring.Sparkline}" Width="70" CanUserSort="False">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Polyline Points="{Binding SparklinePoints}" Stroke="{Binding StatusColor}" StrokeThickness="1.4" Width="64" Height="18" VerticalAlignment="Center"/>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Monitoring.LastChecked}" Binding="{Binding LastChecked}" Width="92" SortMemberPath="LastChecked"/>
+                                    <DataGridTextColumn Header="{DynamicResource Str.Monitoring.LastChecked}" Binding="{Binding LastChecked}" Width="84" SortMemberPath="LastChecked"/>
                                     <DataGridTextColumn Header="{DynamicResource Str.Common.Error}" Binding="{Binding Error}" Width="*" SortMemberPath="Error"/>
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -222,9 +248,9 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Monitoring.AnomalyObserved}" Binding="{Binding ObservedText}" Width="100" SortMemberPath="ObservedValue"/>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Monitoring.AnomalyBaseline}" Binding="{Binding BaselineText}" Width="100"/>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Started}" Binding="{Binding StartedText}" Width="84" SortMemberPath="StartedText"/>
+                                    <DataGridTextColumn Header="{DynamicResource Str.Monitoring.AnomalyObserved}" Binding="{Binding ObservedText}" Width="88" SortMemberPath="ObservedValue"/>
+                                    <DataGridTextColumn Header="{DynamicResource Str.Monitoring.AnomalyBaseline}" Binding="{Binding BaselineText}" Width="88"/>
+                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Started}" Binding="{Binding StartedText}" Width="78" SortMemberPath="StartedText"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </StackPanel>
