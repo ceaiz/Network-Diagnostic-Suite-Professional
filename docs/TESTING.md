@@ -77,6 +77,51 @@ budget tests; the full dashboard-HTTP integration set incl.
 the GUI end-to-end tests. The on-hardware stall trigger remains
 owner-verification only (2.9.1 smoke checklist, item 2).
 
+### Windows CI results for 2.9.1 (run #150, PR #34, commit 62a111f2)
+
+The release CI run is fully green: **1,012 tests, 0 failures** in the
+Windows job (PerformanceTests 2, UnitTests 813, GuiAssetTests 46,
+IntegrationTests 109, GuiPerformanceTests 42) and **924 tests,
+0 failures** in the Linux job (UnitTests 813, IntegrationTests 109,
+PerformanceTests 2). A docs-only commit follows this one; its run is
+verified green before merge, as with prior releases.
+
+The road to green is part of the record, because three of the four
+defects found were in the test infrastructure itself:
+
+- Runs #143–#144: the new `LayoutVerificationTests` first built the
+  WPF pages on the xUnit MTA thread ("The calling thread must be
+  STA"), then before the service provider was installed into the
+  app. Both fixed by constructing the page inside the STA host,
+  provider first.
+- Runs #144–#146 (cancelled at 52m/37m/16m): the Windows job hung
+  silently inside GuiPerformanceTests. Run #148 exposed the root
+  cause as a hard crash: `Cannot create more than one
+  System.Windows.Application instance in the same AppDomain`. The
+  pre-2.9 `RenderingPerformanceTests` class ran OUTSIDE the shared
+  AppHost collection, spun up its own STA thread per test and created
+  `new Application()` when none existed — racing the shared host's
+  one-time `new App()`. WPF allows exactly one Application per
+  AppDomain: the loser crashed the test host (#148) or killed the
+  host thread before it signalled readiness, hanging every AppHost
+  test behind it (#144–#146). The class now belongs to the AppHost
+  collection and runs on the shared host; exactly one Application is
+  created per test process. (The same crash had flaked once before,
+  in the 2.9.0 installer run's test step.)
+- Run #149: GuiPerformanceTests completed for the first time
+  (41/42) — the only failure was `PipelineFileLogTests` reading
+  `application.log` with `File.ReadAllTextAsync` while the app's
+  file logger held it open for writing; Windows share semantics
+  refuse that combination. The test now reads the live file with
+  `FileShare.ReadWrite`, the way a user tailing the log would. The
+  product logger's sharing mode (`FileShare.Read`) is unchanged.
+- Run #146's Linux job also caught a real test-isolation defect in
+  the forensic addendum's `DashboardServerLifecycleTests`: it
+  counted ANY unobserved task exception in the process, including a
+  foreign one from a parallel test class. It now counts only the
+  forensic signature (an `ObjectDisposedException` in the flattened
+  exception), which is the defect it exists to guard.
+
 ## v2.9.0 local verification (final pass)
 
 Executed at v2.9.0 packaging time with the .NET 10 SDK, same method as the
