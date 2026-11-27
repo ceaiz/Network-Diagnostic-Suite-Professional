@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using NetworkDiagnostic.Core.Services;
@@ -36,7 +37,15 @@ public sealed class DashboardServerLifecycleTests
         Exception? captured = null;
         void Handler(object? sender, UnobservedTaskExceptionEventArgs e)
         {
-            System.Threading.Volatile.Write(ref captured, e.Exception);
+            // Only the forensic signature counts: an abandoned task
+            // that faulted with ObjectDisposedException (the disposed
+            // HttpListener). Test classes run in parallel in this
+            // process, and any other suite's abandoned task (an
+            // HttpClient read, a timed-out probe) must not fail this
+            // test — the first Linux CI run of this test (run #146)
+            // captured exactly such a foreign AggregateException.
+            if (e.Exception.Flatten().InnerExceptions.Any(ex => ex is ObjectDisposedException))
+                System.Threading.Volatile.Write(ref captured, e.Exception);
             e.SetObserved();
         }
 
@@ -67,8 +76,8 @@ public sealed class DashboardServerLifecycleTests
 
             var found = System.Threading.Volatile.Read(ref captured);
             Assert.True(found is null,
-                "A dashboard stop/start cycle left an unobserved task exception: " +
-                found?.GetType().Name);
+                "A dashboard stop/start cycle left an unobserved ObjectDisposedException: " +
+                found?.Flatten().InnerExceptions.FirstOrDefault()?.Message);
         }
         finally
         {

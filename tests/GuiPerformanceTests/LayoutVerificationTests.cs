@@ -21,9 +21,10 @@ namespace GuiPerformanceTests;
 ///     the right rail were cut off by the viewport, unreachable;
 ///  4. System Status: the "Capture service construction (self-check)"
 ///     label collided with its OK value.
-/// Each page is hosted in a real window at 1920×1080 and at 1280×720
-/// (the effective layout size a 150% DPI scale produces on a
-/// 1920×1080 panel) and the named elements' bounds are asserted.
+/// Each page is laid out detached (measure + arrange, no window —
+/// see Host) at 1920×1080 and at 1280×720 (the effective layout
+/// size a 150% DPI scale produces on a 1920×1080 panel) and the
+/// named elements' bounds are asserted.
 /// The pages resolve their view models through App.GetService, so the
 /// test first installs a real provider into the host App — the same
 /// registration path App.OnStartup uses — via the App's private
@@ -60,24 +61,20 @@ public sealed class LayoutVerificationTests
                 // before SetValue makes its constructor's App.GetService
                 // calls throw ArgumentNullException 'provider' (CI #144).
                 var page = pageFactory();
-                var window = new Window
-                {
-                    Content = page,
-                    Width = width,
-                    Height = height,
-                    WindowStyle = WindowStyle.None,
-                    ShowInTaskbar = false
-                };
-                window.Show();
-                try
-                {
-                    page.UpdateLayout();
-                    assert(page);
-                }
-                finally
-                {
-                    window.Close();
-                }
+                // The page is laid out DETACHED — measure + arrange at the
+                // target size, never Window.Show(). Presenting a real
+                // window on the CI runner wedged the whole
+                // GuiPerformanceTests host: runs #144–#146 each sat in
+                // the Test step for 30–50 minutes with no result line
+                // once a page actually constructed and showed (the runs
+                // had to be cancelled). A detached pass runs the same
+                // WPF layout system these assertions measure — grid
+                // columns, wrapping, scroll extents, actual sizes —
+                // without the presentation layer.
+                page.Measure(new Size(width, height));
+                page.Arrange(new Rect(0, 0, width, height));
+                page.UpdateLayout();
+                assert(page);
             }
             finally
             {
