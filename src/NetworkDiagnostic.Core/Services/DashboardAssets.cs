@@ -154,6 +154,7 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
   </aside>
   <main>
     <div class="sse-banner" id="sseBanner" hidden><span id="sseBannerText">Connection to the live feed was lost — retrying automatically…</span><button class="btn" id="sseRetry" type="button">Retry now</button></div>
+    <div class="ctl-error" id="chartError" role="alert" hidden></div>
     <section class="view active" id="view-dashboard">
       <h2>Dashboard</h2>
       <div class="cards" id="statCards"></div>
@@ -167,7 +168,6 @@ a{color:var(--accent2); text-decoration:none} a:hover{text-decoration:underline}
       <div class="toolbar">
         <button class="btn btn-primary" id="btnStart" type="button">Start monitoring</button>
         <button class="btn btn-danger" id="btnStop" type="button">Stop monitoring</button>
-        <span class="hint" id="monCtlState"></span>
       </div>
       <div class="ctl-error" id="monCtlError" role="alert" hidden></div>
       <div class="card" style="margin-top:14px">
@@ -289,12 +289,48 @@ document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click"
     pollTraffic();
     trafficPoll = setInterval(pollTraffic, 2000);
   }
+  // v2.9.2 (Bug 3): a view that was hidden has 0-size canvases, so its
+  // charts could not paint while hidden; redraw from the last snapshot
+  // the moment the view becomes visible instead of waiting for the
+  // next SSE frame.
+  if(lastSnap) render(lastSnap);
 }));
+// v2.9.2 (Bug 3): redraw on canvas resize and when the tab becomes
+// visible again — the pre-2.9.2 page sized each canvas once at draw
+// time and never reacted to size/visibility changes, so a chart first
+// drawn at 0 size stayed blank until the next frame happened to land.
+if("ResizeObserver" in window){
+  const ro = new ResizeObserver(() => { if(lastSnap) render(lastSnap); });
+  document.querySelectorAll("canvas").forEach(c => ro.observe(c));
+}
+document.addEventListener("visibilitychange", () => {
+  if(!document.hidden && lastSnap) render(lastSnap);
+});
 document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
   windowMinutes = parseInt(b.dataset.mins, 10) || 10;
   document.querySelectorAll(".seg button").forEach(x => x.classList.toggle("active", x.dataset.mins === b.dataset.mins));
   if (lastSnap) render(lastSnap);
 }));
+
+// --- v2.9.2 (Bug 3): chart failures are VISIBLE, never swallowed --------
+// Up to 2.9.1 a render exception died inside the SSE handler's empty
+// catch: the stat cards (drawn first) stayed live while every chart
+// silently stayed blank — the owner's exact report, twice. Now every
+// chart draw is isolated: one chart's failure is logged to the console
+// AND shown in the page's chart-error bar, and the remaining charts
+// still draw.
+let chartErrorRaised = false;
+function chartError(err){
+  chartErrorRaised = true;
+  console.error("Dashboard chart error:", err);
+  const el = $("chartError");
+  if(el){
+    el.hidden = false;
+    el.textContent = t("A chart could not be drawn: ") + (err && err.message ? err.message : String(err));
+  }
+}
+function safeDraw(fn){ try { fn(); } catch(err) { chartError(err); } }
+function canvasUsable(canvas){ return !!canvas && canvas.clientWidth > 0 && canvas.clientHeight > 0; }
 
 // --- Charts: draw + nearest-point hover tooltip ---------------------------------
 // Geometry of the last draw per canvas, so mousemove can find the nearest sample
@@ -355,7 +391,7 @@ function setupCanvas(canvas){
 // the anchor timestamp. Null values break the line (gaps = unreachable).
 const multiGeom = {};
 function drawMulti(canvas, seriesList, opts){
-  if(!canvas) return;
+  if(!canvasUsable(canvas)) return;
   opts = opts || {};
   chartArgs[canvas.id] = { multi: seriesList, opts };
   const { ctx, w, h } = setupCanvas(canvas);
@@ -457,7 +493,7 @@ function gaugeGeometry(w, h, lw){
   return { cx, cy, r };
 }
 function drawGauge(canvas, value, max, label, invert){
-  if(!canvas) return;
+  if(!canvasUsable(canvas)) return;
   const { ctx, w, h } = setupCanvas(canvas);
   const { cx, cy, r } = gaugeGeometry(w, h, 17);
   const frac = Math.max(0, Math.min(1, value / (max || 1)));
@@ -475,7 +511,7 @@ function drawGauge(canvas, value, max, label, invert){
   ctx.textAlign = "left";
 }
 function drawBars(canvas, items){
-  if(!canvas) return;
+  if(!canvasUsable(canvas)) return;
   const { ctx, w, h } = setupCanvas(canvas);
   ctx.font = "11px system-ui";
   if(!items.length){ ctx.fillStyle = cssVar("--text2"); ctx.fillText(t("no data yet"), 6, 20); return; }
@@ -494,7 +530,7 @@ function drawBars(canvas, items){
   });
 }
 function drawDonut(canvas, items){
-  if(!canvas) return;
+  if(!canvasUsable(canvas)) return;
   const { ctx, w, h } = setupCanvas(canvas);
   ctx.font = "11px system-ui";
   const total = items.reduce((a, i) => a + i.value, 0);
@@ -517,7 +553,7 @@ function drawDonut(canvas, items){
 // Heatmap (item 16): rows = day labels, columns = hour of day, cell colour
 // from the shared HEAT ramp by intensity fraction.
 function drawHeat(canvas, labels, values){
-  if(!canvas) return;
+  if(!canvasUsable(canvas)) return;
   const { ctx, w, h } = setupCanvas(canvas);
   if(!labels.length){ ctx.fillStyle = cssVar("--text2"); ctx.fillText(t("no data yet"), 6, 20); return; }
   let max = 0; for(const row of values) for(const v of row) if(v > max) max = v;
@@ -547,7 +583,7 @@ function sparkSvg(points, color){
   return '<svg class="spark" width="64" height="18" viewBox="0 0 64 18"><polyline points="' + coords + '" fill="none" stroke="' + color + '" stroke-width="1.4"/></svg>';
 }
 function draw(canvas, points, color, area, fixedMax, opts, hl){
-  if(!canvas) return;
+  if(!canvasUsable(canvas)) return;
   opts = opts || {};
   chartArgs[canvas.id] = { points, color, area, fixedMax, opts };
   const dpr = window.devicePixelRatio || 1;
@@ -727,7 +763,8 @@ function syncCtlButtons(){
   const running = state === "Running" || state === "Paused";
   $("btnStart").disabled = running;
   $("btnStop").disabled = !running;
-  $("monCtlState").textContent = state ? "· " + t(state) : "";
+  // v2.9.2 (Bug 3): the state is shown ONCE, in the section heading —
+  // a second "· Running" hint next to the Start/Stop buttons duplicated it.
   $("monState").textContent = state ? "· " + t(state) : "";
 }
 async function controlMonitoring(action){
@@ -772,16 +809,21 @@ $("btnToolRun").addEventListener("click", runTool);
 function render(snap){
   lastSnap = snap;
   lastMessageAt = Date.now();
+  chartErrorRaised = false;
   if(snap.series){
     for(const k of ["lat","loss","jit","dns","http"])
       if(Array.isArray(snap.series[k])) hist[k] = snap.series[k].map(p => ({t: p[0], v: p[1]}));
   }
+  // v2.9.2 (Bug 5): with zero samples the cards showed "Availability
+  // 100.0%" and "Stability 0/100" — scores for data that does not
+  // exist. They show "—" until the first sample, like the desktop page.
+  const hasSamples = snap.monitoring.sampleCount > 0;
   const cards = [
     [t("State"), t(snap.monitoring.state), snap.monitoring.state==="Running"?"good":snap.monitoring.state==="Paused"?"warn":"bad"],
     [t("Samples"), snap.monitoring.sampleCount, ""],
-    [t("Availability"), snap.monitoring.availabilityPercent.toFixed(1)+"%", snap.monitoring.availabilityPercent>=97?"good":snap.monitoring.availabilityPercent>=90?"warn":"bad"],
-    [t("Avg latency"), snap.monitoring.avgLatencyMs.toFixed(1)+" ms", snap.monitoring.avgLatencyMs<=150?"good":snap.monitoring.avgLatencyMs<=400?"warn":"bad"],
-    [t("Stability"), snap.monitoring.stabilityScore.toFixed(0)+"/100", snap.monitoring.stabilityScore>=75?"good":snap.monitoring.stabilityScore>=50?"warn":"bad"],
+    [t("Availability"), hasSamples ? snap.monitoring.availabilityPercent.toFixed(1)+"%" : "—", !hasSamples?"":snap.monitoring.availabilityPercent>=97?"good":snap.monitoring.availabilityPercent>=90?"warn":"bad"],
+    [t("Avg latency"), hasSamples ? snap.monitoring.avgLatencyMs.toFixed(1)+" ms" : "—", !hasSamples?"":snap.monitoring.avgLatencyMs<=150?"good":snap.monitoring.avgLatencyMs<=400?"warn":"bad"],
+    [t("Stability"), hasSamples ? snap.monitoring.stabilityScore.toFixed(0)+"/100" : "—", !hasSamples?"":snap.monitoring.stabilityScore>=75?"good":snap.monitoring.stabilityScore>=50?"warn":"bad"],
     [t("Public IP"), snap.about.publicIp || "—", ""],
   ];
   $("statCards").innerHTML = cards.map(c =>
@@ -806,21 +848,25 @@ function render(snap){
   const latAvg = latBand.map(b => ({ t: b.t, v: b.avg }));
   const latThreshold = (snap.targets && snap.targets.latencyWarningMs) || 150;
   const latOpts = { label: t("Internet latency"), unit: " ms", band: latBand, threshold: latThreshold, markers: crossings(loss, 100) };
-  draw($("c-lat"), latAvg, "#5B9BD5", true, null, latOpts);
-  draw($("c-loss"), loss, "#D9A13B", true, 100, { label: t("Packet loss"), unit: " %" });
-  draw($("c-lat2"), latAvg, "#5B9BD5", true, null, latOpts);
-  draw($("c-loss2"), loss, "#D9A13B", true, 100, { label: t("Packet loss"), unit: " %" });
-  draw($("c-jit"), jit, "#37B26C", false, null, { label: t("Jitter"), unit: " ms" });
-  draw($("c-dns"), dns, "#9B6FD0", false, null, { label: t("DNS response"), unit: " ms" });
-  draw($("c-http"), http, "#4EC9D4", false, null, { label: t("HTTP response (HEAD)"), unit: " ms" });
+  // v2.9.2 (Bug 3): every chart draws inside its own safeDraw — one
+  // chart's failure can no longer blank the others or die silently.
+  safeDraw(() => draw($("c-lat"), latAvg, "#5B9BD5", true, null, latOpts));
+  safeDraw(() => draw($("c-loss"), loss, "#D9A13B", true, 100, { label: t("Packet loss"), unit: " %" }));
+  safeDraw(() => draw($("c-lat2"), latAvg, "#5B9BD5", true, null, latOpts));
+  safeDraw(() => draw($("c-loss2"), loss, "#D9A13B", true, 100, { label: t("Packet loss"), unit: " %" }));
+  safeDraw(() => draw($("c-jit"), jit, "#37B26C", false, null, { label: t("Jitter"), unit: " ms" }));
+  safeDraw(() => draw($("c-dns"), dns, "#9B6FD0", false, null, { label: t("DNS response"), unit: " ms" }));
+  safeDraw(() => draw($("c-http"), http, "#4EC9D4", false, null, { label: t("HTTP response (HEAD)"), unit: " ms" }));
   // v2.8.0 (item 11): stability as the arc gauge (higher-is-better zones).
-  drawGauge($("c-gauge"), snap.monitoring.stabilityScore, 100, t("Stability"), true);
-  renderTargets(snap);
-  renderTraffic(snap);
+  safeDraw(() => drawGauge($("c-gauge"), snap.monitoring.stabilityScore, 100, t("Stability"), true));
+  safeDraw(() => renderTargets(snap));
+  safeDraw(() => renderTraffic(snap));
   $("eventList").innerHTML = snap.events.length
     ? snap.events.map(e => '<div class="row"><span class="badge '+e.severity+'">'+t(e.severity)+'</span>'+
         esc(tm(e.message))+'<div class="meta">'+fmtTime(e.time)+' · '+t(e.category)+'</div></div>').join("")
     : '<div class="row muted">' + t("No events yet.") + '</div>';
+  // A fully clean pass clears a chart error raised by an earlier frame.
+  if(!chartErrorRaised){ const el = $("chartError"); if(el) el.hidden = true; }
 }
 
 // --- v2.8.0 (items 6/17 + Part E): Multi-Target section ----------------------
@@ -903,7 +949,12 @@ function connect(){
     // it previously only ever saw the connect time, so a healthy stream
     // older than 20 s was flagged "stalled" while data was flowing.
     lastMessageAt = Date.now();
-    try { render(JSON.parse(ev.data)); } catch(err) { /* ignore malformed frame */ }
+    // v2.9.2 (Bug 3): a malformed frame or a render failure is logged
+    // and surfaced in the chart-error bar — never swallowed silently
+    // (the empty catch here is what made two releases' worth of blank
+    // charts undiagnosable from the user's side).
+    try { render(JSON.parse(ev.data)); }
+    catch(err) { console.error("Dashboard frame error:", err); chartError(err); }
   };
 }
 $("sseRetry").addEventListener("click", () => {
@@ -931,7 +982,7 @@ async function bootstrap(){
     const snap = await res.json();
     $("aboutVersion").textContent = tf("Version {0} · {1}", snap.about.version, snap.about.runtime);
     render(snap);
-  } catch(err){}
+  } catch(err){ console.error("Dashboard bootstrap error:", err); }
 }
 bootstrap();
 connect();
@@ -1087,6 +1138,7 @@ self.addEventListener("fetch", e => {
           "Outbound": "خروجی",
           "no data yet": "هنوز داده‌ای نیست",
           "no samples yet": "هنوز نمونه‌ای نیست",
+          "A chart could not be drawn: ": "یک نمودار رسم نشد: ",
           "No multi-target data yet.": "هنوز دادهٔ چندهدفه‌ای ثبت نشده است.",
           "Capture is not running — start Live Traffic in the Windows app.": "ضبط ترافیک در حال اجرا نیست — ترافیک زنده را در برنامهٔ ویندوز شروع کنید.",
           "Live Traffic data is not available from this host.": "دادهٔ ترافیک زنده از این میزبان در دسترس نیست.",

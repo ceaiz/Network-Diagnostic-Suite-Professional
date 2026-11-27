@@ -154,6 +154,59 @@ public sealed class DashboardAssetsTests
     }
 
     [Fact]
+    public void Html_ChartFailuresAreSurfaced_NeverSwallowed()
+    {
+        // v2.9.2 (Bug 3): two releases shipped "stats live, charts
+        // blank" because a render exception died in the SSE handler's
+        // empty catch. The page must isolate every chart draw, log to
+        // the console, and show the failure in the chart-error bar.
+        var html = DashboardAssets.Html;
+        Assert.Contains("id=\"chartError\"", html, StringComparison.Ordinal);
+        Assert.Contains("function chartError(err)", html, StringComparison.Ordinal);
+        Assert.Contains("function safeDraw(fn)", html, StringComparison.Ordinal);
+        Assert.Contains("safeDraw(() => draw($(\"c-lat\")", html, StringComparison.Ordinal);
+        Assert.Contains("safeDraw(() => drawGauge($(\"c-gauge\")", html, StringComparison.Ordinal);
+        Assert.Contains("console.error(\"Dashboard frame error:\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ignore malformed frame", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("catch(err){}", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Html_ChartsRedrawOnResizeVisibilityAndViewSwitch()
+    {
+        // v2.9.2 (Bug 3): a canvas first drawn at 0 size (hidden view)
+        // stayed blank; the page must guard zero-size draws and redraw
+        // from the last snapshot on resize, visibility and nav changes.
+        var html = DashboardAssets.Html;
+        Assert.Contains("function canvasUsable(canvas)", html, StringComparison.Ordinal);
+        Assert.Contains("ResizeObserver", html, StringComparison.Ordinal);
+        Assert.Contains("visibilitychange", html, StringComparison.Ordinal);
+        Assert.Contains("if(lastSnap) render(lastSnap);", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Html_MonitoringStateIsShownOnce_NotDuplicated()
+    {
+        // v2.9.2 (Bug 3): the monitoring view showed "· Running" twice —
+        // in the heading and beside the Start/Stop buttons.
+        var html = DashboardAssets.Html;
+        Assert.Contains("id=\"monState\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("monCtlState", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Html_ZeroSamplesShowDashes_NotInventedScores()
+    {
+        // v2.9.2 (Bug 5): with zero samples the stat cards showed
+        // "Availability 100.0%" and "Stability 0/100". The cards must
+        // be guarded by the sample count, like the desktop header.
+        var html = DashboardAssets.Html;
+        Assert.Contains("const hasSamples = snap.monitoring.sampleCount > 0;", html, StringComparison.Ordinal);
+        Assert.Contains("hasSamples ? snap.monitoring.availabilityPercent.toFixed(1)+\"%\" : \"—\"", html, StringComparison.Ordinal);
+        Assert.Contains("hasSamples ? snap.monitoring.stabilityScore.toFixed(0)+\"/100\" : \"—\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Html_RangeSelectorMatchesTheDesktopRanges()
     {
         // v2.8.0 item 13: 1m / 5m / 1h / 24h on both surfaces.

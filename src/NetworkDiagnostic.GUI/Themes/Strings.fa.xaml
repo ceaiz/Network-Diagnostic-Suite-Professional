@@ -789,7 +789,10 @@
     <sys:String x:Key="Str.Nav.TrafficInspector">بازرس ترافیک</sys:String>
     <sys:String x:Key="Str.Traffic.Title">بازرس زندهٔ ترافیک</sys:String>
     <sys:String x:Key="Str.Traffic.Interface">رابط:</sys:String>
-    <sys:String x:Key="Str.Traffic.InterfaceToolTip">IP رابط یا نام دستگاه ضبط؛ برای استفاده از اولین دستگاه خالی بگذارید.</sys:String>
+    <sys:String x:Key="Str.Traffic.InterfaceToolTip">بازنویسی پیشرفته: IP رابط یا نام دستگاه ضبط؛ برای استفاده از انتخاب آداپتور خالی بگذارید.</sys:String>
+    <sys:String x:Key="Str.Traffic.Adapter">آداپتور:</sys:String>
+    <sys:String x:Key="Str.Traffic.AdapterAuto">خودکار (پیشنهادی)</sys:String>
+    <sys:String x:Key="Str.Traffic.Advanced">پیشرفته:</sys:String>
     <sys:String x:Key="Str.Traffic.PauseToolTip">نمایش (فهرست، شمارنده‌ها و نمودارها) را متوقف می‌کند؛ ضبط در پس‌زمینه ادامه می‌یابد. میانبر: Ctrl+Space.</sys:String>
     <sys:String x:Key="Str.Traffic.Col.Time">زمان</sys:String>
     <sys:String x:Key="Str.Traffic.Col.Source">مبدأ</sys:String>
@@ -813,9 +816,13 @@
     <sys:String x:Key="Str.Vm.Traffic.InitialStatus">IP یا نام رابط را وارد کنید (خالی = اولین دستگاه) و شروع را بزنید.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Starting">در حال شروع ضبط زنده…</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Running">در حال ضبط با {0} — {1} بسته، {2} حذف‌شده.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.RateLine">نرخ زنده: {0:0} بسته/ثانیه.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Stopped">ضبط متوقف شد — {0} بسته، {1} حذف‌شده.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.RefreshFault">نمایش بسته‌ها هنگام به‌روزرسانی به مشکل خورد ({0})؛ تلاش ادامه دارد — گزارش تشخیصی را ببینید.</sys:String>
-    <sys:String x:Key="Str.Vm.Traffic.WatchdogGaveUp">ترافیک زنده متوقف شد و راه‌اندازی خودکار آن را برنگرداند. ضبط را متوقف و دوباره شروع کنید — توقف در گزارش تشخیصی ثبت شده است.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.WatchdogGaveUp">ترافیک زنده متوقف شد و راه‌اندازی خودکار آن را برنگرداند. آداپتور دیگری را از فهرست آداپتور امتحان کنید (اگر VPN روشن است، آداپتور VPN یا «خودکار» را انتخاب کنید)، برنامه را به‌صورت مدیر اجرا کنید، یا Npcap را در حالت سازگار با WinPcap دوباره نصب کنید. توقف در گزارش تشخیصی ثبت شده است.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.NoTrafficOnAdapter">هیچ بسته‌ای روی {0} نمی‌رسد. اگر از VPN استفاده می‌کنید، ترافیک شما ممکن است از آداپتور VPN عبور کند — آن را از فهرست آداپتور انتخاب کنید یا «خودکار» را بزنید. اجرای برنامه به‌صورت مدیر، یا نصب دوبارهٔ Npcap در حالت سازگار با WinPcap، هم می‌تواند کمک کند.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ActiveAdapter">آداپتور: {0}.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrNoTraffic">ضبط در حال اجراست، اما هیچ بسته‌ای روی آداپتور انتخاب‌شده نمی‌رسد. اگر از VPN استفاده می‌کنید، آداپتور VPN (یا «خودکار») را از فهرست آداپتور انتخاب کنید.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Failed">ضبط زنده ناموفق بود: {0}</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.UnknownError">خطای ناشناخته</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.GeoIpLoading">GeoIP: در حال دانلود پایگاه‌های دادهٔ DB-IP (فقط بار اول)…</sys:String>

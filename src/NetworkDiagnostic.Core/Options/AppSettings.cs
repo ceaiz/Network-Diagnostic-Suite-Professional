@@ -155,7 +155,7 @@ public sealed class AppSettings
     /// effective window is additionally floored at twice the probe
     /// interval plus the probe budget, so a slow-but-healthy cadence
     /// never trips it.</summary>
-    public int PipelineStallWindowSeconds { get; set; } = 3;
+    public int PipelineStallWindowSeconds { get; set; } = 15;
     public List<MonitorTarget> MonitorTargets { get; set; } = [];
     public List<string> MutedTargetGroups { get; set; } = [];
 

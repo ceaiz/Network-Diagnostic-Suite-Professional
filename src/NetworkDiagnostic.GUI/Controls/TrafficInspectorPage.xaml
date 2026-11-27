@@ -26,8 +26,12 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
             <TextBlock Text="{DynamicResource Str.Traffic.Title}" Style="{StaticResource PageTitle}"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                <TextBlock Text="{DynamicResource Str.Traffic.Interface}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox Text="{Binding InterfaceText, UpdateSourceTrigger=PropertyChanged}" Width="170"
+                <TextBlock Text="{DynamicResource Str.Traffic.Adapter}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox ItemsSource="{Binding AdapterOptions}" SelectedItem="{Binding SelectedAdapterChoice}"
+                          DisplayMemberPath="Label" Width="300" VerticalContentAlignment="Center"
+                          AutomationProperties.Name="Capture adapter"/>
+                <TextBlock Text="{DynamicResource Str.Traffic.Advanced}" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                <TextBox Text="{Binding InterfaceText, UpdateSourceTrigger=PropertyChanged}" Width="130"
                          VerticalContentAlignment="Center" AutomationProperties.Name="Capture interface IP or name"
                          ToolTip="{DynamicResource Str.Traffic.InterfaceToolTip}"/>
                 <Button Command="{Binding StartCommand}" Content="{DynamicResource Str.Start}" Margin="10,0,4,0"/>
@@ -51,6 +55,8 @@
             <StackPanel>
                 <TextBlock Text="{Binding StatusText}" FontSize="12.5" TextWrapping="Wrap"
                            Foreground="{DynamicResource Brush.TextPrimary}"/>
+                <TextBlock Text="{Binding ThroughputText}" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <TextBlock Text="{Binding GeoIpStatusText}" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"
                            Foreground="{DynamicResource Brush.TextSecondary}"/>
             </StackPanel>

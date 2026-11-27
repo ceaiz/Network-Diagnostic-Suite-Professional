@@ -1,5 +1,48 @@
 # Changelog
 
+## 2.9.2 — 2026-11-27
+
+Headline: a hotfix for the five defects in the owner's installed-2.9.1 RC smoke report, plus a bounded UI/UX polish pass. No database migration (schema stays v5), no new settings keys (one default changed, see Bug 1). The on-hardware part of Bug 1 is **pending owner verification**: the adapter logic is proven by unit tests and code evidence, but only the owner's machine (Windscribe VPN up) can confirm packets flow.
+
+### Bug 1 — Live Traffic captures 0 packets behind a VPN; the watchdog misreads it as a stall
+
+- **Root cause (proven from the owner's own diagnostics bundle):** the capture loop was alive and iterating (loop counter advancing) with captured = 0 / decoded = 0 / device frames = 0 across three watchdog restarts. The selected adapter delivered no frames: `ResolveDefaultInterface` picked the first Up non-loopback IPv4 interface with no default-route ranking, while the owner's traffic flows through the Windscribe (Wintun) tunnel. The watchdog was fed only the enqueued counter, so a live loop on a silent adapter was indistinguishable from a wedged pipeline and burned all its restarts rebuilding the same wrong session.
+- **Ranked adapter selection (new):** `CaptureAdapterRanker` orders candidates by who owns the default route (detected via the OS's own route choice for a public destination) — a VPN/TUN adapter that owns the route ranks first; physical adapters next; a VPN without the route after them; purely virtual plumbing (Hyper-V/VMware/VirtualBox) last; loopback/down/address-less adapters are never candidates, and the silent `devices[0]` fallback is gone.
+- **Active probing (new):** an Auto start tries the ranked candidates in order (~2.5 s each); a candidate that opens but delivers no frame is abandoned for the next, with one non-promiscuous retry per candidate on the pcap backend (some tunnel drivers deliver nothing in promiscuous mode). Every attempt is logged with device name, description and IP. If no candidate delivers, capture runs on the best-ranked adapter in the new **NoTrafficOnAdapter** state.
+- **Watchdog separation (new):** a pure classifier (`CaptureHealthClassifier`) distinguishes Producing / NoTrafficOnAdapter / Silent from three signals the stage counters already publish (frames ever received, loop advancing, enqueued advancing). NoTrafficOnAdapter never consumes watchdog restarts — it surfaces once with actionable guidance (pick the VPN adapter or Auto; run as administrator; reinstall Npcap in WinPcap-compatible mode). Only a genuinely silent pipeline reaches the restart/give-up machinery. The stall-window default rises 3 s → 15 s as a secondary safeguard.
+- **Adapter dropdown (new):** the Traffic Inspector's free-text Interface box is demoted to an advanced override; a dropdown lists Auto (recommended) plus every ranked candidate with its IP and default-route/VPN markers. The status line always names the exact adapter in use, and a live packets/s rate line joins the status header.
+- **Tests:** `CaptureAdapterAndHealthTests` (ranking incl. VPN-owns-the-route, exclusions, the classifier truth table, a 5-minute simulated host loop that must never consult the watchdog on a silent adapter, the frozen-loop complement, the 15 s default).
+
+### Bug 2 — Desktop chart smoothing artifacts
+
+- **Root cause:** `ChartView` spline-smoothed every Line/Area series unconditionally (Smooth, tension 0.5) over the whole point set with no gap handling — over sparse/clustered timestamps the spline loops and overshoots below zero, and one polyline + gradient fill connected clusters hours apart. The legend's transparent background let data show through its text.
+- **Fix:** series are prepared by `ChartSeriesPreparation` (Core): split into segments at gaps > 3× the median sampling interval (lines AND fills drawn per segment), spline smoothing only for regularly-sampled segments (interval CV ≤ 0.25, ≥ 4 points), and latency/loss/jitter values clamped at 0 (`NonNegativeY` on the monitoring/dashboard chart hosts). The min–max band and its Avg line follow the same rules. Same-day X axes show HH:mm ticks with the date once as the axis label. The legend gets an opaque theme card surface with a border.
+- **Tests:** `ChartSeriesPreparationTests` (segmentation, regularity gate, clamp).
+
+### Bug 3 — Web dashboard charts blank while stats are live
+
+- **Investigation:** the current draw path was re-run headlessly (Node harness, stubbed DOM/canvas) against the owner's exact snapshot shape (7 samples, avg 109.1 ms): it draws correctly — so the failure lives in an unobserved branch, and the page made every branch unobservable: the SSE handler swallowed render exceptions in an empty catch, one chart's exception could blank the rest, a canvas first drawn at 0 size (hidden view) was never redrawn on resize/visibility/view-switch, and the page HTML was served with **no Cache-Control**, so a stale cached page from an older install could render against a newer server.
+- **Fix:** every chart draw is isolated (`safeDraw`) and failures are logged to the console AND shown in a visible chart-error bar that clears on the next clean frame; zero-size canvases are skipped and redrawn via ResizeObserver, visibility changes and view switches; the page is served `Cache-Control: no-store`; the duplicated "· Running" label beside the Start/Stop buttons is removed (the state shows once, in the heading); zero-sample stat cards show "—" (Bug 5).
+- **Tests:** `DashboardAssetsTests` pins (error surface, isolation, redraw hooks, single state label, zero-sample dashes), and `DashboardChartSeriesEndToEndTests` now also asserts the page is served no-store with the error surface present, on top of the existing verbatim-series assertions.
+
+### Bug 4 — Multi-target grid hides the Name/Host columns
+
+- **Root cause (arithmetic):** the grid's fixed columns summed to 398 px inside a rail whose minimum was 330 px; the star-sized Name/Host columns collapsed to zero — the two most important columns vanished and headers clipped.
+- **Fix:** Name (MinWidth 90) and Host (MinWidth 100) can no longer collapse; fixed columns are trimmed (Group 64, Status 86, Latency 68, Sparkline 62, Last checked 76); the rail minimum rises to 400 px; when the minimums exceed the rail the grid scrolls horizontally instead of hiding columns; truncated Name/Host/Error cells tooltip their full text.
+- **Tests:** `LayoutVerificationTests.Monitoring_TargetGridNameAndHostColumnsNeverCollapse` (Windows CI) asserts the minimums and the laid-out widths at 1920×1080 and 1280×720.
+
+### Bug 5 — Misleading empty/initial values and always-enabled buttons
+
+- **Root cause:** the monitoring header showed "Availability 100.0%" and "Stability 0/100" with zero samples (the reset writes 100/0 and the bindings formatted them verbatim), and the Start/Pause/Resume/Stop buttons bound only their commands — the view model's state-driven Enabled flags existed but were never bound, so every button looked available in every state. The multi-target buttons had no state tracking at all.
+- **Fix:** header stats bind new display texts that show "—" until the first sample (raw values keep their engine semantics; the web stat cards got the same guard). All six buttons now bind their state-driven enabled flags (engine flags wired; multi-target flags added, driven by the actual multi-target state).
+- **Tests:** `LayoutVerificationTests.Monitoring_ZeroSamplesShowDashes_AndButtonsFollowState` (Windows CI) asserts the dashes and the exact enabled matrix in the Stopped state plus the multi-target Running/Stopped transitions; `DashboardAssetsTests` pin the web guard.
+
+### Phase 2 — bounded UI/UX polish
+
+- Live Traffic status header: exact adapter (name/IP/markers), backend, counts and a live packets/s rate line; NoTrafficOnAdapter guidance in the banner.
+- Web dashboard: chart-error bar, connection/state presentation unchanged (lamp + state pill already shipped), quick tools keep their inline validation/results; the new chart-error string is translated in the Persian page.
+- Everything else in the polish list was audited against what already ships (chart empty states on both surfaces, themed web controls, responsive web layout, System Status self-check rows for Npcap/adapter state) and left as-is; the from-scratch UI rebuild remains locked for v3.0.
+
 ## 2.9.1 — 2026-11-27
 
 Headline: a hotfix for the four defects in the owner's installed-2.9.0 smoke report — nothing else. No features, no database migration (schema stays v5), no new settings keys; an upgrade gate proves a 2.9.0 settings file and v5 database move to 2.9.1 untouched. Every fix is pinned by named regression tests.

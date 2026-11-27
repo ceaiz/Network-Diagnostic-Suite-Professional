@@ -321,6 +321,14 @@ public sealed class DashboardHttpServer : IDisposable
                     await HandleToolsRunAsync(context, ct);
                     break;
                 case "/":
+                    // v2.9.2 (Bug 3): the page must never come from a
+                    // browser cache — its script is version-locked to
+                    // the serving app's API, and a stale cached page
+                    // from an older install renders against a newer
+                    // server (one plausible contributor to the owner's
+                    // "stats live, charts blank" reports: the HTML was
+                    // served with no Cache-Control at all).
+                    context.Response.Headers["Cache-Control"] = "no-store";
                     await WriteTextAsync(context, _options.Html, "text/html; charset=utf-8", ct);
                     break;
                 case "/manifest.webmanifest":

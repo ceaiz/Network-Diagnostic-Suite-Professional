@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.Core.Time;
 using ScottPlot;
@@ -183,6 +184,33 @@ public partial class ChartView : UserControl
 
     /// <summary>The kind the user currently has selected for this chart.</summary>
     public ChartKind CurrentKind => _kind;
+
+    /// <summary>v2.9.2 (Bug 2): when true, the plotted quantity can
+    /// never be negative (latency, packet loss, jitter) — values are
+    /// clamped at 0 before drawing so neither data nor rendering can
+    /// show a meaningless negative. Set in XAML by the hosts of such
+    /// charts.</summary>
+    public bool NonNegativeY { get; set; }
+
+    /// <summary>v2.9.2 (Bug 2): after the DateTime axis is installed,
+    /// when every visible point falls on a single calendar day the tick
+    /// labels show HH:mm only (the old labels repeated the full date —
+    /// "11/27/2026" — under every tick) and the date itself is shown
+    /// once, as the axis label.</summary>
+    private static void ApplyDateAxis(Plot plot, IEnumerable<double> axisValues)
+    {
+        var days = axisValues
+            .Select(x => DateTime.FromOADate(x).Date)
+            .Distinct()
+            .Take(2)
+            .ToList();
+        if (days.Count != 1) return;
+        if (plot.Axes.Bottom.TickGenerator is ScottPlot.TickGenerators.DateTimeAutomatic automatic)
+            automatic.LabelFormatter = dt => dt.ToString("HH:mm",
+                System.Globalization.CultureInfo.InvariantCulture);
+        plot.Axes.Bottom.Label.Text = days[0].ToString("yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     /// <summary>Renders timestamped series on a real time axis with the selected chart kind.
     /// <paramref name="threshold"/> draws a dashed threshold line (item 14);
@@ -715,29 +743,44 @@ public partial class ChartView : UserControl
             {
                 var xs = coordinates.Select(c => c.X).ToArray();
                 var ys = coordinates.Select(c => c.Y).ToArray();
-                // Gradient fill first (item 9), so the line draws on top.
-                if ((kind is ChartKind.Line or ChartKind.Area) && coordinates.Count > 1)
+                if (NonNegativeY) ys = ChartSeriesPreparation.ClampNonNegative(ys);
+                // v2.9.2 (Bug 2): draw PER SEGMENT — the series is split
+                // at gaps > 3× the median sampling interval, so a line
+                // or fill never connects clusters hours apart; and the
+                // spline is enabled only for a regularly-sampled segment
+                // (the old unconditional Smooth=true looped and
+                // overshot below zero over sparse/irregular data).
+                var segments = ChartSeriesPreparation.SplitSegments(xs);
+                foreach (var (start, count) in segments)
                 {
-                    var baseline = Math.Min(0, ys.Min());
-                    AddGradientFill(plot, xs, ys, baseline, color,
-                        kind == ChartKind.Area ? 0.55 : 0.30);
+                    if (count == 0) continue;
+                    var segXs = xs[start..(start + count)];
+                    var segYs = ys[start..(start + count)];
+                    var segCoords = segXs.Zip(segYs, (x, y) => new Coordinates(x, y)).ToArray();
+                    // Gradient fill first (item 9), so the line draws on top.
+                    if ((kind is ChartKind.Line or ChartKind.Area) && count > 1)
+                    {
+                        var baseline = Math.Min(0, segYs.Min());
+                        AddGradientFill(plot, segXs, segYs, baseline, color,
+                            kind == ChartKind.Area ? 0.55 : 0.30);
+                    }
+                    var scatter = plot.Add.Scatter(segCoords);
+                    scatter.LegendText = series.Label;
+                    scatter.Color = color;
+                    scatter.LineWidth = 2;
+                    scatter.MarkerSize = coordinates.Count > 200 ? 0 : 4;
+                    var smooth = kind is ChartKind.Line or ChartKind.Area
+                        && ChartSeriesPreparation.ShouldSmooth(xs, start, count);
+                    scatter.Smooth = smooth;
+                    if (smooth) scatter.SmoothTension = 0.5f;
                 }
-                var scatter = plot.Add.Scatter(coordinates.ToArray());
-                scatter.LegendText = series.Label;
-                scatter.Color = color;
-                scatter.LineWidth = 2;
-                scatter.MarkerSize = coordinates.Count > 200 ? 0 : 4;
-                // Spline smoothing (item 9) for the flowing kinds; the
-                // step line keeps its hard steps by construction.
-                var smooth = kind is ChartKind.Line or ChartKind.Area;
-                scatter.Smooth = smooth;
-                if (smooth) scatter.SmoothTension = 0.5f;
             }
         }
 
         RenderThresholdAndMarkers(plot);
         plot.Axes.Left.Label.Text = _yLabel;
         plot.Axes.DateTimeTicksBottom();
+        ApplyDateAxis(plot, _series.SelectMany(s => ApplyRange(s.Points)).Select(p => ToAxis(p.Time)));
         plot.ShowLegend(Alignment.UpperLeft);
         if (yMin.HasValue || yMax.HasValue)
             plot.Axes.SetLimitsY(yMin ?? double.NaN, yMax ?? double.NaN);
@@ -750,29 +793,56 @@ public partial class ChartView : UserControl
         if (band.Count == 0) return;
         var ranged = ApplyBandRange(band);
         var xs = ranged.Select(b => ToAxis(b.Time)).ToArray();
-        var maxScatter = plot.Add.Scatter(xs, ranged.Select(b => b.Max).ToArray());
-        var minScatter = plot.Add.Scatter(xs, ranged.Select(b => b.Min).ToArray());
-        foreach (var edge in new[] { maxScatter, minScatter })
+        var maxYs = ranged.Select(b => b.Max).ToArray();
+        var minYs = ranged.Select(b => b.Min).ToArray();
+        if (NonNegativeY)
         {
-            edge.LineWidth = 0;
-            edge.MarkerSize = 0;
+            maxYs = ChartSeriesPreparation.ClampNonNegative(maxYs);
+            minYs = ChartSeriesPreparation.ClampNonNegative(minYs);
         }
-        var fill = plot.Add.FillY(maxScatter, minScatter);
-        fill.FillStyle.Color = PlotTheme.SeriesColor(0).WithAlpha(0.22);
-        fill.LegendText = "Min–Max";
-        // The average line: smoothed, with its own gradient fill (item 9+15).
+        // v2.9.2 (Bug 2): the min–max band is drawn per segment too, so
+        // its fill never paints across a sampling gap.
+        foreach (var (segStart, segCount) in ChartSeriesPreparation.SplitSegments(xs))
+        {
+            if (segCount == 0) continue;
+            var segXs = xs[segStart..(segStart + segCount)];
+            var maxScatter = plot.Add.Scatter(segXs, maxYs[segStart..(segStart + segCount)]);
+            var minScatter = plot.Add.Scatter(segXs, minYs[segStart..(segStart + segCount)]);
+            foreach (var edge in new[] { maxScatter, minScatter })
+            {
+                edge.LineWidth = 0;
+                edge.MarkerSize = 0;
+            }
+            var fill = plot.Add.FillY(maxScatter, minScatter);
+            fill.FillStyle.Color = PlotTheme.SeriesColor(0).WithAlpha(0.22);
+            fill.LegendText = "Min–Max";
+        }
+        // The average line, with its own gradient fill (item 9+15).
+        // v2.9.2 (Bug 2): per-segment like the series path — no fill or
+        // spline across sampling gaps, no unconditional smoothing, and
+        // no below-zero overshoot for non-negative quantities.
         var avgYs = ranged.Select(b => b.Avg).ToArray();
-        AddGradientFill(plot, xs, avgYs, Math.Min(0, avgYs.Min()), PlotTheme.SeriesColor(0), 0.30);
-        var avg = plot.Add.Scatter(xs, avgYs);
-        avg.LegendText = "Avg";
-        avg.Color = PlotTheme.SeriesColor(0);
-        avg.LineWidth = 2;
-        avg.MarkerSize = 0;
-        avg.Smooth = true;
-        avg.SmoothTension = 0.5f;
+        if (NonNegativeY) avgYs = ChartSeriesPreparation.ClampNonNegative(avgYs);
+        foreach (var (start, count) in ChartSeriesPreparation.SplitSegments(xs))
+        {
+            if (count == 0) continue;
+            var segXs = xs[start..(start + count)];
+            var segYs = avgYs[start..(start + count)];
+            if (count > 1)
+                AddGradientFill(plot, segXs, segYs, Math.Min(0, segYs.Min()), PlotTheme.SeriesColor(0), 0.30);
+            var avg = plot.Add.Scatter(segXs, segYs);
+            avg.LegendText = "Avg";
+            avg.Color = PlotTheme.SeriesColor(0);
+            avg.LineWidth = 2;
+            avg.MarkerSize = 0;
+            var smooth = ChartSeriesPreparation.ShouldSmooth(xs, start, count);
+            avg.Smooth = smooth;
+            if (smooth) avg.SmoothTension = 0.5f;
+        }
         RenderThresholdAndMarkers(plot);
         plot.Axes.Left.Label.Text = _yLabel;
         plot.Axes.DateTimeTicksBottom();
+        ApplyDateAxis(plot, xs);
         plot.ShowLegend(Alignment.UpperLeft);
     }
 
