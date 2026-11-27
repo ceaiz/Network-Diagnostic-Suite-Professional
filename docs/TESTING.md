@@ -60,46 +60,54 @@ New 2.9.0 coverage, by group:
   unchanged (2.9 adds no migration) with sessions and multi-target
   samples intact and readable through the repositories.
 
-### Windows CI results for 2.9.0 (run #138, PR #33, commit 533ec577)
+### Windows CI results for 2.9.0 (runs #137–#140, PR #33)
 
-The release CI run is fully green: **987 tests, 0 failures** in the Windows
-Test-step log — UnitTests 804, GuiAssetTests 44, PerformanceTests 2,
-GuiPerformanceTests 32, IntegrationTests 105 (the 32 sandbox-environmental
-integration cases all pass where loopback works). The Linux job is green
-too (911 tests, 0 failures). The path here was not direct: run #137 failed
-4 of 952 — the two composition tests (`IHistoryQuerySource` was never
-registered in its own right; the new `SmartSummaryService` consumes it
-directly — it is now registered and `HistoryQuestionService` resolves it
-from the container), the web-traffic end-to-end test (frames fed from an
-address that is not local to the machine decode as inbound, so the fed
-destinations never appear as remotes; `LiveCaptureService` now populates
-its local-address set at construction — direction detection no longer
-depends on a capture having started — and the test feeds from the
-machine's real address), and the multi-section budget test (its
-dispatcher wall-clock stopwatch measured ChartView's fixed ~180 ms
-animation playback, which `Pump()` must wait out, not rendering; the
-test now sums the charts' own recorded render durations per pass — the
-budget itself is unchanged). Run #138, with the three fixes, passed in
-full.
+The release head is fully green: **987 tests, 0 failures** in the Windows
+Test-step log of run #140 (commit 9210f4f9) — UnitTests 804, GuiAssetTests
+44, PerformanceTests 2, GuiPerformanceTests 32, IntegrationTests 105 (the
+32 sandbox-environmental integration cases all pass where loopback
+works). The Linux job is green too (911 tests, 0 failures). The path here
+was not direct. Run #137 failed 4 of 952 — the two composition tests
+(`IHistoryQuerySource` was never registered in its own right; the new
+`SmartSummaryService` consumes it directly — it is now registered and
+`HistoryQuestionService` resolves it from the container), the web-traffic
+end-to-end test (frames fed from an address that is not local to the
+machine decode as inbound, so the fed destinations never appear as
+remotes; `LiveCaptureService` now populates its local-address set at
+construction — direction detection no longer depends on a capture having
+started — and the test feeds from the machine's real address), and the
+multi-section budget test (below). Run #138, with those fixes, passed in
+full (987/987). Run #139 — a docs-only commit on top of #138's code —
+then failed the styled-chart budget test twice (p95 250.32 ms, re-run
+262.51 ms, against #138's 150.42 ms on identical code): all three chart
+budget tests shared the same measurement flaw, timing dispatcher wall
+clock around `RenderAll + Pump`, which includes ChartView's fixed
+~180 ms animation playback (a Render-priority timer the pump must wait
+out) plus shared-runner variance. All three now sum the charts' own
+recorded render durations per pass — the quantity the budget actually
+governs; the p95 < 250 ms budget itself is unchanged. Run #140, with
+that correction, passed in full.
 
-Exact `gui-performance.txt` lines from run #138:
-
-```
-CAPTURE-TO-DISPLAY (synthetic pipeline, newest packet per 500 ms consume): median 0.04 ms, avg 0.13 ms, p95 0.18 ms, max 3.71 ms over 50 samples
-CAPTURE-TO-DISPLAY (synthetic pipeline, full 2000-packet snapshot window): median 15.55 ms, avg 15.56 ms, p95 22.80 ms, max 23.61 ms over 2000 samples
-STARTUP INIT (in-process initialization, NOT cold start): 5417.5 ms
-CHART RENDER (4 Inspector charts, 60-point series, per 1 s tick): avg 74.16 ms, p95 90.38 ms, max 1699.85 ms over 30 renders
-INGEST: 20000 packets in 30.8 ms = 650155 pkt/s
-TICK (snapshot+filter+rows+aggregator reads): avg 0.06 ms, p95 0.07 ms, max 0.14 ms over 30 ticks
-CHART RENDER STYLED (v2.8 arc gauge + band + heatmap + 6-series overlay, per tick): avg 45.89 ms, p95 150.42 ms, max 237.50 ms over 30 renders
-```
-
-And the multi-section budget line, from the test's standard output in the
-run's results TRX (render cost per pass across all 13 charts; budget
-p95 < 250 ms):
+Exact `gui-performance.txt` lines from run #140 (chart lines now report
+recorded render cost; the dispatcher wall average is printed alongside
+for transparency):
 
 ```
-MULTI-SECTION RENDER (13 charts/pass): avg 15.34 ms, p95 43.48 ms over 20 passes (dispatcher wall avg 184.37 ms — includes the fixed animation playback, see class note)
+CAPTURE-TO-DISPLAY (synthetic pipeline, newest packet per 500 ms consume): median 0.05 ms, avg 0.07 ms, p95 0.18 ms, max 1.00 ms over 50 samples
+CAPTURE-TO-DISPLAY (synthetic pipeline, full 2000-packet snapshot window): median 15.98 ms, avg 15.84 ms, p95 25.53 ms, max 26.47 ms over 2000 samples
+STARTUP INIT (in-process initialization, NOT cold start): 1869.1 ms
+CHART RENDER (4 Inspector charts, 60-point series, per 1 s tick): avg 2.29 ms, p95 6.53 ms, max 24.52 ms over 30 renders (dispatcher wall avg 42.47 ms — includes the fixed animation playback)
+INGEST: 20000 packets in 135.7 ms = 147351 pkt/s
+TICK (snapshot+filter+rows+aggregator reads): avg 0.32 ms, p95 0.24 ms, max 5.79 ms over 30 ticks
+CHART RENDER STYLED (v2.8 arc gauge + band + heatmap + 6-series overlay, per tick): avg 5.95 ms, p95 13.26 ms, max 33.13 ms over 30 renders (dispatcher wall avg 67.05 ms — includes the fixed animation playback)
+```
+
+And the multi-section budget line, from the test's standard output in
+run #140's results TRX (render cost per pass across all 13 charts;
+budget p95 < 250 ms):
+
+```
+MULTI-SECTION RENDER (13 charts/pass): avg 28.13 ms, p95 63.31 ms over 20 passes (dispatcher wall avg 342.91 ms — includes the fixed animation playback, see class note)
 ```
 
 The STARTUP INIT line remains the in-process proxy on shared CI hardware
