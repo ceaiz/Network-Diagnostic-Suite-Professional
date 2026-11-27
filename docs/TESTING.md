@@ -1,5 +1,65 @@
 # Testing
 
+## v2.9.0 local verification (final pass)
+
+Executed at v2.9.0 packaging time with the .NET 10 SDK, same method as the
+releases below (standalone xUnit console runner over the built assemblies;
+GuiAssetTests run with the runner copied into the test bin directory,
+IntegrationTests with the runner outside it): **build 0 warnings / 0 errors**,
+**unit 804/804 pass**, **GUI asset 44/44 pass** (FA/EN dictionary parity at
+**998 keys** per dictionary), **performance 2/2 pass**, and **integration
+73 pass + 32 environmental failures** of 105 discovered — the 32 are exactly
+the loopback-blocked set, identical by name to the pre-existing set plus the
+one new web-traffic end-to-end case: 31 dashboard-HTTP/SNMP cases plus
+`WebDashboardTrafficEndToEndTests` (loopback TCP blocked in the sandbox;
+it runs on Windows CI). They pass where loopback works, as they did on the
+2.8.0 Windows CI run.
+
+New 2.9.0 coverage, by group:
+
+- **PipelineWatchdog** (UnitTests): the stall state machine over a virtual
+  clock — restart demanded once per stall episode after the full window,
+  progress resets the episode chain, give-up after the configured
+  consecutive restarts, window clamping. Includes the literal
+  stops-after-5-packets scenario.
+- **DefectArchive additions** (UnitTests): the watchdog restart pin and an
+  accelerated soak — 1,800 virtual seconds × 10 frames/step (18,000
+  packets) through the real `LiveCaptureService.IngestFrame`, watchdog
+  silent while production lives, restart demanded the moment it stops.
+- **WebDashboardTrafficEndToEnd** (IntegrationTests, Windows CI):
+  a real `DashboardHttpServer` + traffic provider fed by a real
+  `LiveCaptureService` via `IngestFrame`; asserts `GET /api/traffic`
+  returns the fed aggregates AND an SSE frame carries them. Environmental
+  in the sandbox (loopback), by design.
+- **ChartStateRoundTrip + MultiSectionBudget** (GuiPerformanceTests,
+  Windows-only): chart kind/range survive view destruction/recreation via
+  the state store; all 13 heavy-section charts render together with the
+  pass p95 asserted under the 250 ms budget and per-chart render stats
+  recorded.
+- **Part C audit regressions** (UnitTests + IntegrationTests): the
+  multi-target samples retention purge, session search beyond the LIMIT,
+  two traceroute runs in one session reading back separately, the full
+  session-import round trip (traces/HTTP/ports/LAN/bandwidth/MTU/
+  inventory + preserved end time), the aggregator destination/process
+  caps, the baseline failure backoff, the stream-reassembly gap cap, and
+  same-name multi-target tracking.
+- **DnsEtw** (UnitTests): the ETW payload parser (documented fields,
+  variant names, numeric-type tolerance, no-name rejection) and the
+  observation correlator (window matching, newest-wins, bounded store);
+  the collector itself refuses honestly off-Windows.
+- **WeeklySummary** (UnitTests): the 7-day roll-up — window filtering,
+  target/message ranking, baseline + outage rendering.
+- **ConversationsCsv** (UnitTests): the conversations export header/rows
+  with RFC 4180 escaping.
+- **Accessibility gates** (GuiAssetTests): every XAML-referenced string
+  key exists in both dictionaries; WCAG AA contrast (≥ 4.5:1) for the
+  text/surface colour pairs in both themes — the gate caught the dark
+  theme's on-accent text at 3.27:1, fixed to 5.83:1.
+- **UpgradeFrom280** (IntegrationTests): a 2.8.0 `settings.json` loads
+  preserving values with the 2.9 keys at defaults; a v5 database opens
+  unchanged (2.9 adds no migration) with sessions and multi-target
+  samples intact and readable through the repositories.
+
 ## v2.8.0 local verification (final pass)
 
 Executed at v2.8.0 packaging time with the .NET 10 SDK, same method as the
@@ -35,10 +95,10 @@ New 2.8.0 coverage, by group:
   aggregation, sparkline normalization, unified-crosshair lookup and
   threshold-crossing markers over the shared Core math; the render half
   drives the new ChartView content (band, heatmap, arc gauge, overlay).
-- **BugMuseum** (UnitTests): the four 2.7 defects pinned under explicit
+- **DefectArchive** (UnitTests): the four 2.7 defects pinned under explicit
   permanent names with a defect-to-suite mapping in the file header —
-  `BugMuseum_ClockAxisMismatch_*`, `BugMuseum_MultiTargetInput_*`,
-  `BugMuseum_TrafficSilentDeath_*`, `BugMuseum_ToolsSilentFailure_*`. The
+  `DefectArchive_ClockAxisMismatch_*`, `DefectArchive_MultiTargetInput_*`,
+  `DefectArchive_TrafficSilentDeath_*`, `DefectArchive_ToolsSilentFailure_*`. The
   two 2.8 defects carry their own defect-named suites (MultiTargetFkFault,
   GaugeAxis above).
 - **UpgradeFrom270** (IntegrationTests): a real 2.7.0 `settings.json` loads

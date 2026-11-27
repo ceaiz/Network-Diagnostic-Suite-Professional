@@ -94,6 +94,11 @@ public sealed class LiveCaptureService : IDisposable
     /// <summary>Process attribution service (owned; started/stopped with capture).</summary>
     public ProcessAttributionService Attribution { get; } = new();
 
+    /// <summary>ETW DNS-Client observation collector (v2.9.0, Part B
+    /// item 8; owned; started/stopped with capture, best-effort — an
+    /// unavailable collector never affects capture).</summary>
+    public DnsClientEtwCollector DnsEtw { get; } = new();
+
     /// <summary>Capture-to-display latency tracker (v2.7.0 Phase 0.4).
     /// Packets are stamped with a monotonic capture time in
     /// <c>HandleFrame</c>; consumers record the consume-side delta.</summary>
@@ -129,6 +134,9 @@ public sealed class LiveCaptureService : IDisposable
         BackendUsed = PacketCaptureService.BackendNone;
         RefreshLocalAddresses();
         Attribution.Start();
+        // v2.9.0 (Part B, item 8): ETW DNS observation alongside capture —
+        // best-effort; Start() never throws and reports via UnavailableReason.
+        DnsEtw.Start();
 
         var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         lock (_gate) { _cts = cts; }
@@ -264,6 +272,7 @@ public sealed class LiveCaptureService : IDisposable
             catch (Exception) { /* capture loop faults are surfaced via LastError, not thrown */ }
         }
         Attribution.Stop();
+        DnsEtw.Stop();
         cts?.Dispose();
     }
 
@@ -611,15 +620,38 @@ public sealed class LiveCaptureService : IDisposable
         if (_disposed) return;
         _disposed = true;
         // Synchronous best-effort stop; StopAsync is the preferred path.
-        try
+        // v2.9.0 (Part C, finding 26): the teardown used to dispose the
+        // CTS and the attribution service immediately, under a capture
+        // loop that might still be blocked in a receive — the loop then
+        // ran against disposed state and only its own catch contained
+        // it. Now the loop gets the same ordered shutdown as StopAsync:
+        // cancel, close the device/socket (which unblocks the receive),
+        // then a BOUNDED wait for the loop before disposing anything.
+        Task? task;
+        CancellationTokenSource? cts;
+        lock (_gate)
         {
-            _cts?.Cancel();
-            _device?.Close();
-            _socket?.Close();
+            cts = _cts;
+            task = _captureTask;
+            _cts = null;
+            _captureTask = null;
+            IsRunning = false;
+            ActiveInterface = null;
         }
-        catch (Exception) { /* best effort */ }
+        try { cts?.Cancel(); } catch (ObjectDisposedException) { /* already gone */ }
+        try { _device?.StopCapture(); } catch (Exception) { /* best effort */ }
+        try { _device?.Close(); } catch (Exception) { /* best effort */ }
+        _device = null;
+        try { _socket?.Close(); } catch (Exception) { /* best effort */ }
+        _socket = null;
+        if (task is not null)
+        {
+            try { task.Wait(TimeSpan.FromSeconds(2)); }
+            catch (Exception) { /* capture loop faults are surfaced via LastError, not thrown */ }
+        }
         Attribution.Dispose();
-        _cts?.Dispose();
+        DnsEtw.Dispose();
+        try { cts?.Dispose(); } catch (ObjectDisposedException) { /* already gone */ }
         GC.SuppressFinalize(this);
     }
 }

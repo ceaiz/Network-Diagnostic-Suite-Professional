@@ -145,7 +145,27 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     // values. A tick that finds the previous one still running is skipped:
     // the next tick reads a fresh aggregator snapshot anyway.
     private bool _chartTickInFlight;
+    private DateTime _chartTickStartedUtc = DateTime.MinValue;
     private readonly SnapshotSequenceGate _chartSequence = new();
+    // v2.9.0 (Part 0, items 1+2): the capture watchdog (Core state
+    // machine) — fed the produced-packet counter on every packet tick;
+    // a silent pipeline is restarted, logged and recorded in the health
+    // registry instead of sitting empty until the app restarts. The tick
+    // guards below are the other half: a consume-path fault can no
+    // longer escape a tick handler, and the chart-tick latch recovers
+    // itself if an await ever wedges.
+    private readonly PipelineWatchdog _watchdog;
+    private bool _watchdogRestartInFlight;
+    private bool _packetTickFaultLogged;
+
+    /// <summary>v2.9.0 (Part 0, item 2): false while the Inspector page
+    /// is not the visible section. The view sets it on load/unload; while
+    /// hidden, the timers keep only the liveness/watchdog checks and skip
+    /// the expensive list/chart rebuilds entirely — hidden sections must
+    /// not burn the UI thread. Nothing is lost: the buffer and aggregator
+    /// keep filling, and the first tick after returning re-renders the
+    /// current state.</summary>
+    public bool IsViewActive { get; set; } = true;
     // v2.6.0: packets loaded from a pcapng file for offline analysis (oldest
     // first, as read). Null while the Inspector shows the live buffer only.
     private IReadOnlyList<DecodedPacket>? _offlinePackets;
@@ -184,6 +204,18 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         _packetTimer.Tick += OnPacketTick;
         _chartTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
         _chartTimer.Tick += OnChartTick;
+        // v2.9.0 (Part 0, item 1): capture watchdog, window from settings.
+        _watchdog = new PipelineWatchdog("Live Traffic",
+            TimeSpan.FromSeconds(Math.Clamp(_settings.Current.PipelineStallWindowSeconds, 1, 600)));
+        _watchdog.StallDetected += (_, info) =>
+        {
+            var text = string.Format(CultureInfo.CurrentCulture,
+                "Watchdog: {0} produced nothing for {1:0} s while running (last progress: {2} item(s)) — restarting the pipeline.",
+                info.Pipeline, info.StalledFor.TotalSeconds, info.LastProgressValue);
+            _diagnostics.Add(DiagnosticsCategories.Traffic, text);
+            _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
+                "{0:HH:mm:ss} — {1}", DateTime.Now, text));
+        };
         // v2.7.0 (Phase 2): low-resource mode — the two UI refresh timers
         // run at 3× their normal interval (packets 500 ms → 1500 ms,
         // charts 1 s → 3 s) via LowResourcePolicy. Priority stays Normal
@@ -219,6 +251,10 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         var lowResource = _settings.Current.LowResourceMode;
         _packetTimer.Interval = LowResourcePolicy.ScaleRefreshInterval(PacketIntervalNormal, lowResource);
         _chartTimer.Interval = LowResourcePolicy.ScaleRefreshInterval(ChartIntervalNormal, lowResource);
+        // v2.9.0: the watchdog's stall window follows the setting live.
+        if (_watchdog is not null)
+            _watchdog.StallWindow = TimeSpan.FromSeconds(
+                Math.Clamp(_settings.Current.PipelineStallWindowSeconds, 1, 600));
     }
 
     /// <summary>GeoIP database folder (DB-IP lite .mmdb files), under the
@@ -438,7 +474,8 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
 
         // v2.5.0 Phase 2: the pane also carries the attributed process and
         // the GeoIP country/organization of the remote side.
-        if (_capture.Attribution.TryGetProcess(value.Packet, out var pid, out var name))
+        var attributed = _capture.Attribution.TryGetProcess(value.Packet, out var pid, out var name);
+        if (attributed)
         {
             DetailFields.Add(new PacketField("Process.Name", name ?? string.Format(
                 CultureInfo.CurrentCulture, "PID {0}", pid)));
@@ -447,6 +484,34 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         else if (!string.IsNullOrWhiteSpace(value.ProcessName))
         {
             DetailFields.Add(new PacketField("Process.Name", value.ProcessName));
+        }
+
+        // v2.9.0 (Part B, item 8): the attribution SOURCE, shown honestly.
+        // A DNS packet whose query was observed on the
+        // Microsoft-Windows-DNS-Client ETW provider says so (with the
+        // emitting PID when nothing else named a process); anything the
+        // connection table named says so; the rest is plainly Unknown.
+        var etwMatch = value.Packet.AppInfo?.Dns?.QueryName is { } queryName
+            ? _capture.DnsEtw.Observations.Match(queryName, value.Packet.Timestamp, TimeSpan.FromSeconds(5))
+            : null;
+        if (etwMatch is not null)
+        {
+            DetailFields.Add(new PacketField("Process.AttributionSource",
+                "ETW · Microsoft-Windows-DNS-Client"));
+            if (!attributed && string.IsNullOrWhiteSpace(value.ProcessName))
+            {
+                DetailFields.Add(new PacketField("Process.Name", string.Format(
+                    CultureInfo.CurrentCulture, "PID {0}", etwMatch.ProcessId)));
+                DetailFields.Add(new PacketField("Process.Id",
+                    etwMatch.ProcessId.ToString(CultureInfo.InvariantCulture)));
+            }
+        }
+        else
+        {
+            DetailFields.Add(new PacketField("Process.AttributionSource",
+                attributed || !string.IsNullOrWhiteSpace(value.ProcessName)
+                    ? "Connection table"
+                    : "Unknown"));
         }
         var remoteIp = value.Packet.IsOutbound ? value.Packet.DestinationIp : value.Packet.SourceIp;
         var geo = remoteIp is not null && _geoDatabase is not null ? _geoDatabase.Lookup(remoteIp) : null;
@@ -484,6 +549,7 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
                 // v2.7.1: a healthy start clears any previous banner/health error.
                 SectionError = null;
                 _ingestErrorLogged = false;
+                _packetTickFaultLogged = false;
                 _health?.RecordTrafficError(null);
                 // v2.6.0: starting live capture supersedes any offline file:
                 // the loaded packets leave the shared buffer/aggregator so
@@ -499,6 +565,7 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
                 }
                 _packetTimer.Start();
                 _chartTimer.Start();
+                _watchdog.SetRunning(true);
                 UpdateStatusFromCapture();
                 _notifier.SetStatus(StatusText);
                 // GeoIP databases download in the background (first use only);
@@ -559,6 +626,7 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         {
             _packetTimer.Stop();
             _chartTimer.Stop();
+            _watchdog.SetRunning(false);
             IsRunning = false;
             PacketCount = _capture.Buffer.Count;
             DroppedCount = _capture.Buffer.DroppedCount;
@@ -733,6 +801,106 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         }
     }
 
+    /// <summary>v2.9.0 (Part B, item 10): saves ONLY the packets in the
+    /// current filtered view (the rows the list shows right now, with
+    /// every active filter applied) as pcapng — the whole-buffer save
+    /// above stays available for the unfiltered capture.</summary>
+    [RelayCommand(CanExecute = nameof(CanExportCsv))]
+    private async Task SaveFilteredPcapNgAsync()
+    {
+        var path = DialogService.PickSaveFile(
+            L("Str.Vm.Traffic.PcapNgFilter", "Packet capture (pcapng)|*.pcapng"),
+            "traffic-filtered.pcapng",
+            L("Str.Vm.Traffic.PcapNgSaveTitle", "Save packet capture"));
+        if (path is null) return;
+        try
+        {
+            // Packets is newest-first (display order); the writer wants
+            // capture order.
+            var packets = Packets.Select(r => r.Packet).Reverse().ToList();
+            int written;
+            await using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read))
+            {
+                written = PcapNgWriter.Write(stream, packets);
+            }
+            StatusText = string.Format(CultureInfo.CurrentCulture,
+                L("Str.Vm.Traffic.PcapNgSavedFiltered", "Saved {0} filtered packet(s) to {1}."),
+                written, Path.GetFileName(path));
+            _notifier.ShowToast(StatusText, "Good");
+        }
+        catch (Exception ex)
+        {
+            StatusText = L("Str.Vm.Traffic.PcapNgSaveFailed", "The pcapng file could not be saved.");
+            _diagnostics.Add(DiagnosticsCategories.Traffic, $"filtered pcapng save faulted: {ex.GetType().Name}: {ex.Message}");
+            _notifier.ShowToast(StatusText, "Warning");
+        }
+    }
+
+    /// <summary>v2.9.0 (Part B, item 10): exports the conversation list
+    /// as CSV into a fresh Exports/Network run folder.</summary>
+    [RelayCommand]
+    private async Task ExportConversationsCsvAsync()
+    {
+        try
+        {
+            var conversations = Conversations.Select(r => r.Conversation).ToList();
+            var run = OutputPaths.NewRunFolder(configuredRoot: _settings.Current.ReportDirectory);
+            var section = OutputPaths.EnsureSection(run, ExportSection.Network);
+            var path = Path.Combine(section, "traffic-conversations.csv");
+            await using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read))
+            using (var writer = new StreamWriter(stream))
+            {
+                ConversationCsvExporter.WriteTo(writer, conversations);
+            }
+            OutputPaths.WriteRunManifest(run, "Traffic Inspector conversations export (Network section)", AppVersion.Value);
+            StatusText = string.Format(CultureInfo.CurrentCulture,
+                L("Str.Vm.Traffic.ConversationsExported", "Exported {0} conversation(s) to Exports/{1}."),
+                conversations.Count, OutputPaths.RelativeToExportsRoot(run, configuredRoot: _settings.Current.ReportDirectory));
+            _notifier.ShowToast(StatusText, "Good");
+        }
+        catch (Exception ex)
+        {
+            StatusText = L("Str.Vm.Traffic.ConversationsExportFailed", "The conversations export failed.");
+            _diagnostics.Add(DiagnosticsCategories.Traffic, $"conversations CSV faulted: {ex.GetType().Name}: {ex.Message}");
+            _notifier.ShowToast(StatusText, "Warning");
+        }
+    }
+
+    /// <summary>v2.9.0 (Part B, item 10): saves ONLY the selected
+    /// conversation's packets (one flow) as pcapng.</summary>
+    [RelayCommand]
+    private async Task SaveConversationPcapNgAsync()
+    {
+        if (SelectedConversation is not { } row) return;
+        var path = DialogService.PickSaveFile(
+            L("Str.Vm.Traffic.PcapNgFilter", "Packet capture (pcapng)|*.pcapng"),
+            "conversation.pcapng",
+            L("Str.Vm.Traffic.PcapNgSaveTitle", "Save packet capture"));
+        if (path is null) return;
+        try
+        {
+            var key = row.Key;
+            var packets = CurrentPacketsOldestFirst()
+                .Where(p => ConversationKey.FromPacket(p, out _) == key)
+                .ToList();
+            int written;
+            await using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read))
+            {
+                written = PcapNgWriter.Write(stream, packets);
+            }
+            StatusText = string.Format(CultureInfo.CurrentCulture,
+                L("Str.Vm.Traffic.PcapNgSaved", "Saved {0} packet(s) to {1}."),
+                written, Path.GetFileName(path));
+            _notifier.ShowToast(StatusText, "Good");
+        }
+        catch (Exception ex)
+        {
+            StatusText = L("Str.Vm.Traffic.PcapNgSaveFailed", "The pcapng file could not be saved.");
+            _diagnostics.Add(DiagnosticsCategories.Traffic, $"conversation pcapng save faulted: {ex.GetType().Name}: {ex.Message}");
+            _notifier.ShowToast(StatusText, "Warning");
+        }
+    }
+
     /// <summary>
     /// v2.6.0: opens a pcapng file for offline analysis. Live capture is
     /// stopped first; the decoded packets feed the same ring buffer and
@@ -752,8 +920,14 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         IReadOnlyList<DecodedPacket> packets;
         try
         {
-            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            packets = PcapNgReader.ReadPackets(stream, IsLocalAddressForOffline);
+            // v2.9.0 (Part C, finding 17): the parse is CPU- and
+            // memory-heavy — run it on a background thread so a large
+            // capture cannot freeze the Inspector UI while it loads.
+            packets = await Task.Run(() =>
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                return PcapNgReader.ReadPackets(stream, IsLocalAddressForOffline);
+            });
         }
         catch (PcapNgFormatException ex)
         {
@@ -969,12 +1143,44 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
 
     private void OnPacketTick(object? sender, EventArgs e)
     {
+        // v2.9.0 (Part 0, item 1): the consume tick is guarded. Before
+        // this, any exception inside the refresh (attribution lookup,
+        // filter, collection rebuild) escaped the timer handler to the
+        // dispatcher's "Unexpected error" path — and if the same state
+        // kept throwing, EVERY tick faulted the same way and the list
+        // simply never updated again while capture ran on. Now a fault
+        // is logged once, shown on the banner, and the next tick retries.
+        try
+        {
+            OnPacketTickCore();
+        }
+        catch (Exception ex)
+        {
+            if (!_packetTickFaultLogged)
+            {
+                _packetTickFaultLogged = true;
+                _diagnostics.Add(DiagnosticsCategories.Traffic,
+                    $"Packet refresh faulted (the tick keeps retrying): {ex.GetType().Name}: {ex.Message}");
+                SectionError = string.Format(CultureInfo.CurrentCulture,
+                    L("Str.Vm.Traffic.RefreshFault", "The packet view hit a problem refreshing ({0}); it keeps retrying — see the Diagnostics Log."), ex.Message);
+                _health?.RecordTrafficError($"{ex.GetType().Name}: {ex.Message}");
+            }
+        }
+    }
+
+    private void OnPacketTickCore()
+    {
         if (!IsRunning) return;
         if (!_capture.IsRunning)
         {
+            // While the watchdog is mid-restart the backend is briefly
+            // down BY DESIGN: that is not a death, so do not tear the
+            // section down for it.
+            if (_watchdogRestartInFlight) return;
             // The capture backend died on its own: reflect it, with its error.
             _packetTimer.Stop();
             _chartTimer.Stop();
+            _watchdog.SetRunning(false);
             IsRunning = false;
             UpdateStatusFromCapture();
             // v2.7.1: a mid-run death is a banner + health record too, so
@@ -992,11 +1198,77 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             _diagnostics.Add(DiagnosticsCategories.Traffic,
                 $"Packet ingest errors: {_capture.IngestGuard.TotalErrors} so far (first: {_capture.IngestGuard.FirstError})");
         }
+        // v2.9.0 (Part 0, item 1): feed the watchdog the produced-packet
+        // counter (buffered + dropped = everything the pipeline made).
+        // This runs even while paused or hidden: production health is
+        // independent of what the display is doing.
+        _watchdog.ReportProgress((long)_capture.Buffer.Count + _capture.Buffer.DroppedCount);
+        var action = _watchdog.Evaluate();
+        if (action != PipelineStallAction.None)
+            _ = HandleWatchdogActionAsync(action);
         if (IsPaused) return; // display frozen; capture continues in the background
         PacketCount = _capture.Buffer.Count;
         DroppedCount = _capture.Buffer.DroppedCount;
         UpdateStatusFromCapture();
+        // v2.9.0 (Part 0, item 2): a hidden section does no list rebuilds.
+        if (!IsViewActive) return;
         RefreshPackets();
+    }
+
+    /// <summary>v2.9.0 (Part 0, item 1): performs the watchdog's
+    /// decision. Restart = stop + start the capture service in place
+    /// (the view model's timers and running state are untouched, so the
+    /// section heals itself without the user doing anything). GiveUp =
+    /// leave the failure on the banner + health record instead of
+    /// restart-looping forever.</summary>
+    private async Task HandleWatchdogActionAsync(PipelineStallAction action)
+    {
+        if (_disposed) return;
+        if (action == PipelineStallAction.GiveUp)
+        {
+            SectionError = L("Str.Vm.Traffic.WatchdogGaveUp",
+                "Live Traffic stalled and automatic restarts did not recover it. Stop and start capture to try again — the stall is recorded in the Diagnostics Log.");
+            _diagnostics.Add(DiagnosticsCategories.Traffic,
+                "Watchdog: Live Traffic kept stalling after repeated restarts; automatic restart is off until capture is restarted manually.");
+            _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
+                "{0:HH:mm:ss} — Watchdog gave up on Live Traffic after repeated stalls.", DateTime.Now));
+            _health?.RecordTrafficError("Live Traffic stalled repeatedly (watchdog gave up)");
+            return;
+        }
+        if (_watchdogRestartInFlight) return;
+        _watchdogRestartInFlight = true;
+        try
+        {
+            await _capture.StopAsync();
+            await _capture.StartAsync(ResolveInterface());
+            var recovered = _capture.IsRunning;
+            _watchdog.ReportRestarted(recovered);
+            _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
+                "{0:HH:mm:ss} — Watchdog restarted Live Traffic after a {1:0} s stall{2}.",
+                DateTime.Now, _watchdog.StallWindow.TotalSeconds, recovered ? "" : " (restart failed)"),
+                wasRestart: true);
+            if (recovered)
+            {
+                SectionError = null;
+                _health?.RecordTrafficError(null);
+            }
+            else
+            {
+                UpdateStatusFromCapture();
+                SectionError = StatusText;
+                _health?.RecordTrafficError(_capture.LastError ?? StatusText);
+            }
+        }
+        catch (Exception ex)
+        {
+            _watchdog.ReportRestarted(false);
+            _diagnostics.Add(DiagnosticsCategories.Traffic,
+                $"Watchdog restart faulted: {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            _watchdogRestartInFlight = false;
+        }
     }
 
     private void UpdateStatusFromCapture()
@@ -1119,6 +1391,8 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     private async void OnChartTick(object? sender, EventArgs e)
     {
         if (!IsRunning || IsPaused) return;
+        // v2.9.0 (Part 0, item 2): a hidden section does no chart work.
+        if (!IsViewActive) return;
         // v2.7.0 Phase 0.4: never overlap chart ticks. The tick awaits
         // enrichment (up to the 2 s reverse-DNS timeout), so without this
         // guard a second tick started while the first was still awaiting —
@@ -1126,8 +1400,20 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         // tick's fresh ones. Skipping is safe: every tick reads a FRESH
         // aggregator snapshot (nothing is cached between ticks), so the
         // next tick publishes strictly newer data.
-        if (_chartTickInFlight) return;
+        // v2.9.0 (Part 0, item 1): the latch must also HEAL. If a tick is
+        // somehow still in flight after 15 s (an await that never
+        // completes), the flag used to stay set forever and every later
+        // tick was skipped — the charts froze permanently while the
+        // packet list kept working. Now the stale latch is reset loudly.
+        if (_chartTickInFlight)
+        {
+            if (DateTime.UtcNow - _chartTickStartedUtc <= TimeSpan.FromSeconds(15)) return;
+            _chartTickInFlight = false;
+            _diagnostics.Add(DiagnosticsCategories.Traffic,
+                "Chart refresh was stuck in flight for over 15 s; the tick latch was reset so chart updates resume.");
+        }
         _chartTickInFlight = true;
+        _chartTickStartedUtc = DateTime.UtcNow;
         var sequence = _chartSequence.Next();
         try
         {
@@ -1159,7 +1445,19 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             DestinationBars = [.. tops.Select(r => (r.DestinationAddress, (double)r.Bytes))];
 
             ChartTick++;
-            await RefreshEnrichmentAsync(tops, sequence);
+            // v2.9.0 (Part 0, item 1): hard bound on the enrichment
+            // await. Each lookup already carries a 2 s timeout, but the
+            // tick must never depend on every one of them honouring it —
+            // a wedged await here is what latched the chart path shut.
+            try
+            {
+                await RefreshEnrichmentAsync(tops, sequence).WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            catch (TimeoutException)
+            {
+                _diagnostics.Add(DiagnosticsCategories.Traffic,
+                    "Destination enrichment exceeded 10 s and was abandoned for this tick; the next tick retries.");
+            }
         }
         catch (Exception ex)
         {

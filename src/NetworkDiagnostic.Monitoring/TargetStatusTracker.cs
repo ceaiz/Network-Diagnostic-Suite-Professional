@@ -59,7 +59,15 @@ public sealed record TargetTransition(
 public sealed class TargetStatusTracker
 {
     private readonly object _sync = new();
+    // v2.9.0 (Part C, finding 13): keyed by the name+host COMPOSITE, not
+    // the display name alone — two targets sharing a display name (legal:
+    // settings de-duplication is by host+kind+port) used to overwrite
+    // each other's snapshot, alert identity and outage correlation every
+    // round. The snapshot's Name stays the display name.
     private readonly Dictionary<string, TargetStatusSnapshot> _byName = new(StringComparer.OrdinalIgnoreCase);
+
+    private static string KeyFor(string name, string? host) =>
+        $"{name.Trim()}|{host?.Trim() ?? string.Empty}";
     private double _latencyWarningMs;
     private HashSet<string> _mutedGroups = new(StringComparer.OrdinalIgnoreCase);
     private Func<DateTimeOffset, bool>? _alertsSuppressed;
@@ -134,12 +142,13 @@ public sealed class TargetStatusTracker
     {
         ArgumentNullException.ThrowIfNull(target);
         var name = DisplayName(target);
+        var key = KeyFor(name, target.Host);
         lock (_sync)
         {
-            if (_byName.TryGetValue(name, out var existing)) return existing;
+            if (_byName.TryGetValue(key, out var existing)) return existing;
             var snapshot = new TargetStatusSnapshot(name, target.Host?.Trim() ?? string.Empty,
                 target.Group?.Trim() ?? string.Empty, TargetStatus.Unknown, null, null, 0);
-            _byName[name] = snapshot;
+            _byName[key] = snapshot;
             return snapshot;
         }
     }
@@ -167,16 +176,17 @@ public sealed class TargetStatusTracker
         MonitorTargetKind kind, bool alertsEnabled, TargetProbeOutcome outcome)
     {
         ArgumentNullException.ThrowIfNull(outcome);
-        var key = string.IsNullOrWhiteSpace(name) ? (host?.Trim() ?? string.Empty) : name.Trim();
+        var displayName = string.IsNullOrWhiteSpace(name) ? (host?.Trim() ?? string.Empty) : name.Trim();
         var cleanHost = host?.Trim() ?? string.Empty;
         var cleanGroup = group?.Trim() ?? string.Empty;
+        var key = KeyFor(displayName, cleanHost);
         lock (_sync)
         {
             _byName.TryGetValue(key, out var stored);
-            var previous = stored ?? new TargetStatusSnapshot(key, cleanHost, cleanGroup,
+            var previous = stored ?? new TargetStatusSnapshot(displayName, cleanHost, cleanGroup,
                 TargetStatus.Unknown, null, null, 0);
             var status = StatusFromOutcome(outcome.Reachable, outcome.LatencyMs, _latencyWarningMs);
-            var current = new TargetStatusSnapshot(key, cleanHost, cleanGroup, status,
+            var current = new TargetStatusSnapshot(displayName, cleanHost, cleanGroup, status,
                 outcome.LatencyMs, outcome.Timestamp,
                 outcome.Reachable ? 0 : previous.ConsecutiveFailures + 1);
             _byName[key] = current;
@@ -215,11 +225,26 @@ public sealed class TargetStatusTracker
     }
 
     /// <summary>The current snapshot for one target (by display name,
-    /// case-insensitive), or null when the target was never registered or probed.</summary>
+    /// case-insensitive), or null when the target was never registered or
+    /// probed. When several targets share the display name (finding 13),
+    /// this returns the first match — use
+    /// <see cref="GetSnapshot(string, string?)"/> for an exact target.</summary>
     public TargetStatusSnapshot? GetSnapshot(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
-        lock (_sync) { return _byName.TryGetValue(name.Trim(), out var snapshot) ? snapshot : null; }
+        lock (_sync)
+        {
+            return _byName.Values.FirstOrDefault(s =>
+                string.Equals(s.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    /// <summary>The current snapshot for the exact target identified by
+    /// display name + host (both trimmed, case-insensitive).</summary>
+    public TargetStatusSnapshot? GetSnapshot(string name, string? host)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        lock (_sync) { return _byName.TryGetValue(KeyFor(name, host), out var snapshot) ? snapshot : null; }
     }
 
     /// <summary>Every known target's snapshot, ordered by group then name —
@@ -264,18 +289,19 @@ public sealed class TargetStatusTracker
         }
     }
 
-    /// <summary>Drops the recorded state of every target whose display name
-    /// is NOT in <paramref name="displayNames"/> (trimmed, case-insensitive),
-    /// keeping the live state of the targets that remain (v2.6.0). Used when
-    /// new settings are applied to a running monitor: without it, a target
-    /// removed in Settings kept its snapshot (and its group rollup / outage
-    /// correlation input) forever as a zombie row.</summary>
-    public void RetainTargets(IEnumerable<string> displayNames)
+    /// <summary>Drops the recorded state of every target NOT in
+    /// <paramref name="targets"/> (matched by the name+host composite,
+    /// trimmed, case-insensitive), keeping the live state of the targets
+    /// that remain (v2.6.0). Used when new settings are applied to a
+    /// running monitor: without it, a target removed in Settings kept its
+    /// snapshot (and its group rollup / outage correlation input) forever
+    /// as a zombie row.</summary>
+    public void RetainTargets(IEnumerable<MonitorTarget> targets)
     {
-        ArgumentNullException.ThrowIfNull(displayNames);
+        ArgumentNullException.ThrowIfNull(targets);
         var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in displayNames)
-            if (!string.IsNullOrWhiteSpace(name)) keep.Add(name.Trim());
+        foreach (var target in targets)
+            if (target is not null) keep.Add(KeyFor(DisplayName(target), target.Host));
         lock (_sync)
         {
             foreach (var key in _byName.Keys.ToArray())

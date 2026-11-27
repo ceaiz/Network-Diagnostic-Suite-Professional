@@ -34,6 +34,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Str.Status.AppVersion}" FontSize="12.5" Margin="0,2"/>
                 <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding AppVersion}" FontSize="12.5" Margin="0,2"/>
@@ -59,6 +60,8 @@
                 <TextBlock Grid.Row="10" Grid.Column="1" Text="{Binding CaptureConstruction}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
                 <TextBlock Grid.Row="11" Grid.Column="0" Text="{DynamicResource Str.Status.InspectorHealth}" FontSize="12.5" Margin="0,2"/>
                 <TextBlock Grid.Row="11" Grid.Column="1" Text="{Binding InspectorHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="12" Grid.Column="0" Text="{DynamicResource Str.Status.WatchdogHealth}" FontSize="12.5" Margin="0,2"/>
+                <TextBlock Grid.Row="12" Grid.Column="1" Text="{Binding WatchdogHealth}" FontSize="12.5" Margin="0,2" TextWrapping="Wrap"/>
             </Grid>
         </Border>
         <TextBlock Grid.Row="2" Text="{DynamicResource Str.Status.RecentErrors}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>

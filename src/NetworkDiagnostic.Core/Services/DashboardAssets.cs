@@ -269,10 +269,26 @@ let es = null;
 // arrived, and the note under it says how much that is.
 let windowMinutes = 5;
 const MAX_KEEP_SECONDS = 24 * 3600 + 300; // keep a little more than the longest window
+let trafficPoll = null;
 document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll("#nav button").forEach(x => x.classList.remove("active"));
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   b.classList.add("active"); $("view-" + b.dataset.view).classList.add("active");
+  // v2.9.0 (Part 0, item 4): while the Live Traffic view is open, poll
+  // /api/traffic every 2 s as a belt-and-braces feed — the section must
+  // show live packets even if an SSE frame is missed, throttled or the
+  // stream stalls; the SSE snapshot path remains the primary feed.
+  if (trafficPoll) { clearInterval(trafficPoll); trafficPoll = null; }
+  if (b.dataset.view === "traffic") {
+    const pollTraffic = async () => {
+      try {
+        const res = await fetch(api("/api/traffic"));
+        if (res.ok) renderTraffic({ traffic: await res.json() });
+      } catch (err) { /* the SSE banner already covers connectivity */ }
+    };
+    pollTraffic();
+    trafficPoll = setInterval(pollTraffic, 2000);
+  }
 }));
 document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
   windowMinutes = parseInt(b.dataset.mins, 10) || 10;
@@ -827,6 +843,10 @@ function connect(){
     setBanner(true, "Connection to the live feed was lost — retrying automatically…");
   };
   es.onmessage = ev => {
+    // v2.9.0: the stall watchdog measures time since the last FRAME —
+    // it previously only ever saw the connect time, so a healthy stream
+    // older than 20 s was flagged "stalled" while data was flowing.
+    lastMessageAt = Date.now();
     try { render(JSON.parse(ev.data)); } catch(err) { /* ignore malformed frame */ }
   };
 }

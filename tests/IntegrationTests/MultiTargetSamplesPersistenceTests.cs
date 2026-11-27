@@ -68,11 +68,6 @@ public sealed class MultiTargetSamplesPersistenceTests : IDisposable
             return Task.FromResult(new PingResult(target, [], stats, DateTimeOffset.UtcNow));
         }
 
-        public async IAsyncEnumerable<PingResult> PingContinuousAsync(string target, int timeoutMs, int intervalMs,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
-        {
-            while (!ct.IsCancellationRequested) yield return await PingOnceAsync(target, timeoutMs, ct);
-        }
 
         public Task<bool> IsReachableAsync(string target, int timeoutMs, CancellationToken ct = default) =>
             Task.FromResult(!DownHosts.Contains(target));
@@ -156,6 +151,27 @@ public sealed class MultiTargetSamplesPersistenceTests : IDisposable
         });
 
         lock (faults) Assert.Empty(faults);
+    }
+
+    [Fact]
+    public async Task MultiTargetSamples_RetentionPurge_RemovesOnlySamplesOlderThanTheCutoff()
+    {
+        // v2.9.0 (Part C, finding 2): DeleteOlderThanAsync previously had
+        // NO caller — the table grew without bound. RetentionService, the
+        // startup purge and the Settings manual purge now all call it;
+        // this pins the repository half of that wiring.
+        var now = DateTimeOffset.UtcNow;
+        await _samples.RecordAsync("a", "a.example", now.AddDays(-40), 10, reachable: true);
+        await _samples.RecordAsync("a", "a.example", now.AddDays(-39), 11, reachable: true);
+        await _samples.RecordAsync("a", "a.example", now.AddDays(-1), 12, reachable: true);
+
+        var removed = await _samples.DeleteOlderThanAsync(now.AddDays(-30));
+        Assert.Equal(2, removed);
+
+        var series = await _samples.QueryAsync(null);
+        var a = Assert.Single(series, s => s.Host == "a.example");
+        Assert.Single(a.Points);
+        Assert.Equal(12.0, a.Points[0].LatencyMs);
     }
 
     [Fact]

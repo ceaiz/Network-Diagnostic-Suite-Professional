@@ -121,6 +121,15 @@
     <sys:String x:Key="Str.Monitoring.MultiTargetHint">(در تنظیمات → پایش چندهدفه فعالش کنید؛ دکمهٔ شروع آن را همراه موتور اجرا می‌کند)</sys:String>
     <sys:String x:Key="Str.Monitoring.LastChecked">آخرین بررسی</sys:String>
     <sys:String x:Key="Str.Monitoring.Sparkline">روند</sys:String>
+    <sys:String x:Key="Str.Monitoring.ChartSize">اندازه نمودار</sys:String>
+    <sys:String x:Key="Str.Monitoring.PresetCompact">جمع‌وجور</sys:String>
+    <sys:String x:Key="Str.Monitoring.PresetComfortable">معمولی</sys:String>
+    <sys:String x:Key="Str.Monitoring.PresetLarge">بزرگ</sys:String>
+    <sys:String x:Key="Str.Monitoring.SeriesSort">ترتیب سری‌ها</sys:String>
+    <sys:String x:Key="Str.Monitoring.SortByName">نام</sys:String>
+    <sys:String x:Key="Str.Monitoring.SortByLatency">آخرین تأخیر</sys:String>
+    <sys:String x:Key="Str.Monitoring.SortByStatus">وضعیت</sys:String>
+    <sys:String x:Key="Str.Monitoring.NewestFirst">جدیدترین اول</sys:String>
     <sys:String x:Key="Str.Monitoring.MultiTargetChartTitle">تأخیر چندهدفه (میلی‌ثانیه)</sys:String>
     <sys:String x:Key="Str.Monitoring.ChartType">نوع نمودار روی همهٔ نمودارهای سری اعمال می‌شود:</sys:String>
     <sys:String x:Key="Str.Monitoring.AlertsEvents">هشدارها و رویدادها</sys:String>
@@ -805,6 +814,8 @@
     <sys:String x:Key="Str.Vm.Traffic.Starting">در حال شروع ضبط زنده…</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Running">در حال ضبط با {0} — {1} بسته، {2} حذف‌شده.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Stopped">ضبط متوقف شد — {0} بسته، {1} حذف‌شده.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.RefreshFault">نمایش بسته‌ها هنگام به‌روزرسانی به مشکل خورد ({0})؛ تلاش ادامه دارد — گزارش تشخیصی را ببینید.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.WatchdogGaveUp">ترافیک زنده متوقف شد و راه‌اندازی خودکار آن را برنگرداند. ضبط را متوقف و دوباره شروع کنید — توقف در گزارش تشخیصی ثبت شده است.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Failed">ضبط زنده ناموفق بود: {0}</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.UnknownError">خطای ناشناخته</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.GeoIpLoading">GeoIP: در حال دانلود پایگاه‌های دادهٔ DB-IP (فقط بار اول)…</sys:String>
@@ -965,6 +976,8 @@
     <sys:String x:Key="Str.Status.DatabaseAvailable">در دسترس است</sys:String>
     <sys:String x:Key="Str.Status.DatabaseSize">اندازه پایگاه داده</sys:String>
     <sys:String x:Key="Str.Status.TrafficHealth">ترافیک زنده</sys:String>
+    <sys:String x:Key="Str.Status.WatchdogHealth">نگهبان خط لوله</sys:String>
+    <sys:String x:Key="Str.Status.WatchdogNone">هیچ توقفی شناسایی نشد</sys:String>
     <sys:String x:Key="Str.Status.ToolsHealth">سرویس‌های ابزارها</sys:String>
     <sys:String x:Key="Str.Status.CaptureConstruction">ساخت سرویس ضبط (خودآزمایی)</sys:String>
     <sys:String x:Key="Str.Status.InspectorHealth">بازرس ترافیک (خودآزمایی)</sys:String>
@@ -992,4 +1005,14 @@
     <sys:String x:Key="Str.Vm.Settings.ProfileSwitched">به پروفایل «{0}» جابه‌جا شد.</sys:String>
     <sys:String x:Key="Str.Vm.Settings.ProfileSelectFirst">ابتدا یک پروفایل را از فهرست انتخاب کنید.</sys:String>
     <sys:String x:Key="Str.Vm.Settings.ProfileNotFound">پروفایل «{0}» دیگر وجود ندارد.</sys:String>
+    <sys:String x:Key="Str.Reports.WeeklySummary">خلاصه هفتگی</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.WeeklySummaryDone">خلاصه هوشمند هفتگی در {0} نوشته شد</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.WeeklySummaryToast">خلاصه هوشمند هفتگی ساخته شد.</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.WeeklySummaryFailed">ساخت خلاصه هوشمند هفتگی ناموفق بود: {0}</sys:String>
+    <sys:String x:Key="Str.Traffic.SaveFilteredPcapNg">ذخیره فیلترشده (pcapng)</sys:String>
+    <sys:String x:Key="Str.Traffic.ExportConversations">خروجی CSV</sys:String>
+    <sys:String x:Key="Str.Traffic.SaveConversationPcapNg">ذخیره جریان (pcapng)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.PcapNgSavedFiltered">{0} بسته فیلترشده در {1} ذخیره شد.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ConversationsExported">{0} مکالمه به Exports/{1} صادر شد.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ConversationsExportFailed">خروجی مکالمه‌ها ناموفق بود.</sys:String>
 </ResourceDictionary>

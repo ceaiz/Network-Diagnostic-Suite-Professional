@@ -121,6 +121,15 @@
     <sys:String x:Key="Str.Monitoring.MultiTargetHint">(enable in Settings → Multi-target monitoring; Start begins it with the engine)</sys:String>
     <sys:String x:Key="Str.Monitoring.LastChecked">Last checked</sys:String>
     <sys:String x:Key="Str.Monitoring.Sparkline">Trend</sys:String>
+    <sys:String x:Key="Str.Monitoring.ChartSize">Chart size</sys:String>
+    <sys:String x:Key="Str.Monitoring.PresetCompact">Compact</sys:String>
+    <sys:String x:Key="Str.Monitoring.PresetComfortable">Comfortable</sys:String>
+    <sys:String x:Key="Str.Monitoring.PresetLarge">Large</sys:String>
+    <sys:String x:Key="Str.Monitoring.SeriesSort">Series order</sys:String>
+    <sys:String x:Key="Str.Monitoring.SortByName">Name</sys:String>
+    <sys:String x:Key="Str.Monitoring.SortByLatency">Latest latency</sys:String>
+    <sys:String x:Key="Str.Monitoring.SortByStatus">Status</sys:String>
+    <sys:String x:Key="Str.Monitoring.NewestFirst">Newest first</sys:String>
     <sys:String x:Key="Str.Monitoring.MultiTargetChartTitle">Multi-target latency (ms)</sys:String>
     <sys:String x:Key="Str.Monitoring.ChartType">Chart type applies to all series charts:</sys:String>
     <sys:String x:Key="Str.Monitoring.AlertsEvents">ALERTS AND EVENTS</sys:String>
@@ -805,6 +814,8 @@ Scanning features are deliberately bounded to the local /24 subnet and safe conc
     <sys:String x:Key="Str.Vm.Traffic.Starting">Starting live capture…</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Running">Capturing via {0} — {1} packet(s), {2} dropped.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Stopped">Capture stopped — {0} packet(s), {1} dropped.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.RefreshFault">The packet view hit a problem refreshing ({0}); it keeps retrying — see the Diagnostics Log.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.WatchdogGaveUp">Live Traffic stalled and automatic restarts did not recover it. Stop and start capture to try again — the stall is recorded in the Diagnostics Log.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Failed">Live capture failed: {0}</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.UnknownError">unknown error</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.GeoIpLoading">GeoIP: downloading the DB-IP databases (first use)…</sys:String>
@@ -965,6 +976,8 @@ Scanning features are deliberately bounded to the local /24 subnet and safe conc
     <sys:String x:Key="Str.Status.DatabaseAvailable">Available</sys:String>
     <sys:String x:Key="Str.Status.DatabaseSize">Database size</sys:String>
     <sys:String x:Key="Str.Status.TrafficHealth">Live Traffic</sys:String>
+    <sys:String x:Key="Str.Status.WatchdogHealth">Pipeline watchdog</sys:String>
+    <sys:String x:Key="Str.Status.WatchdogNone">No stalls detected</sys:String>
     <sys:String x:Key="Str.Status.ToolsHealth">Tools services</sys:String>
     <sys:String x:Key="Str.Status.CaptureConstruction">Capture service construction (self-check)</sys:String>
     <sys:String x:Key="Str.Status.InspectorHealth">Traffic Inspector (self-check)</sys:String>
@@ -992,4 +1005,14 @@ Scanning features are deliberately bounded to the local /24 subnet and safe conc
     <sys:String x:Key="Str.Vm.Settings.ProfileSwitched">Switched to profile '{0}'.</sys:String>
     <sys:String x:Key="Str.Vm.Settings.ProfileSelectFirst">Select a profile in the list first.</sys:String>
     <sys:String x:Key="Str.Vm.Settings.ProfileNotFound">Profile '{0}' no longer exists.</sys:String>
+    <sys:String x:Key="Str.Reports.WeeklySummary">Weekly summary</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.WeeklySummaryDone">Weekly smart summary written to {0}</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.WeeklySummaryToast">Weekly smart summary generated.</sys:String>
+    <sys:String x:Key="Str.Vm.Reports.WeeklySummaryFailed">Weekly smart summary failed: {0}</sys:String>
+    <sys:String x:Key="Str.Traffic.SaveFilteredPcapNg">Save filtered (pcapng)</sys:String>
+    <sys:String x:Key="Str.Traffic.ExportConversations">Export CSV</sys:String>
+    <sys:String x:Key="Str.Traffic.SaveConversationPcapNg">Save flow (pcapng)</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.PcapNgSavedFiltered">Saved {0} filtered packet(s) to {1}.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ConversationsExported">Exported {0} conversation(s) to Exports/{1}.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ConversationsExportFailed">The conversations export failed.</sys:String>
 </ResourceDictionary>

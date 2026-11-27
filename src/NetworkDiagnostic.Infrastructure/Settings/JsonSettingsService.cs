@@ -207,7 +207,18 @@ public sealed class JsonSettingsService : ISettingsService
         {
             // Some file systems do not support File.Replace — fall back to a plain overwrite.
             File.WriteAllText(_path, json);
-            try { File.Delete(temp); } catch (IOException) { }
+        }
+        finally
+        {
+            // v2.9.0 (Part C, finding 21): a FAILED replace/move (locked
+            // destination, AV interference — exactly the shared-settings
+            // scenario the unique name was added for) used to leak the
+            // uniquely-named temp file on every failed save. Clean it up
+            // whenever it still exists; after a successful replace/move
+            // it no longer does, so this is a no-op on the happy path.
+            try { if (File.Exists(temp)) File.Delete(temp); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 

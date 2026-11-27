@@ -30,28 +30,6 @@ public sealed class PingService : IPingService
         return BuildResult(target, [packet]);
     }
 
-    public async IAsyncEnumerable<PingResult> PingContinuousAsync(
-        string target, int timeoutMs, int intervalMs,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
-    {
-        timeoutMs = Math.Clamp(timeoutMs, 100, 120000);
-        intervalMs = Math.Clamp(intervalMs, 10, 60000);
-        var sequence = 0;
-        while (!ct.IsCancellationRequested)
-        {
-            var started = DateTimeOffset.UtcNow;
-            sequence++;
-            var packet = await SendSingleAsync(target, sequence, timeoutMs, ct);
-            yield return BuildResult(target, [packet]);
-            var elapsed = DateTimeOffset.UtcNow - started;
-            var remaining = TimeSpan.FromMilliseconds(intervalMs) - elapsed;
-            if (remaining > TimeSpan.Zero)
-            {
-                try { await Task.Delay(remaining, ct); }
-                catch (OperationCanceledException) { yield break; }
-            }
-        }
-    }
 
     // v2.5 audit fix: `using var ping` + WaitAsync disposed the Ping on
     // timeout while SendPingAsync was still in flight (its late completion

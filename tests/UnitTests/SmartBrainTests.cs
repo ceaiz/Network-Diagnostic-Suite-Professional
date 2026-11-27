@@ -119,6 +119,48 @@ public sealed class SmartBrainBaselineTests
         Assert.NotNull(await provider.GetBaselineAsync("internet"));
         Assert.Equal(2, source.Calls);
     }
+
+    private sealed class FlakySource : IBaselineSource
+    {
+        public int Calls;
+        public bool Fail;
+        public Task<IReadOnlyList<TargetBaseline>> GetBaselinesAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc,
+            int minSamples, CancellationToken ct = default)
+        {
+            Calls++;
+            if (Fail) throw new InvalidOperationException("database is locked");
+            return Task.FromResult<IReadOnlyList<TargetBaseline>>(
+                [SmartBrainFixtures.Baseline((BaselineMetric.LatencyMs, 20, 5))]);
+        }
+    }
+
+    [Fact]
+    public async Task CachedProvider_FailedLearn_BacksOffForOneRefreshInterval()
+    {
+        // v2.9.0 (Part C, finding 11): a failing source used to be
+        // re-queried on EVERY lookup — the engines call this per sample,
+        // so a DB outage became a continuous stream of failing learns.
+        var source = new FlakySource();
+        var now = T0;
+        var provider = new CachedBaselineProvider(source,
+            new BaselineOptions { WindowDays = 7, MinSamples = 30, RefreshInterval = TimeSpan.FromMinutes(15) },
+            clock: () => now);
+        Assert.NotNull(await provider.GetBaselineAsync("internet"));
+        Assert.Equal(1, source.Calls);
+
+        source.Fail = true;
+        now = now.AddMinutes(16); // cache expired → a learn is attempted and fails
+        Assert.NotNull(await provider.GetBaselineAsync("internet")); // stale snapshot still served
+        Assert.Equal(2, source.Calls);
+        // Within the backoff interval the failing source is NOT retried.
+        Assert.NotNull(await provider.GetBaselineAsync("internet"));
+        Assert.NotNull(await provider.GetBaselineAsync("internet"));
+        Assert.Equal(2, source.Calls);
+        // After the interval a retry happens (and fails again here).
+        now = now.AddMinutes(16);
+        Assert.NotNull(await provider.GetBaselineAsync("internet"));
+        Assert.Equal(3, source.Calls);
+    }
 }
 
 public sealed class SmartBrainAnomalyTests
@@ -606,11 +648,6 @@ public sealed class SmartBrainMonitoringIntegrationTests
             return new PingResult(target, [],
                 new PingStatistics(target, 1, 1, 0, AverageMs, AverageMs, AverageMs, AverageMs, null, null, EndpointFamily.Unknown),
                 DateTimeOffset.UtcNow);
-        }
-        public async IAsyncEnumerable<PingResult> PingContinuousAsync(string target, int timeoutMs, int intervalMs,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
-        {
-            while (!ct.IsCancellationRequested) yield return await PingOnceAsync(target, timeoutMs, ct);
         }
         public Task<bool> IsReachableAsync(string target, int timeoutMs, CancellationToken ct = default) => Task.FromResult(true);
     }

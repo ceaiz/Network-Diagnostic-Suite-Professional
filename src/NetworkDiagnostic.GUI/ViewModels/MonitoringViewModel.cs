@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Core.Abstractions;
@@ -42,15 +43,54 @@ public partial class MonitoringViewModel : ObservableObject
     /// (v2.6.0, Phase 2). Written on the UI thread in OnSample.</summary>
     private MonitorSampleModel? _lastSample;
 
+    // ── v2.9.0 (Part 0, items 1+2): pipeline watchdogs + view gating ──
+    // Both engines are watched by Core PipelineWatchdog state machines,
+    // evaluated on a 1 s dispatcher timer against PRODUCTION counters
+    // incremented on the producing thread (before any UI marshaling), so
+    // a loop that silently stops producing is restarted and logged
+    // instead of the section sitting empty until the app restarts. The
+    // effective stall window is floored at twice the probe interval plus
+    // the probe budget — a slow-but-healthy cadence never trips it.
+    private readonly PipelineWatchdog _engineWatchdog = new("Live Monitoring", TimeSpan.FromSeconds(3));
+    private readonly PipelineWatchdog _multiTargetWatchdog = new("Multi-target monitoring", TimeSpan.FromSeconds(3));
+    private readonly DispatcherTimer _watchdogTimer;
+    private long _engineSamplesProduced;
+    private long _multiTargetSamplesProduced;
+    private bool _watchdogRestartInFlight;
+    private EngineStartArgs? _lastEngineStart;
+
+    private sealed record EngineStartArgs(string? Gateway, int IntervalSeconds,
+        double LatencyWarningMs, double LossWarningPercent, double JitterWarningMs,
+        ProbeTargets Targets, int AlertRepeatMinutes, Func<DateTimeOffset, bool>? AlertsSuppressed);
+
+    /// <summary>v2.9.0 (Part 0, item 2): false while the Monitoring page
+    /// is not the visible section. Samples are still recorded (on the
+    /// engine thread, without dispatcher marshaling) but the derived UI
+    /// updates are skipped; the page re-renders current state on return.</summary>
+    public bool IsViewActive { get; set; } = true;
+
+    private readonly SectionHealthRegistry? _health;
+
     public MonitoringViewModel(MonitoringEngine engine, ISessionStore sessions, ISettingsService settings, IUiNotifier notifier,
         MultiTargetMonitor multiTarget, AppDiagnosticsLog? diagnostics = null, IBaselineProvider? baselineProvider = null,
-        IMultiTargetSampleStore? multiTargetSamples = null)
+        IMultiTargetSampleStore? multiTargetSamples = null, SectionHealthRegistry? health = null)
     {
         _engine = engine; _sessions = sessions; _settings = settings; _notifier = notifier;
         _multiTarget = multiTarget;
         _diagnostics = diagnostics;
         _baselineProvider = baselineProvider;
         _multiTargetSamples = multiTargetSamples;
+        _health = health;
+        // v2.9.0 (Part 0, item 1): watchdog stall events go to the
+        // Diagnostics Log and the System Status health indicators.
+        _engineWatchdog.StallDetected += (_, info) => RecordWatchdogStall(info);
+        _multiTargetWatchdog.StallDetected += (_, info) => RecordWatchdogStall(info);
+        _watchdogTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _watchdogTimer.Tick += OnWatchdogTick;
+        _watchdogTimer.Start();
         // v2.6.0 (Phase 2): anomaly display subscription. Both engines and
         // this view model are app-lifetime singletons (the same lifetime as
         // the existing SampleCollected/AlertRaised subscriptions above), so
@@ -110,6 +150,9 @@ public partial class MonitoringViewModel : ObservableObject
         };
         _engine.StateChanged += (_, state) => _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
+            // v2.9.0: the engine watchdog arms only while the loop is
+            // actually running (a paused loop produces nothing by design).
+            _engineWatchdog.SetRunning(state == MonitoringState.Running);
             State = state.ToString();
             IsRunning = state != MonitoringState.Stopped;
             StartEnabled = state == MonitoringState.Stopped;
@@ -293,8 +336,12 @@ public partial class MonitoringViewModel : ObservableObject
 
     private void OnTargetSample(object? sender, TargetSample sample)
     {
+        // v2.9.0: production counted on the producing thread (watchdog).
+        System.Threading.Interlocked.Increment(ref _multiTargetSamplesProduced);
         _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
+          try
+          {
             var snapshot = sample.Snapshot;
             // Row identity is the Name+Host composite (both trimmed): name-only
             // matching collapsed two targets that share a name onto one row and
@@ -310,10 +357,17 @@ public partial class MonitoringViewModel : ObservableObject
             row.Host = snapshot.Host;
             row.Group = snapshot.Group;
             row.Status = snapshot.Status.ToString();
+            row.LastLatencyMs = snapshot.LastLatencyMs;
             row.Error = sample.Outcome.Error ?? "";
             row.LatencyText = snapshot.LastLatencyMs is { } ms ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.LatencyMs", "{0:F1} ms"), ms) : "—";
             row.LastChecked = snapshot.LastCheckedUtc?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture) ?? "—";
             TrackTargetPoint(row, sample);
+          }
+          catch (Exception ex)
+          {
+              _diagnostics?.Add(DiagnosticsCategories.MultiTarget,
+                  $"Target sample display update faulted: {ex.GetType().Name}: {ex.Message}");
+          }
         });
     }
 
@@ -353,13 +407,62 @@ public partial class MonitoringViewModel : ObservableObject
         }
     }
 
+    /// <summary>v2.9.0 (Part A): overlay series order chosen on the
+    /// Monitoring page ("Name" / "Latency" / "Status"), persisted in
+    /// settings by the page.</summary>
+    public string OverlaySortMode { get; set; } = "Name";
+
     /// <summary>The combined multi-target overlay series (item 17): one
     /// series per target, seeded from the persisted sample store and then
-    /// extended live by <see cref="OnTargetSample"/>.</summary>
-    public IReadOnlyList<TimeSeries> MultiTargetHistory =>
-        [.. _targetHistory
-            .Where(kv => kv.Value.Count > 0)
-            .Select(kv => new TimeSeries(kv.Key.Split('|')[0], [.. kv.Value]))];
+    /// extended live by <see cref="OnTargetSample"/>, ordered per
+    /// <see cref="OverlaySortMode"/> (v2.9.0 Part A).</summary>
+    public IReadOnlyList<TimeSeries> MultiTargetHistory
+    {
+        get
+        {
+            var series = _targetHistory
+                .Where(kv => kv.Value.Count > 0)
+                .Select(kv => new TimeSeries(kv.Key.Split('|')[0], [.. kv.Value]))
+                .ToList();
+            switch (OverlaySortMode)
+            {
+                case "Latency":
+                    series.Sort((a, b) =>
+                    {
+                        var byValue = LastValue(b).CompareTo(LastValue(a));
+                        return byValue != 0 ? byValue : string.Compare(a.Label, b.Label, StringComparison.OrdinalIgnoreCase);
+                    });
+                    break;
+                case "Status":
+                    series.Sort((a, b) =>
+                    {
+                        var byRank = StatusRank(a.Label).CompareTo(StatusRank(b.Label));
+                        return byRank != 0 ? byRank : string.Compare(a.Label, b.Label, StringComparison.OrdinalIgnoreCase);
+                    });
+                    break;
+                default:
+                    series.Sort((a, b) => string.Compare(a.Label, b.Label, StringComparison.OrdinalIgnoreCase));
+                    break;
+            }
+            return series;
+
+            static double LastValue(TimeSeries s) =>
+                s.Points.Count > 0 ? s.Points[^1].Value : double.NegativeInfinity;
+        }
+    }
+
+    private int StatusRank(string targetName)
+    {
+        var row = MultiTargets.FirstOrDefault(r =>
+            string.Equals(r.Name, targetName, StringComparison.OrdinalIgnoreCase));
+        return row?.Status switch
+        {
+            "Down" => 0,
+            "Warning" => 1,
+            "Ok" => 2,
+            _ => 3
+        };
+    }
 
     /// <summary>Disconnect markers for the overlay chart (item 14).</summary>
     public IReadOnlyList<ChartEventMarker> MultiTargetDisconnectMarkers => _targetDisconnects;
@@ -372,12 +475,43 @@ public partial class MonitoringViewModel : ObservableObject
     /// uses. Fire-and-forget from the constructor and from multi-target
     /// start; failures land in the Diagnostics Log, never in the UI path.
     /// </summary>
+    // v2.9.0 (Part C, finding 27): seed single-flight state. Overlapping
+    // seeds (constructor + start + settings-apply) used to race: a slow
+    // seed landing after live samples arrived replaced the history
+    // wholesale, discarding live points, and the merged list bypassed
+    // the 600-point cap. A seed requested while one runs is remembered
+    // and runs once more after it.
+    private int _seedInFlight;
+    private int _seedAgain;
+
     public async Task SeedMultiTargetHistoryAsync()
     {
         if (_multiTargetSamples is null) return;
+        if (System.Threading.Interlocked.Exchange(ref _seedInFlight, 1) == 1)
+        {
+            System.Threading.Interlocked.Exchange(ref _seedAgain, 1);
+            return;
+        }
         try
         {
-            var series = await _multiTargetSamples.QueryAsync(DateTimeOffset.UtcNow.AddHours(-24), 600);
+            do
+            {
+                System.Threading.Interlocked.Exchange(ref _seedAgain, 0);
+                await SeedMultiTargetHistoryOnceAsync();
+            }
+            while (System.Threading.Volatile.Read(ref _seedAgain) == 1);
+        }
+        finally
+        {
+            System.Threading.Interlocked.Exchange(ref _seedInFlight, 0);
+        }
+    }
+
+    private async Task SeedMultiTargetHistoryOnceAsync()
+    {
+        try
+        {
+            var series = await _multiTargetSamples!.QueryAsync(DateTimeOffset.UtcNow.AddHours(-24), 600);
             await App.Current.Dispatcher.InvokeAsync(() =>
             {
                 foreach (var s in series)
@@ -388,9 +522,22 @@ public partial class MonitoringViewModel : ObservableObject
                         .Select(p => new TimePoint(p.Timestamp, p.LatencyMs!.Value))
                         .ToList();
                     if (points.Count == 0) continue;
-                    // Persisted history precedes anything tracked live.
+                    // Finding 27: merge persisted + live BY TIMESTAMP
+                    // (never a wholesale replace): live points that
+                    // arrived while the query ran survive wherever they
+                    // belong, duplicates collapse, and the same 600-point
+                    // cap TrackTargetPoint enforces is applied.
                     if (_targetHistory.TryGetValue(key, out var live) && live.Count > 0)
-                        points.AddRange(live.Where(p => p.Time > points[^1].Time));
+                    {
+                        points.AddRange(live);
+                        points.Sort((a, b) => a.Time.CompareTo(b.Time));
+                        var deduped = new List<TimePoint>(points.Count);
+                        foreach (var p in points)
+                            if (deduped.Count == 0 || deduped[^1].Time != p.Time)
+                                deduped.Add(p);
+                        points = deduped;
+                    }
+                    if (points.Count > 600) points.RemoveRange(0, points.Count - 600);
                     _targetHistory[key] = points;
                     var row = MultiTargets.FirstOrDefault(r =>
                         string.Equals(TargetKey(r.Name, r.Host), key, StringComparison.OrdinalIgnoreCase));
@@ -422,6 +569,8 @@ public partial class MonitoringViewModel : ObservableObject
 
     private void OnMultiTargetStateChanged(object? sender, MonitoringState state)
     {
+        // v2.9.0: the multi-target watchdog arms only while running.
+        _multiTargetWatchdog.SetRunning(state == MonitoringState.Running);
         _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
             MultiTargetState = state.ToString();
@@ -467,6 +616,8 @@ public partial class MonitoringViewModel : ObservableObject
         try
         {
             await _multiTarget.StartAsync(_settings.Current);
+            _multiTargetWatchdog.StallWindow = EffectiveStallWindow(_settings.Current.MultiTargetIntervalSeconds);
+            _multiTargetWatchdog.SetRunning(true);
             MultiTargetState = "Running";
             _ = SeedMultiTargetHistoryAsync();
             MultiTargetStatusMessage = LocalizationService.Get(
@@ -618,6 +769,22 @@ public partial class MonitoringViewModel : ObservableObject
                 alertRepeatMinutes: _settings.Current.AlertRepeatMinutes,
                 alertsSuppressed: ts => MaintenanceSchedule.IsSuppressed(
                     TimeZoneInfo.ConvertTime(ts, TimeZoneInfo.Local), _settings.Current.MaintenanceWindows));
+            // v2.9.0 (Part 0, item 1): remember the exact start arguments
+            // so the watchdog can restart a silently-dead loop on its
+            // own, and arm the watchdog with an interval-aware window.
+            _lastEngineStart = new EngineStartArgs(gateway, interval,
+                config.LatencyWarningMs, config.LossWarningPercent, config.JitterWarningMs,
+                new ProbeTargets
+                {
+                    InternetHost = config.InternetHost,
+                    DnsName = config.DnsName,
+                    HttpUrl = config.HttpUrl
+                },
+                _settings.Current.AlertRepeatMinutes,
+                ts => MaintenanceSchedule.IsSuppressed(
+                    TimeZoneInfo.ConvertTime(ts, TimeZoneInfo.Local), _settings.Current.MaintenanceWindows));
+            _engineWatchdog.StallWindow = EffectiveStallWindow(interval);
+            _engineWatchdog.SetRunning(true);
             _notifier.ShowToast(config.FromProfile
                 ? string.Format(CultureInfo.CurrentCulture, LocalizationService.Get("Str.Vm.Monitoring.StartedProfile",
                     "Monitoring started (interval {0} s, profile '{1}')."), interval, config.ProfileName)
@@ -639,6 +806,8 @@ public partial class MonitoringViewModel : ObservableObject
     [RelayCommand] private void Resume() { _engine.Resume(); _multiTarget.Resume(); if (MultiTargetState == "Paused") MultiTargetState = "Running"; }
     [RelayCommand] public async Task StopAsync()
     {
+        _engineWatchdog.SetRunning(false);
+        _multiTargetWatchdog.SetRunning(false);
         var multiWasActive = MultiTargetState is "Running" or "Paused";
         await _multiTarget.StopAsync();
         // Only a monitor that was actually running becomes "Stopped"; a Disabled
@@ -713,54 +882,213 @@ public partial class MonitoringViewModel : ObservableObject
         return snap.Select(p => new { time = p.Time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture), value = Math.Round(p.Value, 3) });
     }
 
+    // ── v2.9.0 (Part 0, item 1): watchdog plumbing ─────────────────────
+
+    /// <summary>The watchdog window for a sample-based pipeline: the
+    /// configured window, floored at twice the probe interval plus the
+    /// worst-case probe budget (~10 s), so a healthy slow cadence — and
+    /// the wait between samples — can never look like a stall.</summary>
+    private TimeSpan EffectiveStallWindow(int intervalSeconds)
+    {
+        var configured = TimeSpan.FromSeconds(Math.Clamp(_settings.Current.PipelineStallWindowSeconds, 1, 600));
+        var floor = TimeSpan.FromSeconds(2d * Math.Max(1, intervalSeconds) + 10);
+        return configured > floor ? configured : floor;
+    }
+
+    private void RecordWatchdogStall(PipelineStallInfo info)
+    {
+        var text = string.Format(CultureInfo.CurrentCulture,
+            "Watchdog: {0} produced nothing for {1:0} s while running — restarting the pipeline.",
+            info.Pipeline, info.StalledFor.TotalSeconds);
+        _diagnostics?.Add("Monitoring", text);
+        _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
+            "{0:HH:mm:ss} — {1}", DateTime.Now, text));
+    }
+
+    private void OnWatchdogTick(object? sender, EventArgs e)
+    {
+        _engineWatchdog.ReportProgress(System.Threading.Interlocked.Read(ref _engineSamplesProduced));
+        var engineAction = _engineWatchdog.Evaluate();
+        if (engineAction != PipelineStallAction.None)
+            _ = HandleEngineWatchdogAsync(engineAction);
+        _multiTargetWatchdog.ReportProgress(System.Threading.Interlocked.Read(ref _multiTargetSamplesProduced));
+        var multiAction = _multiTargetWatchdog.Evaluate();
+        if (multiAction != PipelineStallAction.None)
+            _ = HandleMultiTargetWatchdogAsync(multiAction);
+    }
+
+    private async Task HandleEngineWatchdogAsync(PipelineStallAction action)
+    {
+        if (action == PipelineStallAction.GiveUp)
+        {
+            _diagnostics?.Add("Monitoring",
+                "Watchdog: Live Monitoring kept stalling after repeated restarts; automatic restart is off until monitoring is restarted manually.");
+            _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
+                "{0:HH:mm:ss} — Watchdog gave up on Live Monitoring after repeated stalls.", DateTime.Now));
+            return;
+        }
+        if (_watchdogRestartInFlight || _lastEngineStart is null)
+        {
+            _engineWatchdog.ReportRestarted(false);
+            return;
+        }
+        _watchdogRestartInFlight = true;
+        try
+        {
+            var args = _lastEngineStart;
+            await _engine.StopAsync();
+            // The engine closed the stalled session on loop exit; the
+            // restarted loop runs under a fresh session so session
+            // accounting stays exact. The charts and counters are NOT
+            // reset — data continuity is the point of the self-heal.
+            _sessionId = await _sessions.CreateSessionAsync(
+                $"Monitor {DateTime.Now:yyyy-MM-dd HH:mm} (watchdog restart)", "monitor",
+                args.Gateway is null ? "Gateway: auto" : $"Gateway: {args.Gateway}");
+            await _engine.StartAsync(args.Gateway, args.IntervalSeconds,
+                args.LatencyWarningMs, args.LossWarningPercent, args.JitterWarningMs,
+                _sessionId, args.Targets,
+                alertRepeatMinutes: args.AlertRepeatMinutes, alertsSuppressed: args.AlertsSuppressed);
+            var recovered = _engine.State == MonitoringState.Running;
+            _engineWatchdog.ReportRestarted(recovered);
+            _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
+                "{0:HH:mm:ss} — Watchdog restarted Live Monitoring after a stall{1}.",
+                DateTime.Now, recovered ? "" : " (restart failed)"), wasRestart: true);
+        }
+        catch (Exception ex)
+        {
+            _engineWatchdog.ReportRestarted(false);
+            _diagnostics?.Add("Monitoring",
+                $"Watchdog restart of Live Monitoring faulted: {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            _watchdogRestartInFlight = false;
+        }
+    }
+
+    private async Task HandleMultiTargetWatchdogAsync(PipelineStallAction action)
+    {
+        if (action == PipelineStallAction.GiveUp)
+        {
+            _diagnostics?.Add(DiagnosticsCategories.MultiTarget,
+                "Watchdog: multi-target monitoring kept stalling after repeated restarts; automatic restart is off until it is restarted manually.");
+            _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
+                "{0:HH:mm:ss} — Watchdog gave up on multi-target monitoring after repeated stalls.", DateTime.Now));
+            return;
+        }
+        if (_watchdogRestartInFlight)
+        {
+            _multiTargetWatchdog.ReportRestarted(false);
+            return;
+        }
+        _watchdogRestartInFlight = true;
+        try
+        {
+            await _multiTarget.StopAsync();
+            MultiTargetState = "Stopped";
+            await StartMultiTargetCoreAsync();
+            var recovered = _multiTarget.State == MonitoringState.Running;
+            _multiTargetWatchdog.ReportRestarted(recovered);
+            _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
+                "{0:HH:mm:ss} — Watchdog restarted multi-target monitoring after a stall{1}.",
+                DateTime.Now, recovered ? "" : " (restart failed)"), wasRestart: true);
+        }
+        catch (Exception ex)
+        {
+            _multiTargetWatchdog.ReportRestarted(false);
+            _diagnostics?.Add(DiagnosticsCategories.MultiTarget,
+                $"Watchdog restart of multi-target monitoring faulted: {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            _watchdogRestartInFlight = false;
+        }
+    }
+
     private void OnSample(object? sender, MonitorSampleModel sample)
     {
-        // Samples arrive at most once per second (the minimum interval is 1 s), so one
-        // async UI update per sample is already the coalesced rate; InvokeAsync only
-        // removes the block on the engine loop (FIFO order per priority is preserved).
-        _ = App.Current.Dispatcher.InvokeAsync(() =>
+        // v2.9.0 (Part 0, item 1): production is counted HERE, on the
+        // engine thread, before any UI marshaling — the watchdog watches
+        // production, so UI-thread starvation can neither masquerade as
+        // a dead engine nor hide a live one.
+        System.Threading.Interlocked.Increment(ref _engineSamplesProduced);
+        if (IsViewActive)
         {
-            _lastSample = sample;
-            SampleCount++;
-            LatencySeries.Add(sample.Timestamp, sample.InternetMs ?? 0);
-            LossSeries.Add(sample.Timestamp, sample.LossPercent ?? 0);
-            if (sample.JitterMs.HasValue) JitterSeries.Add(sample.Timestamp, sample.JitterMs.Value);
-            if (sample.DnsMs.HasValue) DnsSeries.Add(sample.Timestamp, sample.DnsMs.Value);
-            if (sample.HttpMs.HasValue) HttpSeries.Add(sample.Timestamp, sample.HttpMs.Value);
-
-            var upSamples = (AvailabilityPercent / 100.0) * (SampleCount - 1);
-            AvailabilityPercent = SampleCount == 0 ? 100 : (upSamples + (sample.InternetUp ? 1 : 0)) * 100.0 / SampleCount;
-            if (sample.InternetMs.HasValue)
-                AvgLatency = AvgLatency == 0 ? sample.InternetMs.Value : (AvgLatency * 0.9 + sample.InternetMs.Value * 0.1);
-            _recentSamples.Add(sample);
-            if (_recentSamples.Count > 300) _recentSamples.RemoveAt(0);
-            StabilityScore = Analytics.StabilityCalculator.Compute(_recentSamples);
-
-            // v2.3.0 runtime plausibility hint: once per run, when the recent
-            // gateway samples are far above a LAN hop AND track the Internet
-            // samples, the "gateway" is an Internet path measured twice.
-            // Warning surface only — engine alert logic is untouched.
-            if (!_gatewayPlausibilityWarned)
+            // Samples arrive at most once per second (the minimum interval
+            // is 1 s), so one async UI update per sample is already the
+            // coalesced rate; InvokeAsync only removes the block on the
+            // engine loop (FIFO order per priority is preserved).
+            _ = App.Current.Dispatcher.InvokeAsync(() =>
             {
-                _recentGatewayMs.Add(sample.GatewayMs);
-                _recentInternetMs.Add(sample.InternetMs);
-                if (_recentGatewayMs.Count > 20) { _recentGatewayMs.RemoveAt(0); _recentInternetMs.RemoveAt(0); }
-                if (GatewayTargetClassifier.LooksLikeSamePath(_recentGatewayMs, _recentInternetMs)
-                    && GatewayTargetClassifier.Median(_recentGatewayMs) is { } gatewayMedian)
+                try { ApplySample(sample); }
+                catch (Exception ex)
                 {
-                    _gatewayPlausibilityWarned = true;
-                    GatewayWarning = LocalizedPlausibilityWarning(gatewayMedian);
-                    _diagnostics?.Add("Monitoring", "Gateway plausibility warning: " + GatewayWarning);
-                    _notifier.ShowToast(GatewayWarning, "Warning");
+                    _diagnostics?.Add("Monitoring",
+                        $"Sample display update faulted: {ex.GetType().Name}: {ex.Message}");
                 }
+            });
+        }
+        else
+        {
+            // v2.9.0 (Part 0, item 2): hidden section — record the sample
+            // with no dispatcher marshaling at all. The series buffers
+            // are thread-safe and no view is bound while the page is
+            // unloaded; the page renders the accumulated state on return.
+            try { ApplySample(sample); }
+            catch (Exception ex)
+            {
+                _diagnostics?.Add("Monitoring",
+                    $"Sample record faulted: {ex.GetType().Name}: {ex.Message}");
             }
-        });
+        }
+    }
+
+    private void ApplySample(MonitorSampleModel sample)
+    {
+        _lastSample = sample;
+        SampleCount++;
+        LatencySeries.Add(sample.Timestamp, sample.InternetMs ?? 0);
+        LossSeries.Add(sample.Timestamp, sample.LossPercent ?? 0);
+        if (sample.JitterMs.HasValue) JitterSeries.Add(sample.Timestamp, sample.JitterMs.Value);
+        if (sample.DnsMs.HasValue) DnsSeries.Add(sample.Timestamp, sample.DnsMs.Value);
+        if (sample.HttpMs.HasValue) HttpSeries.Add(sample.Timestamp, sample.HttpMs.Value);
+
+        var upSamples = (AvailabilityPercent / 100.0) * (SampleCount - 1);
+        AvailabilityPercent = SampleCount == 0 ? 100 : (upSamples + (sample.InternetUp ? 1 : 0)) * 100.0 / SampleCount;
+        if (sample.InternetMs.HasValue)
+            AvgLatency = AvgLatency == 0 ? sample.InternetMs.Value : (AvgLatency * 0.9 + sample.InternetMs.Value * 0.1);
+        _recentSamples.Add(sample);
+        if (_recentSamples.Count > 300) _recentSamples.RemoveAt(0);
+        StabilityScore = Analytics.StabilityCalculator.Compute(_recentSamples);
+
+        // v2.3.0 runtime plausibility hint: once per run, when the recent
+        // gateway samples are far above a LAN hop AND track the Internet
+        // samples, the "gateway" is an Internet path measured twice.
+        // Warning surface only — engine alert logic is untouched. The
+        // toast only fires while the section is visible (ApplySample can
+        // run on the engine thread while hidden).
+        if (!_gatewayPlausibilityWarned)
+        {
+            _recentGatewayMs.Add(sample.GatewayMs);
+            _recentInternetMs.Add(sample.InternetMs);
+            if (_recentGatewayMs.Count > 20) { _recentGatewayMs.RemoveAt(0); _recentInternetMs.RemoveAt(0); }
+            if (GatewayTargetClassifier.LooksLikeSamePath(_recentGatewayMs, _recentInternetMs)
+                && GatewayTargetClassifier.Median(_recentGatewayMs) is { } gatewayMedian)
+            {
+                _gatewayPlausibilityWarned = true;
+                GatewayWarning = LocalizedPlausibilityWarning(gatewayMedian);
+                _diagnostics?.Add("Monitoring", "Gateway plausibility warning: " + GatewayWarning);
+                if (IsViewActive) _notifier.ShowToast(GatewayWarning, "Warning");
+            }
+        }
     }
 
     private void OnAlert(object? sender, NetworkEvent e)
     {
         _ = App.Current.Dispatcher.InvokeAsync(() =>
         {
+          try
+          {
             Events.Insert(0, new EventRow(e.Timestamp.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), e.SeverityName, e.CategoryName, e.Message));
             while (Events.Count > 100) Events.RemoveAt(Events.Count - 1);
             _notifier.ShowToast(e.Message, e.SeverityName);
@@ -769,6 +1097,12 @@ public partial class MonitoringViewModel : ObservableObject
             if (e.Severity == EventSeverity.Critical
                 && e.Category is EventCategory.Connectivity or EventCategory.Gateway)
                 _ = RefreshRootCauseHintAsync();
+          }
+          catch (Exception ex)
+          {
+              _diagnostics?.Add("Monitoring",
+                  $"Alert display update faulted: {ex.GetType().Name}: {ex.Message}");
+          }
         });
     }
 
@@ -797,6 +1131,7 @@ public partial class MonitoringViewModel : ObservableObject
                 var row = existing ?? new AnomalyRow { Target = record.Target, Kind = record.Kind };
                 row.KindLabel = LocalizedAnomalyKind(record.Kind);
                 row.Severity = record.Severity.ToString();
+                row.ObservedValue = record.ObservedValue;
                 var unit = AnomalyPresentation.Unit(record.Kind);
                 row.ObservedText = string.Format(CultureInfo.CurrentCulture, "{0:F1}{1}", record.ObservedValue, unit);
                 row.BaselineText = string.Format(CultureInfo.CurrentCulture, "{0:F1}{1}", record.BaselineMean, unit);
@@ -905,6 +1240,9 @@ public partial class AnomalyRow : ObservableObject
     [ObservableProperty] private string _kindLabel = "";
     [ObservableProperty] private string _severity = "";
     [ObservableProperty] private string _observedText = "";
+    /// <summary>v2.9.0 (Part A): numeric observed value behind
+    /// <see cref="ObservedText"/> for correct grid sorting.</summary>
+    [ObservableProperty] private double _observedValue;
     [ObservableProperty] private string _baselineText = "";
     [ObservableProperty] private string _startedText = "";
 
@@ -930,6 +1268,10 @@ public partial class TargetGridRow : ObservableObject
     /// empty when the last probe produced no error.</summary>
     [ObservableProperty] private string _error = "";
     [ObservableProperty] private string _latencyText = "—";
+    /// <summary>v2.9.0 (Part A): the numeric latency behind
+    /// <see cref="LatencyText"/> — the grid's latency column sorts by
+    /// this (SortMemberPath), not by the formatted text.</summary>
+    [ObservableProperty] private double? _lastLatencyMs;
     [ObservableProperty] private string _lastChecked = "—";
     /// <summary>Live sparkline geometry (v2.8.0 item 17): the row's last
     /// ~40 latency samples normalized into a 64×18 box by

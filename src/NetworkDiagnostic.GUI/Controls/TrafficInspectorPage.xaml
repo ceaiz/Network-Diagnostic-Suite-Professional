@@ -39,6 +39,8 @@
                         AutomationProperties.Name="Open pcapng file"/>
                 <Button Command="{Binding SavePcapNgCommand}" Content="{DynamicResource Str.Traffic.SavePcapNg}" Margin="4,0"
                         AutomationProperties.Name="Save buffer as pcapng"/>
+                <Button Command="{Binding SaveFilteredPcapNgCommand}" Content="{DynamicResource Str.Traffic.SaveFilteredPcapNg}" Margin="4,0"
+                        AutomationProperties.Name="Save filtered view as pcapng"/>
                 <Button Command="{Binding ClearBufferCommand}" Content="{DynamicResource Str.Traffic.ClearBuffer}" Margin="4,0,0,0"
                         ToolTip="{DynamicResource Str.Traffic.ClearBufferToolTip}"
                         AutomationProperties.Name="Clear packet buffer"/>
@@ -180,6 +182,10 @@
                             <TextBox Text="{Binding ConversationSearchText, UpdateSourceTrigger=PropertyChanged}" Width="190"
                                      VerticalContentAlignment="Center" AutomationProperties.Name="Filter conversations by text"/>
                             <Button Command="{Binding RefreshConversationsNowCommand}" Content="{DynamicResource Str.Refresh}" Margin="10,0,0,0"/>
+                            <Button Command="{Binding ExportConversationsCsvCommand}" Content="{DynamicResource Str.Traffic.ExportConversations}" Margin="10,0,0,0"
+                                    AutomationProperties.Name="Export conversations as CSV"/>
+                            <Button Command="{Binding SaveConversationPcapNgCommand}" Content="{DynamicResource Str.Traffic.SaveConversationPcapNg}" Margin="10,0,0,0"
+                                    AutomationProperties.Name="Save selected conversation as pcapng"/>
                             <TextBlock Text="{DynamicResource Str.Traffic.ConvHint}" VerticalAlignment="Center" Margin="12,0,0,0"
                                        Foreground="{DynamicResource Brush.TextSecondary}"/>
                         </StackPanel>

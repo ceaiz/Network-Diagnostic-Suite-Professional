@@ -150,14 +150,14 @@ public sealed class DiagnosticOrchestrator
             {
                 gatewayPing = await SafeAsync($"Gateway ping ({gateway})",
                     () => _ping.PingAsync(gateway, Math.Min(options.PingCount, 4), options.PingTimeoutMs, options.PingIntervalMs, ct), warnings);
-                if (gatewayPing is not null) { pings.Add(gatewayPing); await _writer.SavePingAsync(sessionId, gatewayPing); }
+                if (gatewayPing is not null) { pings.Add(gatewayPing); await SafeSaveAsync("Gateway ping", () => _writer.SavePingAsync(sessionId, gatewayPing), warnings); }
             }
             var targetPing = await SafeAsync($"Ping ({options.Target})",
                 () => _ping.PingAsync(options.Target, options.PingCount, options.PingTimeoutMs, options.PingIntervalMs, ct), warnings);
             if (targetPing is not null)
             {
                 pings.Add(targetPing);
-                await _writer.SavePingAsync(sessionId, targetPing);
+                await SafeSaveAsync("Ping", () => _writer.SavePingAsync(sessionId, targetPing), warnings);
                 var st = targetPing.Statistics;
                 // v2.5 audit fix: this used pings[0] as "gateway avg", but
                 // when the gateway ping was skipped/failed pings[0] IS the
@@ -179,7 +179,7 @@ public sealed class DiagnosticOrchestrator
             if (benchmark is not null)
             {
                 dnsResults.AddRange(benchmark);
-                foreach (var d in benchmark) await _writer.SaveDnsAsync(sessionId, d);
+                foreach (var d in benchmark) await SafeSaveAsync("DNS benchmark", () => _writer.SaveDnsAsync(sessionId, d), warnings);
                 var best = benchmark.Where(b => b.Success).OrderBy(b => b.ElapsedMs).FirstOrDefault();
                 Report("DNS benchmark", DiagnosticStageState.Completed,
                     best is null ? "No resolver answered." : $"Fastest: {best.Resolver} ({best.ElapsedMs:F0} ms)", watch.Elapsed.TotalMilliseconds);
@@ -209,7 +209,7 @@ public sealed class DiagnosticOrchestrator
                 }
             }
             dnsResults.AddRange(encryptedResults);
-            foreach (var d in encryptedResults) await _writer.SaveDnsAsync(sessionId, d);
+            foreach (var d in encryptedResults) await SafeSaveAsync("DNS over HTTPS/TLS", () => _writer.SaveDnsAsync(sessionId, d), warnings);
             var bestEncrypted = encryptedResults.Where(b => b.Success).OrderBy(b => b.ElapsedMs).FirstOrDefault();
             Report("DNS over HTTPS/TLS", DiagnosticStageState.Completed,
                 bestEncrypted is null ? "No encrypted resolver answered." : $"Fastest: {bestEncrypted.Resolver} ({bestEncrypted.ElapsedMs:F0} ms)",
@@ -262,7 +262,7 @@ public sealed class DiagnosticOrchestrator
             traceroute = await SafeAsync("Traceroute", () => _trace.TraceAsync(options.Target, options.TraceMaxHops, options.PingTimeoutMs, ct), warnings);
             if (traceroute is not null)
             {
-                await _writer.SaveTraceAsync(sessionId, traceroute);
+                await SafeSaveAsync("Traceroute", () => _writer.SaveTraceAsync(sessionId, traceroute), warnings);
                 var hops = traceroute.Hops.Count(h => !h.TimedOut);
                 Report("Traceroute", DiagnosticStageState.Completed, $"{hops} of {traceroute.Hops.Count} hops responded", watch.Elapsed.TotalMilliseconds);
             }
@@ -278,13 +278,19 @@ public sealed class DiagnosticOrchestrator
             if (probe is not null)
             {
                 httpResults.Add(probe);
-                await _writer.SaveHttpAsync(sessionId, probe);
+                await SafeSaveAsync("HTTP probe", () => _writer.SaveHttpAsync(sessionId, probe), warnings);
                 Report("HTTP probe", DiagnosticStageState.Completed,
                     probe.Success ? $"HTTP {(probe.StatusCode?.ToString(CultureInfo.InvariantCulture) ?? "?")} in {probe.TotalMs:F0} ms" : $"Failed: {probe.Error}", watch.Elapsed.TotalMilliseconds);
             }
         }
-        if (options.RunTls && httpResults.Count > 0)
+        if (options.RunTls)
         {
+            // v2.9.0 (Part C, finding 25): this stage used to be gated on
+            // httpResults.Count > 0, so selecting TLS without HTTP made
+            // the stage silently vanish — no output, no skip note. The
+            // check only needs the target host, so it now runs standalone;
+            // a non-HTTPS target fails through SafeAsync as a visible
+            // warning + Failed report instead of silence.
             var watch = Stopwatch.StartNew();
             Report("TLS certificate", DiagnosticStageState.Running, "Validating the TLS certificate chain…");
             var cert = await SafeAsync("TLS certificate",
@@ -295,6 +301,10 @@ public sealed class DiagnosticOrchestrator
                 var expiry = cert.DaysRemaining.HasValue ? $", expires in {cert.DaysRemaining} day(s)" : "";
                 Report("TLS certificate", DiagnosticStageState.Completed,
                     cert.Error is null ? $"{cert.TlsVersion ?? "TLS"}{expiry}" : cert.Error, watch.Elapsed.TotalMilliseconds);
+            }
+            else
+            {
+                Report("TLS certificate", DiagnosticStageState.Failed, "TLS stage returned no result", watch.Elapsed.TotalMilliseconds);
             }
         }
 
@@ -308,7 +318,7 @@ public sealed class DiagnosticOrchestrator
             if (ports is not null)
             {
                 portResults.AddRange(ports);
-                await _writer.SavePortsAsync(sessionId, ports);
+                await SafeSaveAsync("TCP port scan", () => _writer.SavePortsAsync(sessionId, ports), warnings);
                 Report("TCP port scan", DiagnosticStageState.Completed,
                     $"{ports.Count(p => p.State == PortState.Open)} open of {ports.Count} checked", watch.Elapsed.TotalMilliseconds);
             }
@@ -324,7 +334,7 @@ public sealed class DiagnosticOrchestrator
             if (hosts is not null)
             {
                 lanHosts.AddRange(hosts);
-                await _writer.SaveLanHostsAsync(sessionId, hosts);
+                await SafeSaveAsync("LAN discovery", () => _writer.SaveLanHostsAsync(sessionId, hosts), warnings);
                 Report("LAN discovery", DiagnosticStageState.Completed,
                     $"{hosts.Count(h => h.Responded)} device(s) responded", watch.Elapsed.TotalMilliseconds);
             }
@@ -338,7 +348,7 @@ public sealed class DiagnosticOrchestrator
             bandwidth = await SafeAsync("Bandwidth test", () => _bandwidth.RunAsync(options.BandwidthMb, ct), warnings);
             if (bandwidth is not null)
             {
-                await _writer.SaveBandwidthAsync(sessionId, bandwidth);
+                await SafeSaveAsync("Bandwidth test", () => _writer.SaveBandwidthAsync(sessionId, bandwidth), warnings);
                 Report("Bandwidth test", DiagnosticStageState.Completed,
                     $"↓ {bandwidth.DownloadMbps?.ToString("F1", CultureInfo.InvariantCulture) ?? "-"} Mbps · ↑ {bandwidth.UploadMbps?.ToString("F1", CultureInfo.InvariantCulture) ?? "-"} Mbps", watch.Elapsed.TotalMilliseconds);
             }
@@ -352,7 +362,7 @@ public sealed class DiagnosticOrchestrator
             mtu = await SafeAsync("Path MTU", () => _mtu.DiscoverAsync(options.Target, Math.Max(options.PingTimeoutMs, 1000), ct), warnings);
             if (mtu is not null)
             {
-                await _writer.SaveMtuAsync(sessionId, mtu);
+                await SafeSaveAsync("Path MTU", () => _writer.SaveMtuAsync(sessionId, mtu), warnings);
                 Report("Path MTU", DiagnosticStageState.Completed, mtu.Success ? $"Estimated MTU {mtu.EstimatedMtu}" : mtu.Detail, watch.Elapsed.TotalMilliseconds);
             }
         }
@@ -367,8 +377,8 @@ public sealed class DiagnosticOrchestrator
         // Session completion itself happens in RunAsync (v2.5 audit fix:
         // it is the single completion point, with an early-exit fallback).
         foreach (var finding in findings.Where(f => f.Severity >= EventSeverity.Warning))
-            await _events.RecordAsync(new NetworkEvent(DateTimeOffset.UtcNow, EventCategory.Diagnostic,
-                finding.Severity, options.Target, finding.Title, finding.Evidence, sessionId));
+            await SafeSaveAsync("Analysis", () => _events.RecordAsync(new NetworkEvent(DateTimeOffset.UtcNow, EventCategory.Diagnostic,
+                finding.Severity, options.Target, finding.Title, finding.Evidence, sessionId)), warnings);
         _logger.LogInformation("Diagnostic session {SessionId} finished, score {Score}, findings {Count}", sessionId, score, findings.Count);
         Report("Analysis", DiagnosticStageState.Completed, $"Quality {score}/100 · {findings.Count} finding(s)");
 
@@ -382,6 +392,30 @@ public sealed class DiagnosticOrchestrator
         var uri = new Uri(normalized);
         if (uri.Scheme != "https") throw new InvalidOperationException("TLS check requires an HTTPS target.");
         return await _http.CheckCertificateAsync(uri.Host, uri.Port, Math.Max(timeoutMs, 4000), ct);
+    }
+
+    /// <summary>v2.9.0 (Part C, finding 12): persistence between stages
+    /// gets the SAME fault isolation as the probes. A failed save used to
+    /// throw out of RunStagesAsync — the caller got an exception and NO
+    /// outcome, discarding every stage's results, contradicting this
+    /// class's contract ("a failed stage records a warning and the run
+    /// continues"). A failed save now records a warning; the run's
+    /// in-memory results still reach the caller.</summary>
+    private async Task SafeSaveAsync(string label, Func<Task> save, List<string> warnings)
+    {
+        try
+        {
+            await save();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            warnings.Add($"{label} (save): {ex.Message}");
+            _logger.LogWarning(ex, "Save for '{Label}' failed", label);
+        }
     }
 
     private async Task<T?> SafeAsync<T>(string label, Func<Task<T>> operation, List<string> warnings)

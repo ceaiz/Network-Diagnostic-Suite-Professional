@@ -29,7 +29,13 @@ public sealed class SessionRepository : ISessionStore
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
-    public async Task CompleteSessionAsync(long sessionId, int? qualityScore, string? notes)
+    public Task CompleteSessionAsync(long sessionId, int? qualityScore, string? notes) =>
+        CompleteSessionAsync(sessionId, qualityScore, notes, endedAt: null);
+
+    /// <summary>Completion with an explicit end time (v2.9.0, finding 8:
+    /// session import preserves the exported session's original EndedAt
+    /// instead of stamping the import time).</summary>
+    public async Task CompleteSessionAsync(long sessionId, int? qualityScore, string? notes, DateTimeOffset? endedAt)
     {
         await using var c = _db.OpenConnection();
         await using var cmd = c.CreateCommand();
@@ -39,7 +45,7 @@ public sealed class SessionRepository : ISessionStore
         // afterwards — the first close must win so EndedAt and the QualityScorer
         // score are never overwritten by a later, lesser close.
         cmd.CommandText = "UPDATE sessions SET ended_at=$e, quality_score=$q, notes=COALESCE($notes,notes) WHERE id=$id AND ended_at IS NULL";
-        cmd.Parameters.AddWithValue("$e", DateTimeOffset.UtcNow.ToString("O"));
+        cmd.Parameters.AddWithValue("$e", (endedAt ?? DateTimeOffset.UtcNow).ToString("O"));
         cmd.Parameters.AddWithValue("$q", qualityScore.HasValue ? qualityScore.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("$notes", (object?)notes ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$id", sessionId);
@@ -120,13 +126,22 @@ public sealed class SessionRepository : ISessionStore
         if (!string.IsNullOrEmpty(filter.Type)) { sb.Append(" AND s.type=$type"); cmd.Parameters.AddWithValue("$type", filter.Type); }
         if (filter.From.HasValue) { sb.Append(" AND s.started_at>=$from"); cmd.Parameters.AddWithValue("$from", filter.From.Value.ToString("O")); }
         if (filter.To.HasValue) { sb.Append(" AND s.started_at<=$to"); cmd.Parameters.AddWithValue("$to", filter.To.Value.ToString("O")); }
+        // v2.9.0 (Part C, finding 19): the name search used to run in
+        // memory AFTER the SQL LIMIT, so searching for an older session
+        // returned nothing when matches sat beyond the limit window.
+        // The search is now part of the query, before the limit.
+        if (!string.IsNullOrEmpty(filter.SearchText))
+        {
+            sb.Append(" AND s.name LIKE $search ESCAPE '\\'");
+            cmd.Parameters.AddWithValue("$search", "%" + EscapeLike(filter.SearchText) + "%");
+        }
         sb.Append(" ORDER BY s.started_at DESC LIMIT $limit");
         cmd.Parameters.AddWithValue("$limit", filter.Limit);
         cmd.CommandText = sb.ToString();
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
-            var summary = new SessionSummary(
+            results.Add(new SessionSummary(
                 reader.GetInt64(0), reader.GetString(1), reader.GetString(2),
                 DateTimeOffset.Parse(reader.GetString(3), CultureInfo.InvariantCulture),
                 reader.IsDBNull(4) ? null : DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
@@ -134,13 +149,16 @@ public sealed class SessionRepository : ISessionStore
                 reader.GetInt32(6), reader.GetInt32(7), reader.GetInt32(8), reader.GetInt32(9),
                 reader.GetInt32(10), reader.GetInt32(11),
                 reader.IsDBNull(12) ? null : reader.GetDouble(12),
-                reader.IsDBNull(13) ? null : reader.GetDouble(13));
-            if (string.IsNullOrEmpty(filter.SearchText) ||
-                summary.Name.Contains(filter.SearchText, StringComparison.OrdinalIgnoreCase))
-                results.Add(summary);
+                reader.IsDBNull(13) ? null : reader.GetDouble(13)));
         }
         return results;
     }
+
+    /// <summary>Escapes LIKE wildcards in a user search term (finding 19).</summary>
+    private static string EscapeLike(string text) =>
+        text.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 
     public async Task<SessionDetail?> GetSessionDetailAsync(long sessionId)
     {
@@ -233,7 +251,23 @@ public sealed class SessionRepository : ISessionStore
         foreach (var sample in detail.MonitorSamples) await InsertSample(c, tx, sessionId, sample);
         foreach (var e in detail.Events) await InsertEvent(c, tx, sessionId, e);
         tx.Commit();
-        await CompleteSessionAsync(sessionId, detail.Session.QualityScore, detail.Session.Notes);
+        // v2.9.0 (Part C, finding 8): the import used to silently discard
+        // everything else the export carries — traceroutes, HTTP, ports,
+        // LAN hosts, bandwidth, MTU and inventory — so a round-tripped
+        // session lost most of its content while looking successful.
+        // The remaining types ride the same MeasurementWriter the
+        // diagnostic orchestrator persists through.
+        var writer = new MeasurementWriter(_db);
+        foreach (var trace in detail.Traceroutes) await writer.SaveTraceAsync(sessionId, trace);
+        foreach (var http in detail.HttpResults) await writer.SaveHttpAsync(sessionId, http);
+        if (detail.PortResults.Count > 0) await writer.SavePortsAsync(sessionId, detail.PortResults);
+        if (detail.LanHosts.Count > 0) await writer.SaveLanHostsAsync(sessionId, detail.LanHosts);
+        if (detail.Bandwidth is not null) await writer.SaveBandwidthAsync(sessionId, detail.Bandwidth);
+        if (detail.PathMtu is not null) await writer.SaveMtuAsync(sessionId, detail.PathMtu);
+        if (detail.Inventory is not null) await writer.SaveInventoryAsync(sessionId, detail.Inventory);
+        // ...and the session keeps the export's original end time
+        // instead of being stamped "now".
+        await CompleteSessionAsync(sessionId, detail.Session.QualityScore, detail.Session.Notes, detail.Session.EndedAt);
         return sessionId;
     }
 
@@ -388,22 +422,37 @@ public sealed class SessionRepository : ISessionStore
 
     private static async Task<List<TracerouteResult>> ReadTraces(SqliteConnection c, long sessionId)
     {
-        var groups = new Dictionary<string, List<TracerouteHopResult>>();
+        // v2.9.0 (Part C, finding 18): hops are grouped by (target,
+        // created_at) — one traceroute RUN — not by target alone. Two
+        // runs to the same target in one session used to merge into a
+        // single fabricated result, and its CreatedAt was DateTimeOffset
+        // .UtcNow ("now") instead of the stored run time.
+        var groups = new Dictionary<string, (string Target, string Created, List<TracerouteHopResult> Hops)>();
         await using var cmd = c.CreateCommand();
         cmd.CommandText = "SELECT target,hop,address,hostname,rtt_ms,timed_out,family,created_at FROM traceroute_hops WHERE session_id=$id ORDER BY id";
         cmd.Parameters.AddWithValue("$id", sessionId);
         await using var r = await cmd.ExecuteReaderAsync();
-        string? lastCreated = null; var order = new List<string>();
+        var order = new List<string>();
         while (await r.ReadAsync())
         {
             var target = r.GetString(0);
-            if (!groups.TryGetValue(target, out var hops)) { hops = []; groups[target] = hops; order.Add(target); }
             var created = r.GetString(7);
-            lastCreated ??= created;
-            hops.Add(new TracerouteHopResult(r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2),
+            var key = target + "\n" + created;
+            if (!groups.TryGetValue(key, out var group))
+            {
+                group = (target, created, []);
+                groups[key] = group;
+                order.Add(key);
+            }
+            group.Hops.Add(new TracerouteHopResult(r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2),
                 r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetDouble(4), r.GetInt64(5) != 0, r.GetString(6)));
         }
-        return order.Select(t => new TracerouteResult(t, groups[t].FirstOrDefault()?.Family ?? "IPv4", groups[t], DateTimeOffset.UtcNow)).ToList();
+        return order.Select(k =>
+        {
+            var g = groups[k];
+            return new TracerouteResult(g.Target, g.Hops.FirstOrDefault()?.Family ?? "IPv4", g.Hops,
+                DateTimeOffset.Parse(g.Created, CultureInfo.InvariantCulture));
+        }).ToList();
     }
 
     private static async Task<List<HttpProbeResultModel>> ReadHttp(SqliteConnection c, long sessionId)
@@ -595,7 +644,7 @@ public sealed class SessionRepository : ISessionStore
         await using var cmd = c.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "INSERT INTO network_events(session_id,timestamp,category,severity,target,message,evidence) VALUES($s,$ts,$cat,$sev,$target,$msg,$ev)";
-        // v2.8.0 (bug-museum item 26): a sessionless event (SessionId null —
+        // v2.8.0 (defect-archive item 26): a sessionless event (SessionId null —
         // everything the MultiTargetMonitor records, device-watch events,
         // dashboard/tool events) must store NULL: the column is nullable
         // with ON DELETE SET NULL precisely for sessionless rows. Binding a

@@ -20,7 +20,12 @@ public sealed class NetworkInventoryService : INetworkInventoryService, IDisposa
 
     public async Task<NetworkInventory> CollectAsync(bool includeWifi, bool resolvePublicIp, CancellationToken ct = default)
     {
-        var inventory = Collect(includeWifi);
+        // v2.9.0 (Part C, finding 5): Collect() is fully synchronous and
+        // spawns route.exe / arp.exe / netsh.exe with multi-second
+        // WaitForExit timeouts (~14 s worst case). It used to run inline
+        // here, i.e. on the CALLER's thread — the WPF dispatcher for the
+        // Dashboard refresh — freezing the UI for the whole prefix.
+        var inventory = await Task.Run(() => Collect(includeWifi), ct).ConfigureAwait(false);
         if (!resolvePublicIp) return inventory;
         var (ip, error) = await GetPublicIpAsync(ct);
         bool? ipv4 = null, ipv6 = null;

@@ -30,6 +30,11 @@ public partial class App : Application
     private ServiceProvider? _services;
     private bool _exitStarted;
     private Mutex? _singleInstanceMutex;
+    /// <summary>v2.9.0 (Part C, finding 14): whether THIS instance owns
+    /// the single-instance mutex. The non-owning second instance used to
+    /// call ReleaseMutex in OnExit anyway, which throws
+    /// ApplicationException for a non-owner.</summary>
+    private bool _ownsSingleInstanceMutex;
     private EventWaitHandle? _activateSignal;
 
     /// <summary>True once a real exit has begun (used by MainWindow to skip hide-to-tray).</summary>
@@ -59,8 +64,9 @@ public partial class App : Application
         var headless = HeadlessMode.IsHeadless(e.Args);
         if (headless)
         {
-            _singleInstanceMutex = new Mutex(initiallyOwned: true,
+            _singleInstanceMutex = CreateOwnedMutex(
                 "Local\\NetworkDiagnosticSuiteProfessional.Headless", out var headlessNew);
+            _ownsSingleInstanceMutex = headlessNew;
             if (!headlessNew)
             {
                 Shutdown(0);
@@ -71,8 +77,9 @@ public partial class App : Application
         {
             // Single-instance guard: a second instance signals the first one, shows a clear
             // message and exits. The first instance listens for the signal and comes to front.
-            _singleInstanceMutex = new Mutex(initiallyOwned: true,
+            _singleInstanceMutex = CreateOwnedMutex(
                 "Local\\NetworkDiagnosticSuiteProfessional.SingleInstance", out var createdNew);
+            _ownsSingleInstanceMutex = createdNew;
             if (!createdNew)
             {
                 try
@@ -373,10 +380,15 @@ public partial class App : Application
         {
             var store = services.GetRequiredService<ISessionStore>();
             var events = services.GetRequiredService<EventRepository>();
+            var targetSamples = services.GetRequiredService<MultiTargetSampleRepository>();
             deferred.EnqueueAsync("history retention purge", async () =>
             {
                 await store.PurgeOlderThanAsync(startupCutoff);
                 await events.DeleteOlderThanAsync(startupCutoff);
+                // v2.9.0 (Part C, finding 2): multi-target samples purge
+                // with the same cutoff — the table previously grew
+                // without bound.
+                await targetSamples.DeleteOlderThanAsync(startupCutoff);
             });
         }
 
@@ -385,11 +397,36 @@ public partial class App : Application
         deferred.Enqueue("history retention service",
             () => services.GetRequiredService<RetentionService>().Start());
 
+        // Weekly smart summary (v2.9.0, Part B item 9): generates into
+        // Exports/Reports when the last one is older than a week; the
+        // service itself decides and no-ops when fresh.
+        deferred.Enqueue("weekly smart summary",
+            () => _ = GenerateWeeklySummarySafelyAsync(services));
+
         if (settings.CheckUpdatesOnStart)
             deferred.Enqueue("update check", () => { _ = CheckForUpdatesAsync(delaySeconds: 15); });
 
         await deferred.RunAllAsync().ConfigureAwait(true);
         Timeline.Mark("deferred services started");
+    }
+
+    /// <summary>Background weekly-summary generation: failures are
+    /// logged to Diagnostics and never surface as UI errors (the manual
+    /// Reports-section button reports its own failures).</summary>
+    private static async Task GenerateWeeklySummarySafelyAsync(IServiceProvider services)
+    {
+        try
+        {
+            var path = await services.GetRequiredService<SmartSummaryService>().GenerateIfDueAsync();
+            if (path is not null)
+                services.GetService<NetworkDiagnostic.Core.Services.AppDiagnosticsLog>()?.Add(
+                    "SmartSummary", $"Weekly smart summary generated: {path}");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Data.Common.DbException)
+        {
+            services.GetService<NetworkDiagnostic.Core.Services.AppDiagnosticsLog>()?.Add(
+                "SmartSummary", $"Weekly smart summary generation failed: {ex.Message}");
+        }
     }
 
     private async Task CheckForUpdatesAsync(int delaySeconds)
@@ -446,7 +483,7 @@ public partial class App : Application
             (_services?.GetService<MainWindow>())?.PrepareRealExit();
             _services?.GetService<TrayService>()?.Dispose();
             _services?.GetService<FloatingWidgetService>()?.Hide();
-            var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger), StopSchedulerSafeAsync(logger), StopDeviceWatchSafeAsync(logger), StopRetentionSafeAsync(logger));
+            var cleanup = Task.WhenAll(StopDashboardSafeAsync(logger), StopMonitorSafeAsync(logger), StopMultiTargetSafeAsync(logger), StopSchedulerSafeAsync(logger), StopDeviceWatchSafeAsync(logger), StopRetentionSafeAsync(logger));
             try
             {
                 await cleanup.WaitAsync(TimeSpan.FromSeconds(5));
@@ -532,12 +569,56 @@ public partial class App : Application
         catch (Exception ex) { logger?.LogWarning(ex, "Monitoring stop failed during exit"); }
     }
 
+    /// <summary>v2.9.0 (Part C, finding 23): the multi-target monitor was
+    /// missing from exit cleanup — its loop kept probing, recording
+    /// events and writing samples while sessions were closed and the DI
+    /// container was disposed.</summary>
+    private async Task StopMultiTargetSafeAsync(ILogger<App>? logger)
+    {
+        try
+        {
+            var multi = _services?.GetService<MultiTargetMonitor>();
+            if (multi is not null && multi.State != MonitoringState.Stopped) await multi.StopAsync();
+        }
+        catch (Exception ex) { logger?.LogWarning(ex, "Multi-target stop failed during exit"); }
+    }
+
+    /// <summary>Creates a named mutex treating an ABANDONED mutex (the
+    /// previous instance was killed) as acquired (v2.9.0, finding 14):
+    /// the constructor throws AbandonedMutexException in that case even
+    /// though ownership HAS passed to this instance — unhandled, it
+    /// crashed the async void OnStartup.</summary>
+    private static Mutex CreateOwnedMutex(string name, out bool createdNew)
+    {
+        try
+        {
+            return new Mutex(initiallyOwned: true, name, out createdNew);
+        }
+        catch (AbandonedMutexException)
+        {
+            // Ownership passed to us with the exception; the handle from
+            // the throwing constructor is unavailable, so reopen the
+            // mutex by name and claim it without blocking: if another
+            // instance somehow claimed it first, we are the second
+            // instance and the caller takes the not-owned path.
+            var mutex = new Mutex(false, name);
+            try { createdNew = mutex.WaitOne(0); }
+            catch (AbandonedMutexException) { createdNew = true; } // WaitOne grants ownership as it throws
+            return mutex;
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         // RequestFullExit performs the async cleanup BEFORE calling Shutdown(), so by the time
         // OnExit runs there is nothing left to stop. Any other path (e.g. a failed startup)
         // never started the dashboard/monitor. The activation listener dies with the process.
-        _singleInstanceMutex?.ReleaseMutex();
+        // Finding 14: only the OWNING instance may release the mutex.
+        if (_ownsSingleInstanceMutex)
+        {
+            try { _singleInstanceMutex?.ReleaseMutex(); }
+            catch (ApplicationException) { /* not owned on this thread — nothing to release */ }
+        }
         _singleInstanceMutex?.Dispose();
         _activateSignal?.Dispose();
         _services?.Dispose();

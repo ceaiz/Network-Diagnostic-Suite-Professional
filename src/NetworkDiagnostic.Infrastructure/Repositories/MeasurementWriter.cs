@@ -192,7 +192,7 @@ public sealed class EventRepository : IEventRecorder
     {
         await using var c = _db.OpenConnection();
         await using var tx = c.BeginTransaction();
-        // v2.8.0 (bug-museum item 26): pass the event's session id through
+        // v2.8.0 (defect-archive item 26): pass the event's session id through
         // as-is. The old "?? 0" substituted a sessions row that does not
         // exist, so every sessionless record (all MultiTargetMonitor alerts,
         // outage and anomaly events) failed with SQLite Error 19
@@ -254,30 +254,5 @@ public sealed class EventRepository : IEventRecorder
                 Enum.TryParse<EventSeverity>(r.GetString(2), out var sev) ? sev : EventSeverity.Informational,
                 r.GetString(3), r.GetString(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetInt64(6)));
         return events;
-    }
-}
-
-public sealed class SettingsRepository
-{
-    private readonly IDatabase _db;
-    public SettingsRepository(IDatabase db) => _db = db;
-
-    public async Task SetAsync(string key, string value)
-    {
-        await using var c = _db.OpenConnection();
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT INTO app_settings(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v";
-        cmd.Parameters.AddWithValue("$k", key);
-        cmd.Parameters.AddWithValue("$v", value);
-        await cmd.ExecuteNonQueryAsync();
-    }
-
-    public async Task<string?> GetAsync(string key)
-    {
-        await using var c = _db.OpenConnection();
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT value FROM app_settings WHERE key=$k";
-        cmd.Parameters.AddWithValue("$k", key);
-        return await cmd.ExecuteScalarAsync() as string;
     }
 }

@@ -148,6 +148,7 @@ public static class AppServices
         services.AddSingleton<DeviceWatchService>();
         services.AddSingleton<RetentionService>();
         services.AddSingleton<ScheduledRunService>();
+        services.AddSingleton<SmartSummaryService>();
         services.AddSingleton<CliRunner>();
         services.AddSingleton<TaskSchedulerService>();
         services.AddSingleton<WeeklyReportService>();

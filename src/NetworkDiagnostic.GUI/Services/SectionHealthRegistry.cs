@@ -30,6 +30,14 @@ public sealed class SectionHealthRegistry
     /// <summary>Most recent Live Traffic failure text (start or mid-run), if any.</summary>
     public string? LastTrafficError { get; private set; }
 
+    /// <summary>v2.9.0 (Part 0, item 1): most recent pipeline-watchdog
+    /// event across all watched pipelines (stall detected, restart,
+    /// give-up), most recent first wins. Null until the first event.</summary>
+    public string? LastWatchdogEvent { get; private set; }
+
+    /// <summary>v2.9.0: total watchdog restarts performed this session.</summary>
+    public int WatchdogRestartCount { get; private set; }
+
     /// <summary>Records the three startup probe results.</summary>
     public void RecordSelfCheck(string captureConstruction, string toolsResolution, string inspectorResolution)
     {
@@ -41,6 +49,14 @@ public sealed class SectionHealthRegistry
 
     /// <summary>Records (or clears, with null) the latest Live Traffic error.</summary>
     public void RecordTrafficError(string? error) => LastTrafficError = error;
+
+    /// <summary>v2.9.0: records a pipeline-watchdog event for the System
+    /// Status page and the diagnostics bundle.</summary>
+    public void RecordWatchdogEvent(string text, bool wasRestart = false)
+    {
+        LastWatchdogEvent = text;
+        if (wasRestart) WatchdogRestartCount++;
+    }
 
     /// <summary>True when every startup probe passed.</summary>
     public bool AllHealthy =>

@@ -88,6 +88,35 @@ public sealed class AppSettings
     /// does not depend on the Visualization project.</summary>
     public Dictionary<string, string> MonitoringChartKinds { get; set; } = [];
 
+    /// <summary>v2.9.0 (Part A): Live Monitoring chart panel size preset
+    /// ("Compact" / "Comfortable" / "Large") chosen on the Monitoring
+    /// page's chart toolbar.</summary>
+    public string MonitoringChartPreset { get; set; } = "Comfortable";
+
+    /// <summary>v2.9.0 (Part A): the targets grid's persisted sort, as
+    /// "SortMemberPath|Ascending" or "SortMemberPath|Descending"; null =
+    /// the grid's natural (insertion) order.</summary>
+    public string? MonitoringTargetsSort { get; set; }
+
+    /// <summary>v2.9.0 (Part A): the anomalies grid's persisted sort,
+    /// same encoding as <see cref="MonitoringTargetsSort"/>.</summary>
+    public string? MonitoringAnomaliesSort { get; set; }
+
+    /// <summary>v2.9.0 (Part A): multi-target overlay series order —
+    /// "Name", "Latency" (latest value, descending) or "Status"
+    /// (Down first, then Warning, Ok, Unknown).</summary>
+    public string MonitoringOverlaySort { get; set; } = "Name";
+
+    /// <summary>v2.9.0 (Part A): the Monitoring events list order —
+    /// true = newest first (the historical default), false = oldest
+    /// first.</summary>
+    public bool MonitoringEventsNewestFirst { get; set; } = true;
+
+    /// <summary>When the weekly smart summary was last generated
+    /// (v2.9.0, Part B item 9); null = never. The app regenerates in the
+    /// background when the stamp is older than the summary window.</summary>
+    public DateTimeOffset? LastSmartSummaryUtc { get; set; }
+
     /// <summary>Minutes between repeated "still ongoing" alert reminders for a
     /// sustained threshold breach (v1.9.0). 0 = off (alerts fire on crossing
     /// only, as before). Values outside 1-1440 are treated as off.</summary>
@@ -116,6 +145,17 @@ public sealed class AppSettings
     /// groups, per-group alert muting). See <see cref="MonitorTarget"/>.</summary>
     public bool MultiTargetEnabled { get; set; }
     public int MultiTargetIntervalSeconds { get; set; } = 15;
+
+    /// <summary>v2.9.0 (Part 0, item 1): the pipeline watchdog's stall
+    /// window, in seconds. When a running live pipeline (capture,
+    /// monitoring, multi-target) produces nothing for this long, the
+    /// watchdog restarts it, logs the event and records it on the System
+    /// Status page instead of the section dying silently. Clamped to
+    /// 1..600 at the watchdog; for the sample-based pipelines the
+    /// effective window is additionally floored at twice the probe
+    /// interval plus the probe budget, so a slow-but-healthy cadence
+    /// never trips it.</summary>
+    public int PipelineStallWindowSeconds { get; set; } = 3;
     public List<MonitorTarget> MonitorTargets { get; set; } = [];
     public List<string> MutedTargetGroups { get; set; } = [];
 

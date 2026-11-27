@@ -26,7 +26,12 @@
     <SolidColorBrush x:Key="Brush.TextSecondary" Color="{StaticResource Color.TextSecondary}"/>
     <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}"/>
     <SolidColorBrush x:Key="Brush.AccentHover" Color="{StaticResource Color.AccentHover}"/>
-    <SolidColorBrush x:Key="Brush.AccentText" Color="#FFFFFFFF"/>
+    <!-- v2.9.0 (Part B, item 12): white on the dark theme's accent was
+         3.27:1 — below WCAG AA for the text that sits on accent-filled
+         buttons and badges. The dark foreground on the same accent is
+         5.83:1 and also passes on every status fill. The light theme
+         keeps white (5.14:1 on its deeper accent). -->
+    <SolidColorBrush x:Key="Brush.AccentText" Color="#FF0B1017"/>
     <!-- Text-variant brushes: every one passes WCAG AA (>=4.5:1) on Window/Card/InputBg/PlotSurface.
          Badge backgrounds use the badge-tuned hex values in the view models (white text >=4.5:1). -->
     <SolidColorBrush x:Key="Brush.Good" Color="{StaticResource Color.Good}"/>

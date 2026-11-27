@@ -4,24 +4,37 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 2.8.0** · Created by **Amir (ceaiz)** and **Muse** ·
+**Version 2.9.0** · Created by **Amir (ceaiz)** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`
 > — 0 errors, 0 warnings). Local verification (xUnit console runner, packaging sandbox):
-> **779 unit tests, 42 GUI asset tests and 2 performance tests, all passing**; the integration
-> suite runs 67 passing with 31 failures that are purely environmental (the sandbox blocks
-> loopback TCP/UDP — dashboard-HTTP and SNMP live-agent tests; they pass where loopback works).
-> The full Windows CI totals (including the Windows-only GUI performance tests: composition,
-> per-tool smoke, end-to-end Traffic, gauge-axis and chart-overhaul suites) are confirmed by
-> Windows CI run #133 (PR #32, commit 5300339): **950 tests, 0 failures** — UnitTests 779,
-> GuiAssetTests 42, PerformanceTests 2, GuiPerformanceTests 29, IntegrationTests 98.
-> On-screen verification happens via the RC smoke checklist
+> **804 unit tests, 44 GUI asset tests and 2 performance tests, all passing**; the integration
+> suite runs 73 passing with 32 failures that are purely environmental (the sandbox blocks
+> loopback TCP/UDP — dashboard-HTTP, SNMP live-agent and the web-traffic end-to-end tests;
+> they pass where loopback works). The full Windows CI totals (including the Windows-only GUI
+> performance tests) are confirmed by the release's Windows CI run and recorded in a follow-up
+> docs commit, as with 2.8.0. On-screen verification happens via the RC smoke checklist
 > (`docs/OWNER-SMOKE-CHECKLIST.md`) before tagging. The WPF GUI itself can only
 > *run* on Windows 10/11.
 > See `docs/LIMITATIONS.md`.
 
 ---
+
+## What's new in 2.9.0
+
+Headline: the release that answers the owner's installed-2.8.0 test report — his five defects fixed first, a full code audit, the Monitoring UI overhaul, and the remaining feature work.
+
+- **Live data stalls are now self-healing** — a pipeline watchdog (3 s stall window, configurable) watches the capture and monitoring pipelines: on a stall it restarts the pipeline in place and records it in the Diagnostics Log and System Status; the Inspector's refresh path is fully fault-guarded, and hidden sections no longer burn the UI thread (multi-section lag fixed at the mechanism). The 2.8.0 trigger itself was never reproduced off the owner's machine, so this stays *fixed by hardening — pending owner verification*, settled by the RC smoke gate.
+- **Charts no longer reset on navigation** — each chart's kind and range persist across page switches and are restored when the view is recreated.
+- **Web Live Traffic actually flows now** — the dashboard broadcasts on Inspector activity too, the SPA polls the traffic endpoint while its section is open, and a real end-to-end test (real HTTP server, real capture ingest) pins the feed on Windows CI.
+- **Monitoring UI overhaul** — large splitter-resizable chart panels with size presets, sortable targets/anomalies grids (persisted), overlay series ordering, an events order toggle, and the multi-target overlay as a first-class chart panel.
+- **Full code audit** — 29 findings (27 fixed, 2 kept with reasons), including a service-host dashboard that could never authenticate (tokens were generated and discarded) and an unboundedly growing multi-target samples table (no retention path existed).
+- **ETW DNS attribution** — DNS observations from the Microsoft-Windows-DNS-Client ETW provider, with the attribution source (ETW / connection table / unknown) shown honestly in the packet detail; graceful fallback to the existing attribution.
+- **Weekly smart summary** — a local roll-up of the week's notable events, baselines and outages, generated into Exports/Reports on demand and automatically when a week has passed.
+- **Deep packet completion** — filtered-view pcapng export, conversations CSV export, per-flow pcapng export.
+- **Accessibility** — WCAG AA contrast gates in both themes (one real failure found and fixed: on-accent text in the dark theme), full EN/FA parity at 998 keys per dictionary.
+- **Sole credit** — the project is now credited to **Amir (ceaiz)** alone, everywhere.
 
 ## What's new in 2.8.0
 
@@ -33,7 +46,7 @@ Headline: the release that **settles 2.7.x** — the unshipped 2.7.1 hardening, 
 - **Web dashboard Live Traffic parity** — a full Live Traffic section (throughput, protocol donut, destinations, GeoIP countries, heatmap) fed by new token-guarded `/api/traffic` and `/api/multi-targets` endpoints, and Multi-Target history in the web Live Monitoring view.
 - **Webhook alerts removed** — the generic webhook channel (settings, payload shaping, credential storage) is gone; the remaining alert channels are in-app alerts and desktop notifications with optional sound. Older settings files load cleanly and drop the removed keys.
 - **Carried in from the unshipped 2.7.1 hotfix** — capture silent-death hardening (per-packet fault containment; capture can now only fail *visibly*), Tools silent-failure elimination (error banner + Diagnostics Log + startup self-check + per-tool smoke tests), the DI composition / end-to-end guardrail tests, section health on System Status, and the Copy diagnostics bundle. Both hardening fixes are marked *fixed by hardening — pending owner verification*, settled by the RC smoke gate before tagging.
-- **Small items** — the Traffic CSV export gains an **Info** column (dissection summary incl. DNS query names); the remaining sleep-based tests are de-flaked; the elevated STARTUP INIT CI figure is investigated and shown to be a **measurement artifact** (true fresh-process non-UI init: 106–146 ms fresh DB / 90–97 ms warm, sandbox CPU — see `docs/TESTING.md`); a **real DNS egress leak check** joins the answer-comparison check; Settings gains an in-app **HTTPS certificate-trust guide**; the four 2.7 defects are pinned by named **bug-museum** tests; and an upgrade gate proves 2.7.0 settings + a v4 database upgrade cleanly to 2.8.0/v5.
+- **Small items** — the Traffic CSV export gains an **Info** column (dissection summary incl. DNS query names); the remaining sleep-based tests are de-flaked; the elevated STARTUP INIT CI figure is investigated and shown to be a **measurement artifact** (true fresh-process non-UI init: 106–146 ms fresh DB / 90–97 ms warm, sandbox CPU — see `docs/TESTING.md`); a **real DNS egress leak check** joins the answer-comparison check; Settings gains an in-app **HTTPS certificate-trust guide**; the four 2.7 defects are pinned by named **defect-archive** tests; and an upgrade gate proves 2.7.0 settings + a v4 database upgrade cleanly to 2.8.0/v5.
 
 ## What's new in 2.7.1 (hotfix, shipped as part of 2.8.0)
 

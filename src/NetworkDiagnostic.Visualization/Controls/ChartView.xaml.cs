@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -107,11 +108,64 @@ public partial class ChartView : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        // v2.9.0 (Part 0, item 3): persist kind + range so the fresh
+        // instance created by the next navigation restores them.
+        SaveState();
         if (!_themeSubscribed) return;
         _themeSubscribed = false;
         PlotTheme.ThemeChanged -= OnThemeChanged;
         StopAnimation();
     }
+
+    // ── v2.9.0 (Part 0, item 3): navigation-proof chart state ──────────
+
+    private string? _stateKey;
+
+    /// <summary>Stable identity of this chart (e.g. "Monitoring.Latency").
+    /// When set, the chart's kind + range are saved to
+    /// <see cref="ChartViewStateStore"/> whenever they change and on
+    /// unload, and restored from it as soon as the key is assigned — a
+    /// navigation round-trip no longer resets the chart.</summary>
+    public string? StateKey
+    {
+        get => _stateKey;
+        set
+        {
+            _stateKey = value;
+            if (value is not null && ChartViewStateStore.TryGet(value, out var state) && state is not null)
+                RestoreState(state);
+        }
+    }
+
+    /// <summary>The state this chart would save right now.</summary>
+    public ChartViewState CurrentState => new(_kind, _range);
+
+    private void SaveState()
+    {
+        if (_stateKey is not null)
+            ChartViewStateStore.Save(_stateKey, CurrentState);
+    }
+
+    private void RestoreState(ChartViewState state)
+    {
+        // Kind first (SetKind re-renders with any data already pushed),
+        // then the range; both end at the same visual state the user
+        // left, instead of defaults that then jump.
+        if (state.Kind != _kind) SetKind(state.Kind);
+        SetRange(state.Range, render: false);
+        if (_series.Count > 0 || _band is not null) RenderNow(null, null);
+    }
+
+    // ── v2.9.0 (Part 0, item 2): render cost, measurable per chart ─────
+
+    /// <summary>How many full renders this chart has performed.</summary>
+    public int RenderCount { get; private set; }
+
+    /// <summary>Duration of the most recent full render.</summary>
+    public TimeSpan LastRenderDuration { get; private set; }
+
+    /// <summary>Cumulative full-render time (per-section render cost).</summary>
+    public TimeSpan TotalRenderDuration { get; private set; }
 
     private void OnThemeChanged(object? sender, string theme)
     {
@@ -262,8 +316,13 @@ public partial class ChartView : UserControl
     {
         // Animation (item 10): a same-shape time-series update interpolates
         // instead of jumping. Everything else keeps the throttle path.
+        // v2.9.0 (Part 0, item 2): the animation is BUDGETED — when the
+        // last full render was expensive (a loaded UI thread), animating
+        // would queue six more renders behind it, so the update snaps
+        // instead until renders are cheap again.
         if (_band is null && _heatmap is null && _gauge is null
-            && _series.Count > 0 && CanAnimate(_displayedSeries, _series))
+            && _series.Count > 0 && CanAnimate(_displayedSeries, _series)
+            && LastRenderDuration <= TimeSpan.FromMilliseconds(60))
         {
             StartAnimation(_series);
             return;
@@ -378,6 +437,24 @@ public partial class ChartView : UserControl
     public event EventHandler<Exception>? RenderFailed;
 
     private void RenderNow(double? yMin, double? yMax)
+    {
+        // v2.9.0 (Part 0, item 2): every full render is timed so a
+        // section's render cost is measurable (and the animation budget
+        // above has real data to act on).
+        var renderStarted = Stopwatch.GetTimestamp();
+        try
+        {
+            RenderNowCore(yMin, yMax);
+        }
+        finally
+        {
+            LastRenderDuration = Stopwatch.GetElapsedTime(renderStarted);
+            TotalRenderDuration += LastRenderDuration;
+            RenderCount++;
+        }
+    }
+
+    private void RenderNowCore(double? yMin, double? yMax)
     {
         _lastRenderUtc = DateTime.UtcNow;
         KindCombo.IsEnabled = _series.Count > 0;
@@ -846,6 +923,7 @@ public partial class ChartView : UserControl
         if (KindCombo.SelectedItem is ComboBoxItem item && Enum.TryParse<ChartKind>(item.Tag?.ToString(), out var kind))
         {
             _kind = kind;
+            SaveState();
             KindChanged?.Invoke(this, kind);
             if (_series.Count > 0 || _kind == ChartKind.Gauge) Render(null, null);
         }
@@ -854,6 +932,7 @@ public partial class ChartView : UserControl
     public void SetKind(ChartKind kind)
     {
         _kind = kind;
+        SaveState();
         foreach (var obj in KindCombo.Items)
         {
             if (obj is ComboBoxItem item && string.Equals(item.Tag?.ToString(), kind.ToString(), StringComparison.Ordinal))
@@ -869,14 +948,23 @@ public partial class ChartView : UserControl
     /// The labels are units, not prose — identical in every language.</summary>
     private void RangeButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button button && Enum.TryParse<ChartRange>(button.Tag?.ToString(), out var range))
-        {
-            _range = range;
-            foreach (var child in RangePanel.Children)
-                if (child is Button b)
-                    b.FontWeight = ReferenceEquals(b, button) ? FontWeights.Bold : FontWeights.Normal;
-            RenderNow(null, null);
-        }
+        if (sender is Button && Enum.TryParse<ChartRange>((sender as Button)?.Tag?.ToString(), out var range))
+            SetRange(range);
+    }
+
+    /// <summary>Applies a time-range selection: updates the range, the
+    /// buttons' emphasis and the saved chart state (v2.9.0 item 3), then
+    /// re-renders unless <paramref name="render"/> is false (state
+    /// restore renders once at the end).</summary>
+    public void SetRange(ChartRange range, bool render = true)
+    {
+        _range = range;
+        foreach (var child in RangePanel.Children)
+            if (child is Button b)
+                b.FontWeight = Enum.TryParse<ChartRange>(b.Tag?.ToString(), out var br) && br == range
+                    ? FontWeights.Bold : FontWeights.Normal;
+        SaveState();
+        if (render) RenderNow(null, null);
     }
 
     private void ResetZoom_Click(object sender, RoutedEventArgs e)

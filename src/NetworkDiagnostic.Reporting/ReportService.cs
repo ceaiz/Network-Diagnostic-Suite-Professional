@@ -29,7 +29,7 @@ public sealed class ReportService
             "Uptime" => await BuildUptimeAsync(request, ct),
             _ => await BuildTechnicalAsync(request, ct)
         };
-        return Render(document, request.OutputDirectory);
+        return await RenderAsync(document, request.OutputDirectory, ct);
     }
 
     public static ReportDocument BuildEmpty(string type, string title)
@@ -251,7 +251,15 @@ public sealed class ReportService
             : $"{outages} outage window(s) detected. Exact times are listed in the events section.";
     }
 
-    public static IReadOnlyList<GeneratedReport> Render(ReportDocument document, string outputDirectory)
+    /// <summary>Renders a built document through every writer.
+    /// v2.9.0 (Part C, finding 7): this used to block on
+    /// <c>GetAwaiter().GetResult()</c> per writer — sync-over-async on
+    /// the caller's thread (the UI thread for the Reports page), so a
+    /// large report froze the app for the whole render and the caller's
+    /// cancellation token was ignored end to end. The writers are now
+    /// awaited and the token is honoured between writers.</summary>
+    public static async Task<IReadOnlyList<GeneratedReport>> RenderAsync(
+        ReportDocument document, string outputDirectory, CancellationToken ct = default)
     {
         Directory.CreateDirectory(outputDirectory);
         var stamp = document.ReportType.ToLowerInvariant();
@@ -263,8 +271,9 @@ public sealed class ReportService
         var generated = new List<GeneratedReport>();
         foreach (var writer in writers)
         {
+            ct.ThrowIfCancellationRequested();
             var path = Path.Combine(outputDirectory, $"{baseName}.{writer.Extension}");
-            writer.WriteAsync(document, path).GetAwaiter().GetResult();
+            await writer.WriteAsync(document, path);
             generated.Add(new GeneratedReport(writer.Extension, path));
         }
         return generated;

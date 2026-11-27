@@ -148,6 +148,12 @@ public sealed class CachedBaselineProvider : IBaselineProvider
     private readonly object _sync = new();
     private IReadOnlyDictionary<string, TargetBaseline>? _cache;
     private DateTimeOffset _learnedAt;
+    /// <summary>v2.9.0 (Part C, finding 11): the last FAILED learn
+    /// attempt. A failure used to leave _learnedAt untouched, so the
+    /// very next lookup retried the full multi-query learn — during a
+    /// database outage the engines call this per sample/per target,
+    /// turning a 1–5 s cadence into a continuous stream of failing SQL.</summary>
+    private DateTimeOffset _lastFailureAt = DateTimeOffset.MinValue;
 
     public CachedBaselineProvider(IBaselineSource source, BaselineOptions? options = null,
         Func<DateTimeOffset>? clock = null)
@@ -171,6 +177,10 @@ public sealed class CachedBaselineProvider : IBaselineProvider
         {
             if (_cache is not null && _clock() - _learnedAt < _options.RefreshInterval)
                 return _cache;
+            // Finding 11: failure backoff — after a failed learn, serve
+            // the stale snapshot for one refresh interval before retrying.
+            if (_clock() - _lastFailureAt < _options.RefreshInterval)
+                return _cache;
         }
         var now = _clock();
         IReadOnlyList<TargetBaseline> learned;
@@ -184,7 +194,7 @@ public sealed class CachedBaselineProvider : IBaselineProvider
         catch (Exception)
         {
             // Keep serving the last good snapshot (possibly null on cold start).
-            lock (_sync) { return _cache; }
+            lock (_sync) { _lastFailureAt = _clock(); return _cache; }
         }
         var map = learned.ToDictionary(b => b.Target, StringComparer.OrdinalIgnoreCase);
         lock (_sync)
@@ -195,9 +205,4 @@ public sealed class CachedBaselineProvider : IBaselineProvider
         return map;
     }
 
-    /// <summary>Drops the cache so the next lookup re-learns (used after long monitoring pauses).</summary>
-    public void Invalidate()
-    {
-        lock (_sync) { _cache = null; }
-    }
 }

@@ -77,6 +77,23 @@ why. No entry is left open-ended.
   DNS back to DHCP — a machine whose DNS was set statically by an admin before using
   the tool returns to DHCP, not to those earlier static values. On non-Windows
   platforms the tool reports "not supported" (the benchmark itself is cross-platform).
+- **ETW DNS attribution (2.9.0) — runtime unverified in the build sandbox;
+  evidence semantics stated plainly.** The Inspector can correlate a DNS
+  packet with an observation from the Microsoft-Windows-DNS-Client ETW
+  provider and labels the attribution source (ETW / connection table /
+  unknown) in the packet detail. Three honest boundaries. (1) The ETW
+  session runs only on Windows and needs elevation; any failure leaves
+  the existing connection-table attribution untouched — the feature
+  degrades, never breaks. (2) An ETW event's header ProcessId is the
+  process that *emitted* the event — for system-resolved queries that is
+  the DNS Client service host, not necessarily the requesting app — so
+  an ETW match is presented as evidence about the query, never silently
+  substituted for the connection table's answer. (3) The provider's
+  exact payload field names could not be verified in the build sandbox
+  (no Windows ETW session exists there): the collector asks TDH for the
+  documented names plus common variants and the parser is unit-tested
+  against that contract, but the live payload shape is **unverified**
+  until the RC smoke run on a Windows machine observes real events.
 - **Bufferbloat test** (2.1.0) reuses the speed-test endpoints (Cloudflare by default):
   its grade describes latency behaviour towards that endpoint under load the test
   itself generates, not a property of the line in isolation.
@@ -379,7 +396,7 @@ why. No entry is left open-ended.
   too, so Persian mode covers the pages' labels, headers and buttons. Since 2.2.0
   the floating mini widget and the main view models' status/toast text use the
   dictionaries, and since 2.3.0 (**834 keys per dictionary**, parity- and
-  placeholder-verified; **877 since 2.4.0**, +43 for the Traffic Inspector; **898 since 2.5.0**, +21 for the Traffic error/filter/export strings; **963 since 2.6.0**, net of the removed features' keys and the new Inspector/smart-brain strings; **958 since 2.7.0**, net of the Topology/Analysis removals and the health-bar/palette/profiles/System Status strings; **969 since 2.7.1**, +11 for the banner/health/bundle strings; **975 since 2.8.0**, net of the removed webhook keys and the new chart-title + certificate-trust-guide strings) so do the Tools view model's tool-output surface (the
+  placeholder-verified; **877 since 2.4.0**, +43 for the Traffic Inspector; **898 since 2.5.0**, +21 for the Traffic error/filter/export strings; **963 since 2.6.0**, net of the removed features' keys and the new Inspector/smart-brain strings; **958 since 2.7.0**, net of the Topology/Analysis removals and the health-bar/palette/profiles/System Status strings; **969 since 2.7.1**, +11 for the banner/health/bundle strings; **975 since 2.8.0**, net of the removed webhook keys and the new chart-title + certificate-trust-guide strings; **998 since 2.9.0**, +23 net for the watchdog, Monitoring-layout, smart-summary and deep-packet export strings) so do the Tools view model's tool-output surface (the
   template-built lines of its ~168 `Append(...)` sites) and tool catalogue, the
   Dashboard/History/Reports/Timeline/About runtime strings,
   Diagnostics stage/result text, and the gateway-target warnings.
@@ -522,6 +539,23 @@ why. No entry is left open-ended.
   proxy, not a cold-start measurement (see TESTING.md for the full measured
   lines and the run-to-run variance notes). PDFsharp remains on 6.2.2: PR #29
   (6.5.0) is still open and was never fully green.
+- **At v2.9.0 packaging time** this tree was compiled with the .NET 10 SDK in the Linux
+  packaging sandbox (**0 warnings / 0 errors**) and verified locally with the
+  standalone xUnit console runner: **804/804 unit tests, 44/44 GUI asset
+  tests, 2/2 performance tests**, and integration **73 passing + 32
+  environmental failures** of 105 (the loopback set: 31 dashboard-HTTP/SNMP
+  cases + the new `WebDashboardTrafficEndToEndTests`, which is the
+  end-to-end pin for the web Live Traffic fix and runs on Windows CI).
+  Windows-only GUI performance coverage grew by the chart-state round-trip
+  and the 13-chart multi-section budget tests. The five Part 0 defect
+  fixes split honestly: three are root-caused in code (web feed trigger,
+  chart-state loss on navigation, hidden-section UI work) and the
+  live-data pair is **fixed by hardening — pending owner verification**
+  (the on-machine trigger was never reproduced in the sandbox; the
+  watchdog + guarded consume path + soak test are the fix, and the 2.9.0
+  RC smoke gate is the settlement, exactly like 2.7.1/2.8.0). The ETW
+  collector's runtime behaviour carries the same sandbox boundary (see
+  the ETW entry under Diagnostics).
 - **At v2.8.0 packaging time** this tree was compiled with the .NET 10 SDK in the Linux
   packaging sandbox (**0 warnings / 0 errors**) and verified locally with the
   standalone xUnit console runner: **779/779 unit tests, 42/42 GUI asset
@@ -570,3 +604,25 @@ why. No entry is left open-ended.
 - **Service-host dashboard parity gap (traffic/targets)** — not fixed, but
   no longer implicit: declared in the Service-host entry above as permanent
   for the 2.8.0 scope, with the endpoints answering an explicit 503.
+
+## Resolved in 2.9.0 (no longer limitations)
+
+- **Web dashboard Live Traffic dead on the owner's machine** — the
+  broadcast trigger fired only on Monitoring changes while the traffic
+  payload rides the same snapshot; fixed (Inspector activity also
+  broadcasts, the SPA polls `/api/traffic` while its section is open,
+  liveness is stamped per message) and pinned by a real end-to-end test.
+- **Charts reset when leaving and returning to a section** — WPF
+  recreates page views on navigation; chart kind/range now persist in a
+  state store and are restored on recreation.
+- **Service-host dashboard could never authenticate** — the host
+  generated its dashboard tokens and discarded them, so every request
+  401'd under the default require-token setting; tokens are now
+  persisted across restarts and reused.
+- **`multi_target_samples` grew without bound** — the table had no
+  retention caller; the retention service, the startup purge and the
+  Settings purge now all enforce the shared cutoff on it.
+- **Dark-theme on-accent text contrast** — white on the dark accent
+  measured 3.27:1 (below WCAG AA); the dark theme now uses a dark
+  foreground on accent fills (5.83:1), and a contrast gate covers the
+  text/surface pairs in both themes.

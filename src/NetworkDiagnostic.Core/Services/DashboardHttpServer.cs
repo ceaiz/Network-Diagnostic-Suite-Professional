@@ -479,8 +479,27 @@ public sealed class DashboardHttpServer : IDisposable
         DashboardProbeRequest request;
         try
         {
+            // v2.9.0 (Part C, finding 20): the body read was unbounded —
+            // an authenticated (possibly LAN-exposed) client could stream
+            // an endless body and exhaust memory. A probe request is a
+            // few hundred bytes; cap at 8 KB and answer 413 beyond it.
+            const int maxBodyChars = 8192;
             using var reader = new StreamReader(context.Request.InputStream, Encoding.UTF8);
-            var body = await reader.ReadToEndAsync(ct);
+            var buffer = new char[maxBodyChars + 1];
+            var read = 0;
+            while (read < buffer.Length)
+            {
+                var n = await reader.ReadAsync(buffer.AsMemory(read, buffer.Length - read), ct);
+                if (n == 0) break;
+                read += n;
+            }
+            if (read > maxBodyChars)
+            {
+                context.Response.StatusCode = 413;
+                await WriteJsonAsync(context, new { ok = false, error = "Request body too large." }, ct);
+                return;
+            }
+            var body = new string(buffer, 0, read);
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
             var tool = root.TryGetProperty("tool", out var t) ? t.GetString() : null;
