@@ -41,10 +41,15 @@ public sealed class LayoutVerificationTests
     private static T Named<T>(FrameworkElement root, string name) where T : FrameworkElement =>
         (T)(root.FindName(name) ?? throw new InvalidOperationException($"element '{name}' not found"));
 
-    private static void Host(FrameworkElement page, double width, double height, Action<FrameworkElement> assert)
+    private static void Host(Func<FrameworkElement> pageFactory, double width, double height, Action<FrameworkElement> assert)
     {
         StaAppHost.Run(() =>
         {
+            // The page is constructed INSIDE the STA delegate: building a
+            // FrameworkElement on the xUnit thread throws "The calling
+            // thread must be STA" (CI run #143 — all 8 cases failed at
+            // the page constructor before any assertion ran).
+            var page = pageFactory();
             var appData = Path.Combine(Path.GetTempPath(), "ndsp-layout-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(appData);
             var provider = AppServices.BuildServiceProvider(appData);
@@ -86,7 +91,7 @@ public sealed class LayoutVerificationTests
     [InlineData(1280, 720)]
     public void Monitoring_HeaderControlsWrapInsteadOfCollidingWithTheTitle(double width, double height)
     {
-        Host(new MonitoringPage(), width, height, page =>
+        Host(() => new MonitoringPage(), width, height, page =>
         {
             var title = Named<TextBlock>(page, "MonitoringTitle");
             var controls = Named<WrapPanel>(page, "HeaderControls");
@@ -110,7 +115,7 @@ public sealed class LayoutVerificationTests
     [InlineData(1280, 720)]
     public void Monitoring_ToolbarChildrenStayInsideTheToolbar(double width, double height)
     {
-        Host(new MonitoringPage(), width, height, page =>
+        Host(() => new MonitoringPage(), width, height, page =>
         {
             var toolbar = Named<WrapPanel>(page, "ChartToolbar");
             var toolbarBounds = BoundsOf(toolbar, page);
@@ -130,7 +135,7 @@ public sealed class LayoutVerificationTests
     [InlineData(1280, 720)]
     public void Monitoring_GaugeRowIsReachableAndTheRailIsNotClipped(double width, double height)
     {
-        Host(new MonitoringPage(), width, height, page =>
+        Host(() => new MonitoringPage(), width, height, page =>
         {
             var scroll = Named<ScrollViewer>(page, "ChartScroll");
             var grid = Named<Grid>(page, "ChartGrid");
@@ -159,7 +164,7 @@ public sealed class LayoutVerificationTests
     [InlineData(1280, 720)]
     public void SystemStatus_CaptureConstructionLabelDoesNotCollideWithItsValue(double width, double height)
     {
-        Host(new SystemStatusPage(), width, height, page =>
+        Host(() => new SystemStatusPage(), width, height, page =>
         {
             var label = Named<TextBlock>(page, "CaptureConstructionLabel");
             var value = Named<TextBlock>(page, "CaptureConstructionValue");
