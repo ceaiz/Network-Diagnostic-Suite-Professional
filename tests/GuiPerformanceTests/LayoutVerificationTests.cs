@@ -45,34 +45,42 @@ public sealed class LayoutVerificationTests
     {
         StaAppHost.Run(() =>
         {
-            // The page is constructed INSIDE the STA delegate: building a
-            // FrameworkElement on the xUnit thread throws "The calling
-            // thread must be STA" (CI run #143 — all 8 cases failed at
-            // the page constructor before any assertion ran).
-            var page = pageFactory();
             var appData = Path.Combine(Path.GetTempPath(), "ndsp-layout-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(appData);
             var provider = AppServices.BuildServiceProvider(appData);
             var servicesField = typeof(App).GetField("_services", BindingFlags.Instance | BindingFlags.NonPublic)
                 ?? throw new InvalidOperationException("App._services field not found.");
             servicesField.SetValue(Application.Current, provider);
-            var window = new Window
-            {
-                Content = page,
-                Width = width,
-                Height = height,
-                WindowStyle = WindowStyle.None,
-                ShowInTaskbar = false
-            };
-            window.Show();
             try
             {
-                page.UpdateLayout();
-                assert(page);
+                // The page is constructed INSIDE the STA delegate AND only
+                // after the provider is installed: building a
+                // FrameworkElement on the xUnit thread throws "The calling
+                // thread must be STA" (CI run #143), and constructing it
+                // before SetValue makes its constructor's App.GetService
+                // calls throw ArgumentNullException 'provider' (CI #144).
+                var page = pageFactory();
+                var window = new Window
+                {
+                    Content = page,
+                    Width = width,
+                    Height = height,
+                    WindowStyle = WindowStyle.None,
+                    ShowInTaskbar = false
+                };
+                window.Show();
+                try
+                {
+                    page.UpdateLayout();
+                    assert(page);
+                }
+                finally
+                {
+                    window.Close();
+                }
             }
             finally
             {
-                window.Close();
                 servicesField.SetValue(Application.Current, null);
                 provider.Dispose();
             }
