@@ -34,7 +34,7 @@ public sealed class DashboardServerLifecycleTests
     [Fact]
     public async Task StopStartCycles_LeaveNoUnobservedTaskExceptions()
     {
-        Exception? captured = null;
+        AggregateException? captured = null;
         void Handler(object? sender, UnobservedTaskExceptionEventArgs e)
         {
             // Only the forensic signature counts: an abandoned task
