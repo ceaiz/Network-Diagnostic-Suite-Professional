@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -48,6 +49,12 @@ public sealed class DiagnosticsBundleService
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Live Traffic now: {TrafficStateText()}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Ingest errors this session: {_capture.IngestGuard.TotalErrors}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Pipeline watchdog: {_health.LastWatchdogEvent ?? "no stalls detected"} (restarts this session: {_health.WatchdogRestartCount})");
+        // v2.9.1 (Item 1): the full stage-counter line + session info —
+        // the evidence a stall report needs (which stage stopped, in
+        // which session generation, on which interface/backend).
+        sb.AppendLine("Live Traffic pipeline stages:");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  {Safe(() => _capture.GetStageSnapshot().Format())}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  Session: generation {_capture.SessionGeneration}, running {_capture.IsRunning}, backend {_capture.BackendUsed ?? "none"}, interface {_capture.ActiveInterface ?? "none"}, failure {_capture.FailureKind}");
         sb.AppendLine("Recent Diagnostics Log entries (newest first):");
         try
         {
@@ -64,6 +71,26 @@ public sealed class DiagnosticsBundleService
 
     /// <summary>Builds the bundle and puts it on the clipboard.</summary>
     public void CopyBundleToClipboard() => DialogService.SetClipboardText(BuildBundle());
+
+    /// <summary>v2.9.1 (Item 1e): writes the bundle to a file — used by
+    /// the Traffic Inspector's watchdog give-up path, which auto-saves
+    /// the bundle into the Exports folder. Returns false instead of
+    /// throwing: a bundle that fails while reporting a failure must not
+    /// take the error path down with it.</summary>
+    public async Task<bool> SaveBundleToFileAsync(string path)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            await File.WriteAllTextAsync(path, BuildBundle()).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
 
     private string TrafficStateText()
     {

@@ -189,8 +189,15 @@ public sealed class WebDashboardService
     public async Task StartAsync()
     {
         if (IsRunning) return;
-        _token = DashboardHttpServer.GenerateAccessToken();
-        _readOnlyToken = DashboardHttpServer.GenerateAccessToken();
+        // v2.9.1 (forensic fix): the access tokens are generated ONCE,
+        // at construction, and stay stable for the whole process
+        // lifetime. Regenerating them on every start (the old code)
+        // invalidated every already-open browser page on each
+        // stop/start cycle: the page kept presenting the previous
+        // token, /events and /api/snapshot answered 401, and the
+        // charts sat empty until a manual page refresh (the owner's
+        // application.log, 2026-11-27 00:45–00:48: repeated
+        // "Dashboard auth rejected (401)" right after restarts).
         var useHttps = _settings.Current.DashboardUseHttps;
         string? certThumbprint = null;
         if (useHttps)
@@ -640,14 +647,10 @@ public sealed class WebDashboardService
         lock (_eventsSync) return [.. _events.Take(30).Select(e => (object)e)];
     }
 
-    private static double[][] Series(TimeSeriesBuffer buffer)
-    {
-        var snap = buffer.SnapshotArray();
-        var result = new double[snap.Length][];
-        for (var i = 0; i < snap.Length; i++)
-            result[i] = [snap[i].Time.ToUnixTimeSeconds(), Math.Round(snap[i].Value, 2)];
-        return result;
-    }
+    // v2.9.1 (Item 2): the mapping lives in Core (DashboardSeries) so
+    // the chart-series end-to-end test exercises the exact production
+    // code path instead of a copy of it.
+    private static double[][] Series(TimeSeriesBuffer buffer) => DashboardSeries.FromBuffer(buffer);
 
     /// <summary>Records an event for the dashboard feed; called by the app shell.</summary>
     public void RecordEvent(string severity, string category, string message)

@@ -124,6 +124,36 @@ public sealed class DashboardAssetsTests
     }
 
     [Fact]
+    public void Html_WindowIsAnchoredToTheData_NotOnlyTheViewerClock()
+    {
+        // v2.9.1 (Item 2): the empty-charts defect. windowed() used to
+        // cut at (viewer now − window): any viewer clock behind the
+        // sample clock emptied every chart while the stat cards stayed
+        // alive. The page must anchor the window to the newest sample.
+        var html = DashboardAssets.Html;
+        Assert.Contains("function windowAnchor(points)", html, StringComparison.Ordinal);
+        Assert.Contains("windowAnchor(points) - windowMinutes*60", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("const cut = (Date.now()/1000) - windowMinutes*60;", html, StringComparison.Ordinal);
+        // The misleading caption is gone with the defect:
+        Assert.DoesNotContain("the server only keeps the last", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Html_GaugeUsesTheFittedGeometry_NotTheFullHeightRadius()
+    {
+        // v2.9.1 (Item 3): the gauge arc rendered outside its frame
+        // because the radius was bounded by the FULL canvas height.
+        // The page must route through gaugeGeometry (mirrored and
+        // bounds-tested by WebGaugeGeometryTests) and the broken
+        // formula must not come back.
+        var html = DashboardAssets.Html;
+        Assert.Contains("function gaugeGeometry(w, h, lw)", html, StringComparison.Ordinal);
+        Assert.Contains("gaugeGeometry(w, h, 17)", html, StringComparison.Ordinal);
+        Assert.Contains("(h - pad - cy) * Math.SQRT2", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Math.min(w/2 - 16, h - 44)", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Html_RangeSelectorMatchesTheDesktopRanges()
     {
         // v2.8.0 item 13: 1m / 5m / 1h / 24h on both surfaces.

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.Extensions.Logging;
 using CommunityToolkit.Mvvm.Input;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
@@ -118,6 +119,22 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     private readonly LiveCaptureService _capture;
     private readonly IUiNotifier _notifier;
     private readonly AppDiagnosticsLog _diagnostics;
+    private readonly ILogger<TrafficInspectorViewModel>? _fileLog;
+
+    /// <summary>v2.9.1 (Item 1, forensic addendum): pipeline-evidence
+    /// lines — watchdog stalls, stage-counter snapshots, session
+    /// rebuilds, give-ups, bundle saves — go to BOTH the in-app
+    /// Diagnostics Log and the persistent file log (application.log).
+    /// The owner's 2.9.0 stall left no trace on disk: the Diagnostics
+    /// Log is in-memory only, application.log carried no Capture or
+    /// Watchdog line at all, and the 14:54 evidence died with the app
+    /// exit. A stall the owner cannot show us is a stall we cannot
+    /// diagnose, so these lines must survive the process.</summary>
+    private void LogPipelineEvent(string text)
+    {
+        _diagnostics.Add(DiagnosticsCategories.Traffic, text);
+        _fileLog?.LogInformation("{Text}", text);
+    }
     private readonly ISettingsService _settings;
     // v2.7.1: section health + diagnostics bundle (optional so existing
     // direct constructions in tests keep working; DI supplies both).
@@ -156,6 +173,10 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     // itself if an await ever wedges.
     private readonly PipelineWatchdog _watchdog;
     private bool _watchdogRestartInFlight;
+    // v2.9.1 (Item 1): periodic stage-counter logging + UI consume side.
+    private DateTime _lastStageLogUtc = DateTime.MinValue;
+    private long _uiRefreshCount;
+    private int _lastRefreshRows;
     private bool _packetTickFaultLogged;
 
     /// <summary>v2.9.0 (Part 0, item 2): false while the Inspector page
@@ -176,7 +197,8 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
 
     public TrafficInspectorViewModel(LiveCaptureService capture, IUiNotifier notifier,
         AppDiagnosticsLog diagnostics, ISettingsService settings,
-        SectionHealthRegistry? health = null, DiagnosticsBundleService? bundle = null)
+        SectionHealthRegistry? health = null, DiagnosticsBundleService? bundle = null,
+        ILogger<TrafficInspectorViewModel>? fileLog = null)
     {
         _capture = capture;
         _notifier = notifier;
@@ -184,6 +206,7 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         _settings = settings;
         _health = health;
         _bundle = bundle;
+        _fileLog = fileLog;
         _geoDatabase = new LocalGeoIpDatabase(GeoIpDirectory);
         _enricher = new DestinationEnricher(_geoDatabase);
         _geoIpStatusText = _geoDatabase.IsAvailable
@@ -211,8 +234,11 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         {
             var text = string.Format(CultureInfo.CurrentCulture,
                 "Watchdog: {0} produced nothing for {1:0} s while running (last progress: {2} item(s)) — restarting the pipeline.",
-                info.Pipeline, info.StalledFor.TotalSeconds, info.LastProgressValue);
-            _diagnostics.Add(DiagnosticsCategories.Traffic, text);
+                info.Pipeline, info.StalledFor.TotalSeconds, info.LastProgressValue)
+                // v2.9.1 (Item 1): every stall line carries the stage
+                // counters, so the log shows WHICH stage stopped.
+                + " " + _capture.GetStageSnapshot().Format();
+            LogPipelineEvent(text);
             _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
                 "{0:HH:mm:ss} — {1}", DateTime.Now, text));
         };
@@ -1199,13 +1225,29 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
                 $"Packet ingest errors: {_capture.IngestGuard.TotalErrors} so far (first: {_capture.IngestGuard.FirstError})");
         }
         // v2.9.0 (Part 0, item 1): feed the watchdog the produced-packet
-        // counter (buffered + dropped = everything the pipeline made).
-        // This runs even while paused or hidden: production health is
-        // independent of what the display is doing.
-        _watchdog.ReportProgress((long)_capture.Buffer.Count + _capture.Buffer.DroppedCount);
+        // counter. This runs even while paused or hidden: production
+        // health is independent of what the display is doing.
+        // v2.9.1 (Item 1): the counter is the LIFETIME enqueued stage
+        // counter, not the per-session buffer total. The buffer total
+        // froze at the dead session's ~443 across every 2.9.0 restart
+        // (the owner's log), and a rebuilt session's fresh buffer would
+        // RESET the signal — a still-dead pipeline could then look like
+        // progress. The lifetime counter only moves when a packet truly
+        // reaches the buffer, in any session.
+        _watchdog.ReportProgress(_capture.StageCounters.Enqueued);
         var action = _watchdog.Evaluate();
         if (action != PipelineStallAction.None)
             _ = HandleWatchdogActionAsync(action);
+        // v2.9.1 (Item 1): while running, log the full stage line every
+        // 30 s, so a stall report contains the pipeline's history, not
+        // only the moment it died.
+        if (DateTime.UtcNow - _lastStageLogUtc >= TimeSpan.FromSeconds(30))
+        {
+            _lastStageLogUtc = DateTime.UtcNow;
+            LogPipelineEvent(
+                "Live Traffic " + _capture.GetStageSnapshot().Format() +
+                string.Create(CultureInfo.InvariantCulture, $" ui: refreshes={_uiRefreshCount}, lastRows={_lastRefreshRows}"));
+        }
         if (IsPaused) return; // display frozen; capture continues in the background
         PacketCount = _capture.Buffer.Count;
         DroppedCount = _capture.Buffer.DroppedCount;
@@ -1216,11 +1258,12 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     }
 
     /// <summary>v2.9.0 (Part 0, item 1): performs the watchdog's
-    /// decision. Restart = stop + start the capture service in place
-    /// (the view model's timers and running state are untouched, so the
-    /// section heals itself without the user doing anything). GiveUp =
-    /// leave the failure on the banner + health record instead of
-    /// restart-looping forever.</summary>
+    /// decision. v2.9.1 (Item 1): Restart is now a TRUE session rebuild
+    /// (<see cref="LiveCaptureService.RestartSessionAsync"/> — fresh
+    /// buffer/aggregator/guard/attribution and fresh device instances;
+    /// the 2.9.0 stop+start reused every one of those and the stall
+    /// survived it). GiveUp additionally auto-saves a diagnostics
+    /// bundle (stage counters + log tail + session info) to Exports.</summary>
     private async Task HandleWatchdogActionAsync(PipelineStallAction action)
     {
         if (_disposed) return;
@@ -1228,19 +1271,24 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         {
             SectionError = L("Str.Vm.Traffic.WatchdogGaveUp",
                 "Live Traffic stalled and automatic restarts did not recover it. Stop and start capture to try again — the stall is recorded in the Diagnostics Log.");
-            _diagnostics.Add(DiagnosticsCategories.Traffic,
+            LogPipelineEvent(
                 "Watchdog: Live Traffic kept stalling after repeated restarts; automatic restart is off until capture is restarted manually.");
             _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
                 "{0:HH:mm:ss} — Watchdog gave up on Live Traffic after repeated stalls.", DateTime.Now));
             _health?.RecordTrafficError("Live Traffic stalled repeatedly (watchdog gave up)");
+            _ = SaveWatchdogGiveUpBundleAsync();
             return;
         }
         if (_watchdogRestartInFlight) return;
         _watchdogRestartInFlight = true;
         try
         {
-            await _capture.StopAsync();
-            await _capture.StartAsync(ResolveInterface());
+            LogPipelineEvent(
+                "Watchdog: rebuilding the Live Traffic session (fresh pipeline state). Before: " +
+                _capture.GetStageSnapshot().Format());
+            await _capture.RestartSessionAsync(ResolveInterface());
+            LogPipelineEvent(
+                "Watchdog: session rebuilt. After: " + _capture.GetStageSnapshot().Format());
             var recovered = _capture.IsRunning;
             _watchdog.ReportRestarted(recovered);
             _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
@@ -1262,12 +1310,39 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         catch (Exception ex)
         {
             _watchdog.ReportRestarted(false);
-            _diagnostics.Add(DiagnosticsCategories.Traffic,
+            LogPipelineEvent(
                 $"Watchdog restart faulted: {ex.GetType().Name}: {ex.Message}");
         }
         finally
         {
             _watchdogRestartInFlight = false;
+        }
+    }
+
+    /// <summary>v2.9.1 (Item 1e): on watchdog give-up, auto-save the
+    /// diagnostics bundle (stage counters + Diagnostics Log tail +
+    /// session info) into the Exports run folder, so the failure the
+    /// owner reports arrives with its own evidence attached.</summary>
+    private async Task SaveWatchdogGiveUpBundleAsync()
+    {
+        try
+        {
+            if (_bundle is null) return;
+            var run = OutputPaths.NewRunFolder(configuredRoot: _settings.Current.ReportDirectory);
+            var section = OutputPaths.EnsureSection(run, ExportSection.Logs);
+            var path = Path.Combine(section, string.Create(CultureInfo.InvariantCulture,
+                $"watchdog-giveup-{DateTime.Now:yyyyMMdd-HHmmss}.txt"));
+            if (await _bundle.SaveBundleToFileAsync(path).ConfigureAwait(true))
+            {
+                LogPipelineEvent(
+                    $"Watchdog: diagnostics bundle saved to {path}");
+                OutputPaths.WriteRunManifest(run, "Watchdog give-up diagnostics bundle (Logs section)", AppVersion.Value);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogPipelineEvent(
+                $"Watchdog bundle save failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -1294,6 +1369,8 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
 
     private void RefreshPackets()
     {
+        // v2.9.1 (Item 1): UI consume/render side of the stage line.
+        _uiRefreshCount++;
         // v2.6.0: offline mode reads the loaded file (newest first, same
         // window as live); live mode reads the ring buffer as before.
         IReadOnlyList<DecodedPacket> snapshot;
@@ -1349,6 +1426,7 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             desired.Add(row);
         }
 
+        _lastRefreshRows = desired.Count;
         FilterSummary = filtering
             ? string.Format(CultureInfo.CurrentCulture,
                 L("Str.Vm.Traffic.FilterSummary", "{0} of {1} packets match the filters."), matched, snapshot.Count)

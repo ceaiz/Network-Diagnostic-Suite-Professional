@@ -83,20 +83,59 @@ public sealed class LiveCaptureService : IDisposable
     /// <summary>"SharpPcap", "RawSocket", or "None".</summary>
     public string? BackendUsed { get; private set; }
 
-    /// <summary>Ring buffer of the most recent decoded packets.</summary>
+    // v2.9.1 (Item 1): the per-session pipeline state is held in fields
+    // behind the same public properties, because the watchdog rebuild
+    // (RestartSessionAsync) SWAPS it for fresh instances. In 2.9.0 these
+    // were get-only auto-properties created once per process: a
+    // "restart" stopped and re-opened the SAME buffer, aggregator,
+    // guard, attribution service and — via the CaptureDeviceList
+    // singleton — the same device object, so whatever state the stall
+    // lived in survived every restart and the pipeline only ever
+    // recovered on a full app restart (the owner's exact report).
+    private PacketRingBuffer _buffer = new();
+    private TrafficAggregator _aggregator = new();
+    private PacketIngestGuard _ingestGuard = new();
+    private ProcessAttributionService _attribution = new();
+    private int _sessionGeneration;
+
     /// <summary>v2.7.1: per-packet fault containment for the capture loops
     /// (see <see cref="PacketIngestGuard"/>). Exposed so the Inspector and
     /// the System Status page can report ingest errors instead of the
-    /// capture failing silently.</summary>
-    public PacketIngestGuard IngestGuard { get; } = new();
+    /// capture failing silently. The instance is per-session: a session
+    /// rebuild replaces it (read the property per use, never cache it).</summary>
+    public PacketIngestGuard IngestGuard => Volatile.Read(ref _ingestGuard);
 
-    public PacketRingBuffer Buffer { get; } = new();
+    /// <summary>Ring buffer of the most recent decoded packets
+    /// (per-session instance — see <see cref="IngestGuard"/>).</summary>
+    public PacketRingBuffer Buffer => Volatile.Read(ref _buffer);
 
-    /// <summary>Live traffic aggregates.</summary>
-    public TrafficAggregator Aggregator { get; } = new();
+    /// <summary>Live traffic aggregates (per-session instance).</summary>
+    public TrafficAggregator Aggregator => Volatile.Read(ref _aggregator);
 
-    /// <summary>Process attribution service (owned; started/stopped with capture).</summary>
-    public ProcessAttributionService Attribution { get; } = new();
+    /// <summary>Process attribution service (owned; started/stopped with
+    /// capture; per-session instance).</summary>
+    public ProcessAttributionService Attribution => Volatile.Read(ref _attribution);
+
+    /// <summary>v2.9.1 (Item 1): lifetime per-stage pipeline counters
+    /// (device → captured → decoded → attributed → enqueued →
+    /// aggregated). Lifetime on purpose: they stay monotonic across
+    /// session rebuilds, which is what the watchdog's progress feed
+    /// needs — the per-session buffer count it used in 2.9.0 froze at
+    /// the dead session's total and would reset on a rebuild.</summary>
+    public PipelineStageCounters StageCounters { get; } = new();
+
+    /// <summary>How many times the pipeline state has been rebuilt by
+    /// <see cref="RestartSessionAsync"/> (0 = the construction state).
+    /// Appears in every stage-counter log line so a stall report shows
+    /// which session generation died.</summary>
+    public int SessionGeneration => Volatile.Read(ref _sessionGeneration);
+
+    /// <summary>Snapshots every pipeline stage for the Diagnostics Log /
+    /// diagnostics bundle (v2.9.1, Item 1): when production stops, this
+    /// line alone shows which stage stopped.</summary>
+    public PipelineStageSnapshot GetStageSnapshot() =>
+        StageCounters.Snapshot(SessionGeneration, BackendUsed,
+            Buffer.Count, Buffer.DroppedCount, IngestGuard.TotalErrors);
 
     /// <summary>ETW DNS-Client observation collector (v2.9.0, Part B
     /// item 8; owned; started/stopped with capture, best-effort — an
@@ -247,8 +286,16 @@ public sealed class LiveCaptureService : IDisposable
         return IPAddress.Loopback.ToString();
     }
 
-    /// <summary>Stops capture and attribution polling. Idempotent.</summary>
-    public async Task StopAsync()
+    /// <summary>Stops capture and attribution polling. Idempotent.
+    /// v2.9.1 (Item 1): the capture-task wait is BOUNDED (5 s). Before,
+    /// StopAsync awaited the loop task with no timeout: a loop wedged
+    /// inside a frame handler would hang the stop — and with it the
+    /// watchdog's restart — forever. A loop that does not exit in time
+    /// is abandoned: it holds a closed device/socket and no session
+    /// state (a rebuild swaps every instance it could touch).</summary>
+    public Task StopAsync() => StopCoreAsync(TimeSpan.FromSeconds(5));
+
+    private async Task StopCoreAsync(TimeSpan taskTimeout)
     {
         CancellationTokenSource? cts;
         Task? task;
@@ -272,12 +319,63 @@ public sealed class LiveCaptureService : IDisposable
 
         if (task is not null)
         {
-            try { await task.ConfigureAwait(false); }
-            catch (Exception) { /* capture loop faults are surfaced via LastError, not thrown */ }
+            try { await task.WaitAsync(taskTimeout).ConfigureAwait(false); }
+            catch (Exception) { /* timeout (abandoned loop) or a loop fault — faults are surfaced via LastError, not thrown */ }
         }
         Attribution.Stop();
         DnsEtw.Stop();
         cts?.Dispose();
+    }
+
+    /// <summary>
+    /// v2.9.1 (Item 1): a TRUE session rebuild — what the pipeline
+    /// watchdog's restart now performs. The 2.9.0 restart was stop+start
+    /// on the same service: the same ring buffer, aggregator, ingest
+    /// guard and attribution service, and the same device object out of
+    /// the process-lifetime <see cref="CaptureDeviceList"/> singleton
+    /// (StopAsync closes that shared instance; StartAsync re-opened the
+    /// very same object). If the stall lived in any of that state, the
+    /// restart re-opened the wedged state verbatim — matching the
+    /// owner's log exactly: the produced count froze at ~443 across
+    /// every restart and only a full app restart (new process, new
+    /// everything) recovered. This rebuild instead:
+    /// 1. stops the old session with a bounded wait (a wedged loop is
+    ///    abandoned, never awaited forever);
+    /// 2. replaces the buffer, aggregator, ingest guard and attribution
+    ///    service with fresh instances and disposes the old attribution;
+    /// 3. refreshes the capture device list so device selection returns
+    ///    NEW device instances (a fresh native handle on Open);
+    /// 4. starts capture again on the requested interface.
+    /// The lifetime stage counters are NOT reset: production progress
+    /// stays monotonic across the rebuild.
+    /// </summary>
+    public async Task RestartSessionAsync(string interfaceIpOrName, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(interfaceIpOrName);
+        await StopCoreAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+
+        var oldBuffer = Volatile.Read(ref _buffer);
+        var oldAttribution = Volatile.Read(ref _attribution);
+        Volatile.Write(ref _buffer, new PacketRingBuffer(oldBuffer.Capacity));
+        Volatile.Write(ref _aggregator, new TrafficAggregator());
+        Volatile.Write(ref _ingestGuard, new PacketIngestGuard());
+        Volatile.Write(ref _attribution, new ProcessAttributionService());
+        Interlocked.Increment(ref _sessionGeneration);
+        try { oldAttribution.Stop(); } catch (Exception) { /* best effort */ }
+        try { oldAttribution.Dispose(); } catch (Exception) { /* best effort */ }
+
+        RefreshCaptureDeviceList();
+        await StartAsync(interfaceIpOrName, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Re-enumerates the pcap device list so the next start
+    /// selects fresh device instances instead of the process-cached
+    /// objects a stop just closed. Best-effort: enumeration problems
+    /// surface through the normal start-failure path instead.</summary>
+    private static void RefreshCaptureDeviceList()
+    {
+        try { CaptureDeviceList.Instance.Refresh(); }
+        catch (Exception) { /* best effort — SelectPcapDevice classifies real driver problems */ }
     }
 
     private CaptureFailure? TryStartSharpPcap(string interfaceIpOrName, CancellationTokenSource cts)
@@ -327,6 +425,7 @@ public sealed class LiveCaptureService : IDisposable
         {
             GetPacketStatus status;
             PacketCapture capture;
+            StageCounters.RecordLoopIteration();
             try
             {
                 status = device.GetNextPacket(out capture);
@@ -346,6 +445,7 @@ public sealed class LiveCaptureService : IDisposable
             if (status != GetPacketStatus.PacketRead) continue;
             var raw = capture.GetPacket();
             if (raw?.Data is null || raw.Data.Length == 0) continue;
+            StageCounters.RecordDeviceFrame();
             var kind = MapLinkKind(raw.LinkLayerType);
             var timestamp = DateTimeOffset.FromUnixTimeSeconds((long)raw.Timeval.Seconds)
                 .AddMicroseconds((long)raw.Timeval.MicroSeconds);
@@ -441,6 +541,7 @@ public sealed class LiveCaptureService : IDisposable
                     break;
                 }
                 if (received <= 0) continue;
+                StageCounters.RecordDeviceFrame();
                 // Copy out of the reusable buffer before decoding (decoder keeps no span,
                 // but HandleFrame is synchronous so the span is safe as-is).
                 // v2.7.1: same per-packet guard as the SharpPcap loop — one
@@ -485,6 +586,10 @@ public sealed class LiveCaptureService : IDisposable
 
     private void HandleFrame(ReadOnlySpan<byte> frame, LinkFrameKind kind, DateTimeOffset timestamp)
     {
+        // v2.9.1 (Item 1): every stage transition is counted, so a stall
+        // report shows exactly where production stopped (device /
+        // decode / attribution / buffer / aggregator).
+        StageCounters.RecordCaptured();
         // v2.7.0: monotonic stamp at frame arrival, before any decode work,
         // so capture-to-display latency covers the whole in-process pipeline.
         var captureTicks = Stopwatch.GetTimestamp();
@@ -495,13 +600,19 @@ public sealed class LiveCaptureService : IDisposable
         // funnel through here, so SharpPcap and the raw-socket fallback
         // populate them identically.
         var packet = PacketDecoder.Decode(copy, kind, timestamp, IsLocalAddress);
-        if (packet is null) return;
+        if (packet is null)
+        {
+            StageCounters.RecordDecodeDropped();
+            return;
+        }
+        StageCounters.RecordDecoded();
         packet = packet with { MonotonicCaptureTicks = captureTicks };
         // v2.7.0: classify every packet — a real process, System (PID 0/4),
         // or Unavailable when owner tables cannot be read — so no packet is
         // silently lumped or lost. Unknown keeps a null name (the aggregator
         // buckets it as "Unknown", its historical label).
         var attribution = Attribution.ResolveAttribution(packet);
+        StageCounters.RecordAttributed();
         string? processName = attribution.Kind == AttributionKind.Unknown ? null : attribution.DisplayName;
         if (processName is not null)
         {
@@ -510,7 +621,9 @@ public sealed class LiveCaptureService : IDisposable
             packet = packet with { ProcessName = processName };
         }
         Buffer.Add(packet);
+        StageCounters.RecordEnqueued();
         Aggregator.Observe(packet, processName);
+        StageCounters.RecordAggregated();
     }
 
     private bool IsLocalAddress(IPAddress ip) => _localAddresses.Contains(ip);

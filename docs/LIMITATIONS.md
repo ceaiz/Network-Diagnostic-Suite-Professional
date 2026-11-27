@@ -605,6 +605,53 @@ why. No entry is left open-ended.
   no longer implicit: declared in the Service-host entry above as permanent
   for the 2.8.0 scope, with the endpoints answering an explicit 503.
 
+## Version 2.9.1 — verification boundary (read before trusting the hotfix)
+
+- **The Live Traffic stall's on-hardware trigger is still unproven.**
+  2.9.1 eliminates the proven structural defect (the 2.9.0 watchdog
+  restart reused every piece of pipeline state and the same device
+  object, and its stop could hang forever on a wedged loop) and adds
+  full stage instrumentation, but the exact trigger on the owner's
+  machine — a hang inside the per-packet path or a wedged native
+  capture handle are the remaining candidates — could not be
+  reproduced in the build sandbox (no Windows, no Npcap, no real
+  adapter there). Item 1 is therefore **instrumentation + true-restart,
+  pending owner verification**: the 2.9.1 smoke checklist is the
+  settling test, and if the stall recurs the stage-counter line in the
+  Diagnostics Log (and the auto-saved give-up bundle in Exports) names
+  the dead stage.
+- **The desktop layout fixes are verified by CI tests, not by a local
+  render.** WPF cannot run in the build sandbox; `LayoutVerificationTests`
+  execute on Windows CI. The web dashboard fixes (data-anchored window,
+  gauge geometry) WERE exercised locally against the real served page
+  under a Node harness, and their permanent tests are the C# geometry
+  mirror + the CI end-to-end series test.
+- **The dashboard chart-series end-to-end test is CI-only** (loopback
+  HTTP is blocked in the sandbox, like the other dashboard-HTTP tests).
+
+## Resolved in 2.9.1 (no longer limitations)
+
+- **Watchdog restarts that could not recover a stalled pipeline** —
+  the restart reused the same buffer/aggregator/guard/attribution and
+  the same (just-closed) device object, and stop awaited the capture
+  loop without a timeout. The restart is now a true session rebuild
+  (fresh instances, refreshed device list, bounded stop), the watchdog
+  is fed a lifetime counter that cannot freeze at a dead session's
+  total or reset on a rebuild, and give-up auto-saves a diagnostics
+  bundle to Exports.
+- **Web dashboard charts empty under viewer clock skew** — the SPA
+  windowed series against the viewing device's wall clock while
+  samples are stamped on the monitoring host; the window is now
+  anchored to the newest sample, and the window note states the
+  selected window / true in-window count / sample age truthfully.
+- **Web gauge arc outside its frame** — the radius was bounded by the
+  canvas's full height; it is now bounded by the arc's actual stroked
+  bounding box (half-width, space above centre, endpoint drop).
+- **Monitoring page layout collisions/clipping** — header controls
+  and the chart toolbar wrap instead of colliding/clipping; the chart
+  grid scrolls so the gauge row is reachable; the System Status label
+  column is wider and its labels wrap.
+
 ## Resolved in 2.9.0 (no longer limitations)
 
 - **Web dashboard Live Traffic dead on the owner's machine** — the

@@ -32,6 +32,7 @@ namespace GuiPerformanceTests;
 /// are deliberately generous sanity gates for shared CI hardware; the
 /// numbers, not the gates, are the deliverable.
 /// </summary>
+[Collection(AppHostCollectionDefinition.Name)]
 public sealed class RenderingPerformanceTests
 {
     private readonly ITestOutputHelper _output;
@@ -72,19 +73,24 @@ public sealed class RenderingPerformanceTests
         public AppSettings Reset() => Current;
     }
 
-    private static void RunOnSta(Action action)
-    {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+    // v2.9.1 (CI repair): this class used to spin up its OWN STA thread
+    // per test, and one test created `new Application()` when
+    // Application.Current was null. Running in parallel with the
+    // AppHost collection, that raced StaAppHost's one-time
+    // `new App()`: WPF allows ONE Application per AppDomain, so the
+    // loser threw InvalidOperationException — crashing the test host
+    // outright (CI run #148) or killing the host thread before it
+    // signalled readiness, which hung every AppHost test behind it
+    // (runs #144–#146, cancelled after 30–50 minutes). The class now
+    // belongs to the AppHost collection (serialized) and runs on the
+    // shared host like every other WPF test here: one App, one
+    // dispatcher, created exactly once.
+    private static void RunOnSta(Action action) =>
+        StaAppHost.Run(() =>
         {
-            try { action(); }
-            catch (Exception ex) { failure = ex; }
+            action();
+            return true;
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        if (failure is not null) throw failure;
-    }
 
     private static DecodedPacket SyntheticPacket(int i, DateTimeOffset now)
     {
@@ -174,8 +180,8 @@ public sealed class RenderingPerformanceTests
     {
         RunOnSta(() =>
         {
-            var app = Application.Current ?? new Application();
-            Assert.NotNull(app);
+            // The shared StaAppHost guarantees the one real App.
+            Assert.NotNull(Application.Current);
             var throughputChart = new ChartView();
             var processChart = new ChartView();
             var protocolChart = new ChartView();

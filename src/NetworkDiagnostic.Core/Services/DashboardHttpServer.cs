@@ -251,9 +251,21 @@ public sealed class DashboardHttpServer : IDisposable
     {
         while (!ct.IsCancellationRequested && _listener is not null && _listener.IsListening)
         {
+            var listener = _listener;
             HttpListenerContext context;
-            try { context = await _listener.GetContextAsync().WaitAsync(ct); }
-            catch (Exception) when (ct.IsCancellationRequested || _listener is null || !_listener.IsListening) { break; }
+            // v2.9.1 (forensic fix): await the listener task DIRECTLY —
+            // never GetContextAsync().WaitAsync(ct). WaitAsync abandons
+            // the inner task when the token fires; the abandoned task
+            // then faults with ObjectDisposedException (its internal
+            // EndGetContext on the closed listener) and surfaces as an
+            // UNOBSERVED task exception after every stop/start cycle
+            // (the owner's application.log, three times on 2026-11-27:
+            // 00:45:29, 00:48:36, 14:55:14). Every shutdown path in this
+            // class (StopAsync, Dispose) cancels AND closes the
+            // listener, which faults the pending get — the shutdown
+            // filter below observes that exception and breaks the loop.
+            try { context = await listener.GetContextAsync(); }
+            catch (Exception) when (ct.IsCancellationRequested || _listener is null || !listener.IsListening) { break; }
             catch (Exception ex)
             {
                 // v2.3.0 (Task 3): a non-shutdown accept failure used to be
