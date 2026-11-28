@@ -1,5 +1,93 @@
 # Testing
 
+## v2.9.2 local verification (final pass)
+
+Executed at v2.9.2 packaging time with the .NET 10 SDK, same method
+as the releases below (standalone xUnit console runner over the built
+assemblies; GuiAssetTests with the runner copied into the test bin
+directory): **build 0 warnings / 0 errors** (full solution, Release),
+**unit 832/832 pass**, **GUI asset 50/50 pass**, **performance 2/2
+pass**. IntegrationTests are loopback-bound in the sandbox (the
+dashboard-HTTP set is environmental there, as with every release);
+the class that changed for 2.9.2, `UpgradeFrom280Tests`, was run
+locally after its fix: **2/2 pass**. GuiPerformanceTests (incl. the
+new layout/state tests) compile locally and run only on Windows CI.
+
+New 2.9.2 coverage, by bug:
+
+- **Bug 1 (adapter selection / watchdog misdiagnosis):**
+  `CaptureAdapterAndHealthTests` (UnitTests, 12) — the ranker puts a
+  VPN tunnel that owns the default route first, a physical adapter
+  ahead of a route-less VPN and of virtual plumbing, and excludes
+  loopback/down/address-less adapters; the `CaptureHealthClassifier`
+  truth table (Producing / NoTrafficOnAdapter / Silent); a simulated
+  host loop — 600 watchdog ticks on a live loop with a silent adapter
+  — never consults the watchdog (0 restarts, no give-up), while the
+  frozen-loop complement classifies Silent and the watchdog does
+  demand a restart; the stall-window default is 15 s.
+- **Bug 2 (chart smoothing):** `ChartSeriesPreparationTests`
+  (UnitTests, 7) — gap segmentation at 3× the median interval (a 1 h
+  hole in a 5 s series splits; two clusters hours apart are never
+  connected), the regularity gate for smoothing (regular dense =
+  smooth, clustered/irregular = not, < 4 points = not), and the
+  non-negative clamp.
+- **Bug 3 (web charts blank):** `DashboardAssetsTests` pins
+  (GuiAssetTests) — the chart-error surface exists, every chart draw
+  is isolated via `safeDraw`, no silent catch remains, the
+  resize/visibility/nav redraw hooks and the zero-size guard are
+  present, the monitoring state label appears once, and the
+  zero-sample stat cards are guarded. `DashboardChartSeriesEndToEndTests`
+  (IntegrationTests, Windows CI) additionally asserts the page is
+  served `Cache-Control: no-store` with the error surface present.
+  Locally, the shipped page script was also exercised under a Node
+  harness (stubbed DOM/canvas) with the owner's exact snapshot shape
+  (7 samples, avg latency 109.1 ms, stability 86): all eight charts
+  draw and the error bar stays hidden; a poisoned frame (null
+  monitoring section) surfaces the error in the bar with a readable
+  message instead of vanishing.
+- **Bug 4 (multi-target grid):**
+  `LayoutVerificationTests.Monitoring_TargetGridNameAndHostColumnsNeverCollapse`
+  (GuiPerformanceTests, Windows CI) — the Name/Host columns' minimums
+  (90/100 px) and their laid-out widths at 1920×1080 and 1280×720.
+- **Bug 5 (misleading values / buttons):**
+  `LayoutVerificationTests.Monitoring_ZeroSamplesShowDashes_AndButtonsFollowState`
+  (GuiPerformanceTests, Windows CI) — at zero samples the three
+  display texts are "—", the engine buttons' enabled matrix matches
+  the Stopped state exactly, and the multi-target Start/Stop flags
+  flip correctly across Running → Stopped. `DashboardAssetsTests`
+  pin the web stat-card guard.
+- **Upgrade gate:** `UpgradeFrom280Tests` / `UpgradeFrom290Tests`
+  (IntegrationTests) — settings and the v5 database move to 2.9.2
+  untouched; the only default that changed is the stall window
+  (3 → 15 s, Bug 1), and the 2.8.0 gate's expectation was updated to
+  match (see the CI record below).
+
+What CI must prove for 2.9.2 (cannot be proven in the sandbox):
+GuiPerformanceTests incl. the new layout/state tests; the full
+dashboard-HTTP integration set incl. the extended
+`DashboardChartSeriesEndToEndTests`. Bug 1's on-hardware behaviour
+(packets actually flowing behind the owner's VPN) remains owner
+verification only — the 2.9.2 smoke checklist is the settling test.
+
+### Windows CI results for 2.9.2 (runs #153–#154, PR #35)
+
+- Run **#153** (commit b9500123) FAILED in both jobs on exactly one
+  test: `UpgradeFrom280Tests.Upgrade_Settings280Json_Loads_PreservesValues_NewKeysDefault`
+  — expected 3, actual 15. The gate pinned the pre-2.9.2 stall-window
+  default; Bug 1 deliberately raises that default to 15 s, and the
+  gate's expectation was not updated with it. Everything else passed
+  (Windows: UnitTests 832, GuiAssetTests 50, GuiPerformanceTests 45,
+  PerformanceTests 2, IntegrationTests 109/110; Linux: UnitTests 832,
+  IntegrationTests 109/110). No re-run was attempted — the failure is
+  deterministic; the gate was fixed instead.
+- Run **#154** (commit f36ea7b0, the gate fix) is **fully green:
+  1,039 tests, 0 failures** in the Windows job (PerformanceTests 2,
+  UnitTests 832, GuiAssetTests 50, IntegrationTests 110,
+  GuiPerformanceTests 45) and **944 tests, 0 failures** in the Linux
+  job (UnitTests 832, IntegrationTests 110, PerformanceTests 2).
+  A docs-only commit follows this one; its run is verified green
+  before merge, as with prior releases.
+
 ## v2.9.1 local verification (final pass)
 
 Executed at v2.9.1 packaging time with the .NET 10 SDK, same method as
