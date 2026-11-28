@@ -75,8 +75,13 @@ The 24-hour soak was removed from the release brief by the owner on
 has no Windows host, hosted CI runners cap at 6 h and lack the owner's
 network/VPN, and the owner declined to give his laptop a night). In
 its place the owner offered one supervised 15–20 minute live session
-on his machine (Windscribe on, monitoring + capture running, pipeline
-counters and memory observed, diagnostics bundle taken). That session
+on his machine (monitoring + capture running, pipeline counters and
+memory observed, diagnostics bundle taken). The machine stays in its normal
+everyday state for the session (Windscribe on, as it normally is);
+the test does not touch, toggle or configure the VPN in any way —
+it simply runs on the machine as it is, which means the pipeline is
+exercised under the owner's real condition (app behind his VPN, the
+2.9.1 failure scenario) with no VPN state manipulation by the test. That session
 is recorded as exactly what it is — a short supervised live check,
 NOT a soak; long-duration leak/accumulation behaviour remains
 unverified and is listed as such in docs/LIMITATIONS.md.

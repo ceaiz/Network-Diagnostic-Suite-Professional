@@ -715,8 +715,14 @@ why. No entry is left open-ended.
   caps jobs at 6 h and lacks the owner's network/VPN; the owner
   declined a night on his laptop). A single supervised 15–20 minute
   live session on the owner's machine replaces it as a spot check
-  only. **Long-duration behaviour (memory trend over hours, slow
-  accumulation, watchdog behaviour across a full day) is unverified.**
+  only. The machine stays in its normal everyday state for the
+  session (Windscribe on, as it normally is) and the test does not
+  touch, toggle or configure the VPN in any way — so the pipeline
+  is exercised under the owner's real condition (behind his VPN,
+  the 2.9.1 failure scenario) without any VPN manipulation.
+  **Long-duration behaviour
+  (memory trend over hours, slow accumulation, watchdog behaviour
+  across a full day) is unverified.**
 - **§3.5 — destination-enrichment timeouts: cause is protected; ruling
   pending.** Evidence (read-only): the warning "Destination enrichment
   exceeded 10 s and was abandoned for this tick" is emitted by

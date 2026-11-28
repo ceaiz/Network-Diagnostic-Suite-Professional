@@ -63,9 +63,22 @@ public sealed class GaugeRenderBoundsTests
                         && union.Bottom <= canvas.ActualHeight + 0.6,
                 $"arc bounds [{union.Left:0.0},{union.Top:0.0}]-[{union.Right:0.0},{union.Bottom:0.0}] " +
                 $"escape the {canvas.ActualWidth:0}x{canvas.ActualHeight:0} frame");
-            // A real arc, not a sliver: it spans most of the frame width.
-            Assert.True(union.Width >= canvas.ActualWidth * 0.55,
-                $"arc spans only {union.Width:0.0} of {canvas.ActualWidth:0} px — sliver geometry");
+            // A real arc, not a sliver — judged against the MODEL's own
+            // box, not a percentage of the frame width (CI #157: at
+            // 1200x190 the arc is height-bound, so a width percentage
+            // condemned a provably exact render: the measured union
+            // matched GaugeModel's BoxWidth to 0.1 px at both failing
+            // sizes). The §2.3F invariant is that the rendered stroked
+            // box EQUALS the model's box — that fails for slivers AND
+            // for oversize, at any aspect ratio.
+            var expected = NetworkDiagnostic.Core.Presentation.GaugeModel.Compute(
+                canvas.ActualWidth, canvas.ActualHeight, 17);
+            Assert.True(Math.Abs(union.Left - expected.BoxX) <= 2.5
+                        && Math.Abs(union.Top - expected.BoxY) <= 2.5
+                        && Math.Abs(union.Width - expected.BoxWidth) <= 2.5
+                        && Math.Abs(union.Height - expected.BoxHeight) <= 2.5,
+                $"rendered box [{union.Left:0.0},{union.Top:0.0} {union.Width:0.0}x{union.Height:0.0}] " +
+                $"!= model box [{expected.BoxX:0.0},{expected.BoxY:0.0} {expected.BoxWidth:0.0}x{expected.BoxHeight:0.0}]");
             return true;
         });
     }

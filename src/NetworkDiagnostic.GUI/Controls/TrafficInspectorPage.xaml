@@ -25,7 +25,11 @@
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
             <TextBlock Text="{DynamicResource Str.Traffic.Title}" Style="{StaticResource PageTitle}"/>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+            <!-- v3.0.0 (CI layout gate): this header row is ~1,416 px of
+                 fixed content; as a non-wrapping StackPanel it escaped
+                 the page horizontally at every narrower window. It
+                 wraps now, like the Monitoring header (2.9.1 Item 4). -->
+            <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Top">
                 <TextBlock Text="{DynamicResource Str.Traffic.Adapter}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <ComboBox ItemsSource="{Binding AdapterOptions}" SelectedItem="{Binding SelectedAdapterChoice}"
                           Width="300" VerticalContentAlignment="Center"
@@ -54,7 +58,7 @@
                 <Button Command="{Binding ClearBufferCommand}" Content="{DynamicResource Str.Traffic.ClearBuffer}" Margin="4,0,0,0"
                         ToolTip="{DynamicResource Str.Traffic.ClearBufferToolTip}"
                         AutomationProperties.Name="Clear packet buffer"/>
-            </StackPanel>
+            </WrapPanel>
         </DockPanel>
         <local:SectionErrorBanner Grid.Row="1" Message="{Binding SectionError}" CopyCommand="{Binding CopyDiagnosticsCommand}"/>
         <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,0,0,12">

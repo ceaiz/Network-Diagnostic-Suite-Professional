@@ -96,8 +96,17 @@ public sealed class LayoutMatrixTests
         {
             if (element is Button button && button.Content is string text && text.Length > 0)
             {
-                Assert.True(button.ActualWidth >= button.DesiredSize.Width - 1.0,
-                    $"{pageName} [{config}]: button '{text}' clipped — actual {button.ActualWidth:0.0} < desired {button.DesiredSize.Width:0.0}");
+                // DesiredSize INCLUDES the element's margins; ActualWidth
+                // does not. Comparing them raw flags every margined button
+                // by exactly its margin sum (CI #157: 'Start' short by
+                // exactly its 14 px of margin at all six configs, '1m' by
+                // its 2 px, 'Weekly summary' by its 8 px — the constancy
+                // across sizes is the tell). The clip check proper is:
+                // actual content width must cover the desired CONTENT
+                // width (desired minus margins).
+                var contentDesired = button.DesiredSize.Width - button.Margin.Left - button.Margin.Right;
+                Assert.True(button.ActualWidth >= contentDesired - 1.0,
+                    $"{pageName} [{config}]: button '{text}' clipped — actual {button.ActualWidth:0.0} < desired content {contentDesired:0.0}");
             }
             if (element.ActualWidth == 0 || HasGoverningViewport(element, page)) continue;
             var bounds = element.TransformToAncestor(page)

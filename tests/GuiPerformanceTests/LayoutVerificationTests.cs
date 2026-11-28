@@ -143,6 +143,20 @@ public sealed class LayoutVerificationTests
     {
         Host(() => new MonitoringPage(), width, height, page =>
         {
+            // v3.0.0 (CI #157): let layout CONVERGE before asserting.
+            // Star-row sizing is a two-pass process: on the first pass
+            // the ScrollViewer measures its content at the row
+            // minimums (extent = 895 = 4x220 + 3x5 splitters) and only
+            // the arrange pass grows the stars to the offered height
+            // (grid = 922). A live window runs layout until stable;
+            // the detached host must run the same second pass or the
+            // ScrollViewer's cached ExtentHeight lags one pass behind
+            // the grid it actually contains. The assertions below are
+            // unchanged — if the extent still did not cover the gauge
+            // after convergence, this test would still fail.
+            page.Measure(new Size(width, height));
+            page.Arrange(new Rect(0, 0, width, height));
+            page.UpdateLayout();
             var scroll = Named<ScrollViewer>(page, "ChartScroll");
             var grid = Named<Grid>(page, "ChartGrid");
             var gauge = Named<GaugePanelView>(page, "GaugeChart");

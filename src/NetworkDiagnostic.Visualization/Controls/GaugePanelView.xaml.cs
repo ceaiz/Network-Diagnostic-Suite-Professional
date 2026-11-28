@@ -138,9 +138,10 @@ public partial class GaugePanelView : UserControl
     {
         var w = ArcCanvas.ActualWidth;
         var h = ArcCanvas.ActualHeight;
-        ValueText.Text = Value >= 100
-            ? Value.ToString("0", System.Globalization.CultureInfo.CurrentCulture)
-            : Value.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture);
+        // One decimal at every magnitude — the established display
+        // (the owner's 2.9.x screenshots show 188.5, not 189/188);
+        // dropping decimals above 100 silently lost precision.
+        ValueText.Text = Value.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture);
         if (w < 40 || h < 40 || !IsLoaded && w == 0) return;
 
         var arc = GaugeModel.Compute(w, h, StrokeWidth);
