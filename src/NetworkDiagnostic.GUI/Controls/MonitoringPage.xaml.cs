@@ -5,6 +5,7 @@ using System.Windows.Data;
 using System.Windows.Threading;
 using NetworkDiagnostic.Core.Abstractions;
 using NetworkDiagnostic.Core.Options;
+using NetworkDiagnostic.Core.Presentation;
 using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Visualization.Controls;
@@ -21,15 +22,8 @@ public partial class MonitoringPage : UserControl
     public MonitoringPage()
     {
         InitializeComponent();
-        // v2.9.0 (Part 0, item 3): stable chart identities so kind +
-        // range survive navigation (ChartViewStateStore).
-        LatencyChart.StateKey = "Monitoring.Latency";
-        LossChart.StateKey = "Monitoring.Loss";
-        JitterChart.StateKey = "Monitoring.Jitter";
-        DnsChart.StateKey = "Monitoring.Dns";
-        HttpChart.StateKey = "Monitoring.Http";
-        GaugeChart.StateKey = "Monitoring.Gauge";
-        MultiTargetChart.StateKey = "Monitoring.MultiTarget";
+        // v3.0.0: chart identities live in the XAML (StateKey on each
+        // ChartPanelView) so kind + range survive navigation.
         _viewModel = App.GetService<MonitoringViewModel>();
         DataContext = _viewModel;
 
@@ -129,7 +123,7 @@ public partial class MonitoringPage : UserControl
 
     // v2.6.0 (item 11): per-panel chart kinds persisted in
     // AppSettings.MonitoringChartKinds; Line stays the default.
-    private (ChartView Chart, string Key)[] Panels() =>
+    private (ChartPanelView Chart, string Key)[] Panels() =>
         [(LatencyChart, "Latency"), (LossChart, "Loss"), (JitterChart, "Jitter"),
          (DnsChart, "Dns"), (HttpChart, "Http")];
 
@@ -330,57 +324,87 @@ public partial class MonitoringPage : UserControl
 
     private void RenderCharts()
     {
+        // v3.0.0: every chart on this page is fed through the shared
+        // ChartPanel model — the adapters below only translate VM data
+        // into specs (stable ids, palette colours, Unix-second X).
         var vm = _viewModel;
         var latency = vm.LatencySeries.Snapshot();
-        var latencyPoints = ToPoints(latency);
         var lossSnapshot = vm.LossSeries.Snapshot();
-        var lossPoints = ToPoints(lossSnapshot);
-        // v2.8.0 (items 14/15): the latency chart carries the configured
-        // warning threshold as a dashed line, disconnect markers where
-        // packet loss hit 100%, and — in its default Line kind — renders
-        // as the min/avg/max BAND instead of a single bare line. Other
-        // user-selected kinds keep the (now smoothed + gradient-filled)
-        // series rendering, with the same threshold and markers.
         var threshold = LatencyWarningThreshold();
         var disconnects = ChartSeriesMath.ThresholdCrossings(
-                [.. lossPoints.Select(p => new ChartPoint(p.Time, p.Value))], 100)
-            .Select(t => new ChartEventMarker(t, "Disconnect"))
+                ToCorePoints(lossSnapshot), 100)
+            .Select(t => new NetworkDiagnostic.Core.Presentation.ChartMarker(t.ToUnixTimeSeconds(), "Disconnect"))
             .ToList();
-        if (LatencyChart.CurrentKind == ChartKind.Line && latencyPoints.Count >= 2)
+
+        // Latency: min/avg/max band in the default Line kind (the
+        // 2.8.0 behaviour), a plain line in user-selected kinds — the
+        // threshold and disconnect markers ride along either way.
+        LatencyChart.Title = "Internet latency (ms)";
+        if (LatencyChart.CurrentKind == ChartKind.Line && latency.Times.Length >= 2)
         {
-            var band = ChartSeriesMath.BucketBand(
-                [.. latencyPoints.Select(p => new ChartPoint(p.Time, p.Value))], 60);
-            LatencyChart.SetBand("Internet latency (ms)", "ms", band, threshold, disconnects);
+            var band = ChartSeriesMath.BucketBand(ToCorePoints(latency), 60);
+            LatencyChart.Specs =
+            [
+                new ChartSeriesSpec("latency", "Latency", ChartPalette.SeriesHexAt(0), ChartSeriesKind.Band,
+                    band.Select(b => new NetworkDiagnostic.Core.Presentation.ChartPoint(b.Time.ToUnixTimeSeconds(), b.Avg)).ToList(),
+                    band.Select(b => new NetworkDiagnostic.Core.Presentation.ChartPoint(b.Time.ToUnixTimeSeconds(), b.Min)).ToList(),
+                    band.Select(b => new NetworkDiagnostic.Core.Presentation.ChartPoint(b.Time.ToUnixTimeSeconds(), b.Max)).ToList()),
+            ];
         }
         else
         {
-            LatencyChart.SetTimeSeries("Internet latency (ms)", "ms",
-                [new TimeSeries("Latency", latencyPoints)], threshold: threshold, markers: disconnects);
+            LatencyChart.Specs = [LineSpec("latency", "Latency", 0, latency)];
         }
-        LossChart.SetTimeSeries("Packet loss (%)", "%",
-            [new TimeSeries("Loss", lossPoints)], 0, 100);
-        var jitter = vm.JitterSeries.Snapshot();
-        JitterChart.SetTimeSeries("Jitter (ms)", "ms",
-            [new TimeSeries("Jitter", ToPoints(jitter))]);
-        var dns = vm.DnsSeries.Snapshot();
-        DnsChart.SetTimeSeries("DNS response (ms)", "ms",
-            [new TimeSeries("DNS", ToPoints(dns))]);
-        var http = vm.HttpSeries.Snapshot();
-        HttpChart.SetTimeSeries(MonitoringViewModel.HttpSeriesLabel, "ms",
-            [new TimeSeries(MonitoringViewModel.HttpSeriesLabel, ToPoints(http))]);
-        // Gauge panel: current internet latency against a 500 ms scale
-        // (v2.8.0: rendered as the arc gauge with zones).
-        var latestLatency = latency.Values.Length > 0 ? latency.Values[^1] : 0;
-        GaugeChart.SetGauge(
-            Services.LocalizationService.Get("Str.Monitoring.GaugeTitle", "Current latency (gauge)"),
-            "Latency", latestLatency, 500);
-        // v2.8.0 (item 17): combined multi-target overlay — persisted
-        // per-target latency history (seeded by the view model from the
-        // sample store) plus live points, threshold + disconnect markers.
-        MultiTargetChart.SetTimeSeries(
-            Services.LocalizationService.Get("Str.Monitoring.MultiTargetChartTitle", "Multi-target latency (ms)"),
-            "ms", vm.MultiTargetHistory,
-            threshold: threshold, markers: vm.MultiTargetDisconnectMarkers);
+        LatencyChart.Options = new ChartPanelOptions(
+            NonNegativeY: true, Threshold: threshold,
+            ThresholdTitle: threshold is { } t ? "Threshold " + t.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : null,
+            Markers: disconnects);
+
+        LossChart.Title = "Packet loss (%)";
+        LossChart.Specs = [LineSpec("loss", "Loss", 1, lossSnapshot)];
+        LossChart.Options = new ChartPanelOptions(NonNegativeY: true, FixedYMax: 100);
+
+        JitterChart.Title = "Jitter (ms)";
+        JitterChart.Specs = [LineSpec("jitter", "Jitter", 0, vm.JitterSeries.Snapshot())];
+        JitterChart.Options = new ChartPanelOptions(NonNegativeY: true);
+
+        DnsChart.Title = "DNS response (ms)";
+        DnsChart.Specs = [LineSpec("dns", "DNS", 2, vm.DnsSeries.Snapshot())];
+        DnsChart.Options = new ChartPanelOptions(NonNegativeY: true);
+
+        HttpChart.Title = MonitoringViewModel.HttpSeriesLabel;
+        HttpChart.Specs = [LineSpec("http", MonitoringViewModel.HttpSeriesLabel, 3, vm.HttpSeries.Snapshot())];
+        HttpChart.Options = new ChartPanelOptions(NonNegativeY: true);
+
+        // Gauge panel: current internet latency against a 500 ms scale,
+        // drawn by the model-driven GaugePanelView.
+        GaugeChart.Title = Services.LocalizationService.Get("Str.Monitoring.GaugeTitle", "Current latency (gauge)");
+        GaugeChart.Label = "Latency";
+        GaugeChart.Max = 500;
+        GaugeChart.Value = latency.Values.Length > 0 ? latency.Values[^1] : 0;
+
+        // Multi-target overlay: one spec per target history, threshold
+        // + disconnect markers as before.
+        MultiTargetChart.Title = Services.LocalizationService.Get(
+            "Str.Monitoring.MultiTargetChartTitle", "Multi-target latency (ms)");
+        var mtSpecs = new List<ChartSeriesSpec>();
+        var history = vm.MultiTargetHistory;
+        for (var i = 0; i < history.Count; i++)
+        {
+            var series = history[i];
+            mtSpecs.Add(new ChartSeriesSpec(
+                "mt-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                series.Label, ChartPalette.SeriesHexAt(i), ChartSeriesKind.Line,
+                series.Points.Select(p => new NetworkDiagnostic.Core.Presentation.ChartPoint(
+                    p.Time.ToUnixTimeSeconds(), p.Value)).ToList()));
+        }
+        MultiTargetChart.Specs = mtSpecs;
+        MultiTargetChart.Options = new ChartPanelOptions(
+            NonNegativeY: true, Threshold: threshold,
+            ThresholdTitle: threshold is { } mt ? "Threshold " + mt.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : null,
+            Markers: vm.MultiTargetDisconnectMarkers
+                .Select(m => new NetworkDiagnostic.Core.Presentation.ChartMarker(m.Time.ToUnixTimeSeconds(), m.Label))
+                .ToList());
     }
 
     /// <summary>The configured latency warning threshold for the chart
@@ -391,11 +415,18 @@ public partial class MonitoringPage : UserControl
         catch (InvalidOperationException) { return null; }
     }
 
-    private static List<TimePoint> ToPoints((DateTimeOffset[] Times, double[] Values) snapshot)
+    private static List<NetworkDiagnostic.Core.Statistics.ChartPoint> ToCorePoints(
+        (DateTimeOffset[] Times, double[] Values) snapshot)
     {
-        var points = new List<TimePoint>(snapshot.Times.Length);
+        var points = new List<NetworkDiagnostic.Core.Statistics.ChartPoint>(snapshot.Times.Length);
         for (var i = 0; i < snapshot.Times.Length; i++)
-            points.Add(new TimePoint(snapshot.Times[i], snapshot.Values[i]));
+            points.Add(new NetworkDiagnostic.Core.Statistics.ChartPoint(snapshot.Times[i], snapshot.Values[i]));
         return points;
     }
+
+    private static ChartSeriesSpec LineSpec(string id, string title, int colorIndex,
+        (DateTimeOffset[] Times, double[] Values) snapshot) =>
+        new(id, title, ChartPalette.SeriesHexAt(colorIndex), ChartSeriesKind.Line,
+            ToCorePoints(snapshot).Select(p => new NetworkDiagnostic.Core.Presentation.ChartPoint(
+                p.Time.ToUnixTimeSeconds(), p.Value)).ToList());
 }

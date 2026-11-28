@@ -29,9 +29,8 @@ public sealed class ChartPanelViewTests
         });
     }
 
-    private static ChartPanelModel SampleModel()
-        => ChartPanelModel.Build(new[]
-        {
+    private static ChartSeriesSpec[] SampleSpecs() =>
+        [
             new ChartSeriesSpec("lat", "Latency", "#5B9BD5", ChartSeriesKind.Line,
                 Enumerable.Range(0, 20).Select(i => new ChartPoint(i * 5, 20 + i % 5)).ToList()),
             new ChartSeriesSpec("loss", "Loss", "#D95757", ChartSeriesKind.Area,
@@ -39,14 +38,15 @@ public sealed class ChartPanelViewTests
             // A duplicate Id from the adapter must collapse (model §2.3A).
             new ChartSeriesSpec("lat", "Latency", "#5B9BD5", ChartSeriesKind.Line,
                 Enumerable.Range(0, 20).Select(i => new ChartPoint(i * 5, 99.0)).ToList()),
-        }, new ChartPanelOptions(NonNegativeY: true));
+        ];
 
     [Fact]
     public void Legend_shows_each_series_exactly_once()
     {
         Host(900, 320, view =>
         {
-            view.Model = SampleModel();
+            view.Options = new ChartPanelOptions(NonNegativeY: true);
+            view.Specs = SampleSpecs();
             var legend = Assert.IsType<WrapPanel>(
                 view.FindName("LegendPanel"));
             Assert.Equal(2, legend.Children.Count);
@@ -64,11 +64,11 @@ public sealed class ChartPanelViewTests
         Host(900, 320, view =>
         {
             view.EmptyMessage = "No samples yet";
-            view.Model = ChartPanelModel.Build(new[]
-            {
+            view.Specs =
+            [
                 new ChartSeriesSpec("lat", "Latency", "#5B9BD5", ChartSeriesKind.Line,
                     [new ChartPoint(0, null)]),
-            });
+            ];
             var empty = Assert.IsType<TextBlock>(view.FindName("EmptyText"));
             Assert.Equal(Visibility.Visible, empty.Visibility);
             Assert.Equal("No samples yet", empty.Text);

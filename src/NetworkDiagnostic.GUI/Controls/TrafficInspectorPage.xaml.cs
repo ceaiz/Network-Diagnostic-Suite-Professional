@@ -1,10 +1,10 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using NetworkDiagnostic.Core.Presentation;
 using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.GUI.Services;
 using NetworkDiagnostic.GUI.ViewModels;
-using NetworkDiagnostic.Visualization.Controls;
 
 namespace NetworkDiagnostic.GUI.Controls;
 
@@ -16,14 +16,8 @@ public partial class TrafficInspectorPage : UserControl
     public TrafficInspectorPage()
     {
         InitializeComponent();
-        // v2.9.0 (Part 0, item 3): stable chart identities (see
-        // ChartViewStateStore) so kind + range survive navigation.
-        ThroughputChart.StateKey = "Inspector.Throughput";
-        ProcessChart.StateKey = "Inspector.Process";
-        ProtocolChart.StateKey = "Inspector.Protocol";
-        DestinationChart.StateKey = "Inspector.Destination";
-        CountryChart.StateKey = "Inspector.Country";
-        HeatmapChart.StateKey = "Inspector.Heatmap";
+        // v3.0.0: the time charts carry their StateKey in XAML; the
+        // donut / category / heatmap panels have no kind to persist.
         _viewModel = App.GetService<TrafficInspectorViewModel>();
         DataContext = _viewModel;
 
@@ -81,49 +75,77 @@ public partial class TrafficInspectorPage : UserControl
 
     private void RenderCharts()
     {
+        // v3.0.0: all six analytics charts are fed through the shared
+        // ChartPanel family — adapters only translate VM data to specs.
         var vm = _viewModel;
-        var inPoints = new List<TimePoint>(vm.Throughput.Count);
-        var outPoints = new List<TimePoint>(vm.Throughput.Count);
-        foreach (var bucket in vm.Throughput)
+        var bytesUnit = LocalizationService.Get("Str.Vm.Traffic.UnitBytesPerSec", "bytes/s");
+
+        ThroughputChart.Title = LocalizationService.Get("Str.Vm.Traffic.ThroughputTitle", "Throughput (bytes/s)");
+        ThroughputChart.YAxisLabel = bytesUnit;
+        ThroughputChart.Specs =
+        [
+            new ChartSeriesSpec("inbound",
+                LocalizationService.Get("Str.Vm.Traffic.InSeries", "Inbound"),
+                ChartPalette.SeriesHexAt(0), ChartSeriesKind.Line,
+                vm.Throughput.Select(b => new NetworkDiagnostic.Core.Presentation.ChartPoint(
+                    b.Timestamp.ToUnixTimeSeconds(), b.InBytes)).ToList()),
+            new ChartSeriesSpec("outbound",
+                LocalizationService.Get("Str.Vm.Traffic.OutSeries", "Outbound"),
+                ChartPalette.SeriesHexAt(1), ChartSeriesKind.Line,
+                vm.Throughput.Select(b => new NetworkDiagnostic.Core.Presentation.ChartPoint(
+                    b.Timestamp.ToUnixTimeSeconds(), b.OutBytes)).ToList()),
+        ];
+        ThroughputChart.Options = new ChartPanelOptions(NonNegativeY: true);
+
+        ProcessChart.Title = LocalizationService.Get("Str.Vm.Traffic.ProcessTitle", "Per-process traffic (bytes/s)");
+        ProcessChart.YAxisLabel = bytesUnit;
+        var processSpecs = new List<ChartSeriesSpec>();
+        for (var i = 0; i < vm.ProcessSeries.Count; i++)
         {
-            inPoints.Add(new TimePoint(bucket.Timestamp, bucket.InBytes));
-            outPoints.Add(new TimePoint(bucket.Timestamp, bucket.OutBytes));
+            var series = vm.ProcessSeries[i];
+            processSpecs.Add(new ChartSeriesSpec(
+                "proc-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                series.Label, ChartPalette.SeriesHexAt(i), ChartSeriesKind.Line,
+                series.Points.Select(p => new NetworkDiagnostic.Core.Presentation.ChartPoint(
+                    p.Time.ToUnixTimeSeconds(), p.Value)).ToList()));
         }
-        ThroughputChart.SetTimeSeries(
-            LocalizationService.Get("Str.Vm.Traffic.ThroughputTitle", "Throughput (bytes/s)"),
-            LocalizationService.Get("Str.Vm.Traffic.UnitBytesPerSec", "bytes/s"),
-            [
-                new TimeSeries(LocalizationService.Get("Str.Vm.Traffic.InSeries", "Inbound"), inPoints),
-                new TimeSeries(LocalizationService.Get("Str.Vm.Traffic.OutSeries", "Outbound"), outPoints)
-            ]);
-        ProcessChart.SetTimeSeries(
-            LocalizationService.Get("Str.Vm.Traffic.ProcessTitle", "Per-process traffic (bytes/s)"),
-            LocalizationService.Get("Str.Vm.Traffic.UnitBytesPerSec", "bytes/s"),
-            vm.ProcessSeries);
-        // v2.4.0: protocol share is a donut (ChartView.SetPie), per the brief;
-        // the VM's ProtocolBars rows are (label, bytes) pairs either way.
-        ProtocolChart.SetPie(
-            LocalizationService.Get("Str.Vm.Traffic.ProtocolTitle", "Protocol share (bytes)"),
-            vm.ProtocolBars);
-        DestinationChart.SetBars(
-            LocalizationService.Get("Str.Vm.Traffic.DestinationsTitle", "Top destinations (bytes)"),
-            LocalizationService.Get("Str.Vm.Traffic.UnitBytes", "bytes"),
-            vm.DestinationBars);
-        // v2.8.0 (item 18): GeoIP destination map as a stylized country
-        // bar-map — bytes per destination country, from the same DB-IP
-        // lite aggregation as the enriched destination rows.
-        CountryChart.SetBars(
-            LocalizationService.Get("Str.Vm.Traffic.CountryTitle", "Traffic by destination country (bytes)"),
-            LocalizationService.Get("Str.Vm.Traffic.UnitBytes", "bytes"),
-            vm.CountryBars);
-        // v2.8.0 (item 16): traffic heatmap — session throughput summed
-        // into hour-of-day × day cells (shared ChartSeriesMath.Heatmap).
+        ProcessChart.Specs = processSpecs;
+        ProcessChart.Options = new ChartPanelOptions(NonNegativeY: true);
+
+        // Protocol share: the model-driven donut (labels cannot collide).
+        ProtocolChart.Title = LocalizationService.Get("Str.Vm.Traffic.ProtocolTitle", "Protocol share (bytes)");
+        ProtocolChart.Slices = vm.ProtocolBars
+            .Select((bar, i) => new DonutSliceSpec(bar.Label, bar.Value, ChartPalette.SeriesHexAt(i)))
+            .ToList();
+
+        // Top destinations / countries: category bars on the shared
+        // model (X = category index; the view's axis plan keeps the
+        // labels readable — §2.3D).
+        DestinationChart.Title = LocalizationService.Get("Str.Vm.Traffic.DestinationsTitle", "Top destinations (bytes)");
+        DestinationChart.YAxisLabel = LocalizationService.Get("Str.Vm.Traffic.UnitBytes", "bytes");
+        DestinationChart.Specs = [CategorySpec("destinations", vm.DestinationBars)];
+        DestinationChart.Options = new ChartPanelOptions(
+            NonNegativeY: true, Categories: vm.DestinationBars.Select(b => b.Label).ToList());
+
+        CountryChart.Title = LocalizationService.Get("Str.Vm.Traffic.CountryTitle", "Traffic by destination country (bytes)");
+        CountryChart.YAxisLabel = LocalizationService.Get("Str.Vm.Traffic.UnitBytes", "bytes");
+        CountryChart.Specs = [CategorySpec("countries", vm.CountryBars)];
+        CountryChart.Options = new ChartPanelOptions(
+            NonNegativeY: true, Categories: vm.CountryBars.Select(b => b.Label).ToList());
+
+        // Traffic heatmap — session throughput summed into hour-of-day
+        // × day cells (shared ChartSeriesMath.Heatmap, unchanged).
         var heatPoints = vm.ThroughputHistory
-            .Select(b => new ChartPoint(b.Timestamp, b.InBytes + b.OutBytes))
+            .Select(b => new NetworkDiagnostic.Core.Statistics.ChartPoint(b.Timestamp, b.InBytes + b.OutBytes))
             .ToList();
         var (heatValues, heatLabels) = ChartSeriesMath.Heatmap(heatPoints, days: 7);
-        HeatmapChart.SetHeatmap(
-            LocalizationService.Get("Str.Vm.Traffic.HeatmapTitle", "Traffic heatmap (bytes by hour of day)"),
-            heatValues, heatLabels);
+        HeatmapChart.Title = LocalizationService.Get("Str.Vm.Traffic.HeatmapTitle", "Traffic heatmap (bytes by hour of day)");
+        HeatmapChart.Values = heatValues;
+        HeatmapChart.RowLabels = heatLabels;
+        return;
+
+        static ChartSeriesSpec CategorySpec(string id, IReadOnlyList<(string Label, double Value)> bars) =>
+            new(id, id, ChartPalette.SeriesHexAt(0), ChartSeriesKind.Line,
+                bars.Select((bar, i) => new NetworkDiagnostic.Core.Presentation.ChartPoint(i, bar.Value)).ToList());
     }
 }

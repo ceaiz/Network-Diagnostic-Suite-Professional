@@ -64,6 +64,22 @@ public partial class GaugePanelView : UserControl
         set => SetValue(MaxProperty, value);
     }
 
+    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
+        nameof(Title), typeof(string), typeof(GaugePanelView),
+        new PropertyMetadata(null, (d, e) =>
+        {
+            var view = (GaugePanelView)d;
+            view.TitleText.Text = (string?)e.NewValue ?? string.Empty;
+            view.TitleText.Visibility = string.IsNullOrEmpty((string?)e.NewValue) ? Visibility.Collapsed : Visibility.Visible;
+        }));
+
+    /// <summary>Panel title shown above the gauge.</summary>
+    public string? Title
+    {
+        get => (string?)GetValue(TitleProperty);
+        set => SetValue(TitleProperty, value);
+    }
+
     public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(
         nameof(Label), typeof(string), typeof(GaugePanelView),
         new PropertyMetadata(null, (d, e) => ((GaugePanelView)d).LabelText.Text = (string?)e.NewValue ?? string.Empty));
@@ -77,10 +93,33 @@ public partial class GaugePanelView : UserControl
     /// <summary>True for scores where higher is better (stability): the zone colours invert.</summary>
     public bool Invert { get; set; }
 
+
+    /// <summary>How many times this panel has rendered (performance-budget tests).</summary>
+    public int RenderCount { get; private set; }
+
+    /// <summary>Total time spent rendering on this panel (performance-budget tests).</summary>
+    public TimeSpan TotalRenderDuration { get; private set; }
+
+    /// <summary>Duration of the most recent render (performance-budget tests).</summary>
+    public TimeSpan LastRenderDuration { get; private set; }
+
     private void Render()
     {
-        var w = ActualWidth;
-        var h = ActualHeight;
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        try { RenderCore(); }
+        finally
+        {
+            started.Stop();
+            RenderCount++;
+            LastRenderDuration = started.Elapsed;
+            TotalRenderDuration += started.Elapsed;
+        }
+    }
+
+    private void RenderCore()
+    {
+        var w = ArcCanvas.ActualWidth;
+        var h = ArcCanvas.ActualHeight;
         ValueText.Text = Value >= 100
             ? Value.ToString("0", System.Globalization.CultureInfo.CurrentCulture)
             : Value.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture);

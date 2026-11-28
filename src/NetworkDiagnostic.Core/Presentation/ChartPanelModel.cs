@@ -45,7 +45,14 @@ public sealed record ChartSeriesSpec(
 public sealed record ChartPanelOptions(
     bool NonNegativeY = false,
     bool AllowSmoothing = true,
-    double? FixedYMax = null);
+    double? FixedYMax = null,
+    double? Threshold = null,
+    string? ThresholdTitle = null,
+    IReadOnlyList<ChartMarker>? Markers = null,
+    IReadOnlyList<string>? Categories = null);
+
+/// <summary>A vertical event marker on the time axis (e.g. a disconnect).</summary>
+public sealed record ChartMarker(double X, string Label);
 
 /// <summary>One unbroken run of render points (post-smoothing, post-clamp).</summary>
 public sealed record ChartSegment(
@@ -64,7 +71,7 @@ public sealed record ChartRenderSeries(
     IReadOnlyList<ChartSegment> Segments);
 
 /// <summary>One legend entry — exactly one per render series, by construction.</summary>
-public sealed record ChartLegendEntry(string SeriesId, string Title, string ColorHex);
+public sealed record ChartLegendEntry(string SeriesId, string Title, string ColorHex, bool IsThreshold = false);
 
 /// <summary>The built chart: render series, legend, axis ranges, empty state.</summary>
 public sealed record ChartPanelModel(
@@ -76,6 +83,15 @@ public sealed record ChartPanelModel(
     double YMax,
     bool IsEmpty)
 {
+    /// <summary>Optional threshold line value (drawn dashed, listed once in the legend).</summary>
+    public double? Threshold { get; init; }
+
+    /// <summary>Optional vertical event markers (disconnects etc.).</summary>
+    public IReadOnlyList<ChartMarker> Markers { get; init; } = [];
+
+    /// <summary>Category labels when the X axis is categorical (bars); X values are then indices.</summary>
+    public IReadOnlyList<string>? Categories { get; init; }
+
     /// <summary>Gap rule (§2.3C): an interval wider than this multiple of the median interval is a break.</summary>
     public const double GapFactor = 3.0;
 
@@ -150,8 +166,15 @@ public sealed record ChartPanelModel(
             series.Add(new ChartRenderSeries(spec.Id, spec.Title, spec.ColorHex, spec.Kind, spec.Unit, segments));
             legend.Add(new ChartLegendEntry(spec.Id, spec.Title, spec.ColorHex));
         }
+        if (options.Threshold is { } threshold)
+            legend.Add(new ChartLegendEntry("__threshold", options.ThresholdTitle ?? "Threshold", "#D95757", IsThreshold: true));
 
-        return new ChartPanelModel(series, legend, axisXMin, axisXMax, axisYMin, axisYMax, !hasData);
+        return new ChartPanelModel(series, legend, axisXMin, axisXMax, axisYMin, axisYMax, !hasData)
+        {
+            Threshold = options.Threshold,
+            Markers = options.Markers ?? [],
+            Categories = options.Categories,
+        };
     }
 
     private static List<ChartSegment> BuildSegments(ChartSeriesSpec spec, ChartPanelOptions options, double axisYMin, double axisYMax)

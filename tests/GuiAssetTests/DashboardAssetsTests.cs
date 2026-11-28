@@ -172,6 +172,22 @@ public sealed class DashboardAssetsTests
     }
 
     [Fact]
+    public void Html_LineChartsDrawThroughTheSharedModel_NotLegacySmoothing()
+    {
+        // v3.0.0 (Stage B): both web line-chart paths stroke the shared
+        // model's emitted points (CP.segments + CP.emit via cpStroke /
+        // cpFill), drawMulti dedupes series identity through CP, and
+        // the retired midpoint-quadratic smoother is gone for good.
+        var html = DashboardAssets.Html;
+        Assert.Contains("function cpStroke(ctx, points, X, Y)", html, StringComparison.Ordinal);
+        Assert.Contains("function cpFill(ctx, points, X, Y, baseY)", html, StringComparison.Ordinal);
+        Assert.Contains("CP.dedupe(seriesList.map(", html, StringComparison.Ordinal);
+        Assert.Contains("cpStroke(ctx, s.points, X, Y)", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("function smoothPath(", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("smoothPath(ctx", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Html_ChartFailuresAreSurfaced_NeverSwallowed()
     {
         // v2.9.2 (Bug 3): two releases shipped "stats live, charts

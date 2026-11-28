@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Threading;
+using NetworkDiagnostic.Core.Presentation;
 using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.Visualization.Controls;
 using Xunit;
@@ -10,31 +10,13 @@ using Xunit.Abstractions;
 namespace GuiPerformanceTests;
 
 /// <summary>
-/// v2.9.0 (Part 0, item 2): the multi-section load budget. The owner's
-/// report: running several sections at once made the app heavy with
-/// multi-second delays. The structural causes fixed in Part 0 are
-/// (a) hidden sections doing full UI-thread rebuild work every tick —
-/// now gated by each view model's IsViewActive, with pages unloaded on
-/// navigation so their timers stop — and (b) unbudgeted chart rendering
-/// (full Plot.Clear + rebuild + an animation timer per chart, every
-/// tick). This test is the standing CI gate for (b): ALL THIRTEEN charts
-/// of the two heavy sections (7 Monitoring + 6 Inspector) render real
-/// data in one window, every pass, and the per-pass cost must stay
-/// inside the same p95 &lt; 250 ms budget the single-section chart tests
-/// use — with the per-chart render statistics (ChartView.RenderCount /
-/// TotalRenderDuration, new in v2.9.0) proving the measurement is real.
-/// Runs on Windows CI (WPF); it cannot run in the Linux sandbox.
-///
-/// MEASUREMENT NOTE (first CI run, #137): the pass cost is the SUM of
-/// the charts' own recorded render durations for that pass, NOT the
-/// dispatcher wall time. Wall time measures the wrong quantity here:
-/// a same-shape update starts ChartView's fixed ~180 ms animation
-/// (a Render-priority DispatcherTimer), and Pump() cannot drain to
-/// Background priority until every animation frame has played out —
-/// run #137 showed avg 293.77 ms wall per pass while the thirteen
-/// charts' recorded render work totalled ~24 ms per pass. The budget
-/// governs rendering cost; the animation's duration is a fixed visual
-/// effect (and is itself budgeted off under load, Part 0 item 2).
+/// v3.0.0 port of the 2.8 multi-section budget: ALL sections' charts on
+/// screen together (the app's real simultaneous load) must render a
+/// full pass inside the budget. The panels are the production
+/// ChartPanel family now (10 ChartPanelViews incl. the gauge-host and
+/// category panels, a GaugePanelView, a DonutPanelView and a
+/// HeatmapPanelView); the sample is the sum of the panels' own
+/// recorded render durations, as in RenderingPerformanceTests.
 /// </summary>
 [Collection(AppHostCollectionDefinition.Name)]
 public sealed class MultiSectionBudgetTests
@@ -49,13 +31,19 @@ public sealed class MultiSectionBudgetTests
         StaAppHost.Run(() =>
         {
             var panel = new WrapPanel();
-            var charts = new List<ChartView>();
-            for (var i = 0; i < 13; i++)
+            var charts = new List<ChartPanelView>();
+            for (var i = 0; i < 10; i++)
             {
-                var chart = new ChartView { Width = 420, Height = 240 };
+                var chart = new ChartPanelView { Width = 420, Height = 240, TimeAxis = i != 9 };
                 charts.Add(chart);
                 panel.Children.Add(chart);
             }
+            var gauge = new GaugePanelView { Width = 420, Height = 240 };
+            var donut = new DonutPanelView { Width = 420, Height = 240 };
+            var heat = new HeatmapPanelView { Width = 420, Height = 240 };
+            panel.Children.Add(gauge);
+            panel.Children.Add(donut);
+            panel.Children.Add(heat);
             var window = new Window
             {
                 Content = panel,
@@ -68,47 +56,74 @@ public sealed class MultiSectionBudgetTests
             Pump();
 
             var baseTime = DateTimeOffset.UtcNow.AddMinutes(-10);
-            List<TimeSeries> Series(int seed, int count, int points) =>
-                Enumerable.Range(0, count).Select(s => new TimeSeries($"s{s}",
-                    Enumerable.Range(0, points).Select(i =>
-                        new TimePoint(baseTime.AddSeconds(i * 5), 40 + ((i + seed + s * 3) % 9) * 7)).ToList())).ToList();
+            List<ChartSeriesSpec> Series(int seed, int count, int points) =>
+                Enumerable.Range(0, count).Select(sIdx => new ChartSeriesSpec(
+                    $"s{sIdx}", $"s{sIdx}", ChartPalette.SeriesHexAt(sIdx), ChartSeriesKind.Line,
+                    Enumerable.Range(0, points).Select(i => new NetworkDiagnostic.Core.Presentation.ChartPoint(
+                        baseTime.AddSeconds(i * 5).ToUnixTimeSeconds(), 40 + ((i + seed + sIdx * 3) % 9) * 7)).ToList())).ToList();
 
             void RenderAll(int shift)
             {
-                // Monitoring-style panels: latency/loss/jitter/dns/http
-                // lines, a gauge, and the multi-target overlay.
                 for (var i = 0; i < 5; i++)
-                    charts[i].SetTimeSeries($"m{i}", "ms", Series(shift + i, 2, 120));
-                charts[5].SetGauge("Quality", "%", 82 + shift % 5, 100);
-                charts[6].SetTimeSeries("overlay", "ms", Series(shift, 6, 120));
-                // Inspector-style panels: throughput, per-process, and
-                // bar/pie/destination/country/heatmap content.
-                charts[7].SetTimeSeries("tput", "B/s", Series(shift, 2, 120));
-                charts[8].SetTimeSeries("proc", "B/s", Series(shift, 5, 120));
-                charts[9].SetPie("proto", [("Https", 5200), ("Dns", 320), ("Http", 840)]);
-                charts[10].SetBars("dest", "bytes", Enumerable.Range(0, 10).Select(i => ($"93.184.216.{i + 1}", (double)(1000 - i * 70))).ToList());
-                charts[11].SetBars("country", "bytes", [("US", 900.0), ("DE", 400.0), ("IR", 250.0)]);
-                charts[12].SetHeatmap("heat",
-                    new double[7, 24],
-                    Enumerable.Range(0, 7).Select(d => $"d{d}").ToList());
+                {
+                    charts[i].Title = $"m{i}";
+                    charts[i].Specs = Series(shift + i, 2, 120);
+                }
+                charts[5].Title = "overlay";
+                charts[5].Specs = Series(shift, 6, 120);
+                charts[6].Title = "tput";
+                charts[6].Specs = Series(shift, 2, 120);
+                charts[7].Title = "proc";
+                charts[7].Specs = Series(shift, 5, 120);
+                var dest = Enumerable.Range(0, 10).Select(i => ($"93.184.216.{i + 1}", (double)(1000 - i * 70))).ToList();
+                charts[8].Title = "dest";
+                charts[8].Specs =
+                [
+                    new ChartSeriesSpec("dest", "dest", ChartPalette.SeriesHexAt(0), ChartSeriesKind.Line,
+                        dest.Select((b, i) => new NetworkDiagnostic.Core.Presentation.ChartPoint(i, b.Item2)).ToList()),
+                ];
+                charts[8].Options = new ChartPanelOptions(
+                    NonNegativeY: true, Categories: dest.Select(b => b.Item1).ToList());
+                var countries = new List<(string, double)> { ("US", 900), ("DE", 400), ("IR", 250) };
+                charts[9].Title = "country";
+                charts[9].Specs =
+                [
+                    new ChartSeriesSpec("countries", "countries", ChartPalette.SeriesHexAt(0), ChartSeriesKind.Line,
+                        countries.Select((b, i) => new NetworkDiagnostic.Core.Presentation.ChartPoint(i, b.Item2)).ToList()),
+                ];
+                charts[9].Options = new ChartPanelOptions(
+                    NonNegativeY: true, Categories: countries.Select(b => b.Item1).ToList());
+                gauge.Title = "Quality";
+                gauge.Label = "%";
+                gauge.Max = 100;
+                gauge.Value = 82 + shift % 5;
+                donut.Title = "proto";
+                donut.Slices = new List<(string, double)> { ("Https", 5200), ("Dns", 320), ("Http", 840) }
+                    .Select((x, i) => new DonutSliceSpec(x.Item1, x.Item2, ChartPalette.SeriesHexAt(i))).ToList();
+                heat.Title = "heat";
+                heat.Values = new double[7, 24];
+                heat.RowLabels = Enumerable.Range(0, 7).Select(d => $"d{d}").ToList();
             }
 
-            RenderAll(0); // warm-up: fonts, plot init, first-render costs
+            double PanelsTotal() => charts.Sum(c => c.TotalRenderDuration.TotalMilliseconds)
+                + gauge.TotalRenderDuration.TotalMilliseconds
+                + donut.TotalRenderDuration.TotalMilliseconds
+                + heat.TotalRenderDuration.TotalMilliseconds;
+
+            RenderAll(0); // warm-up
             Pump();
 
             var samples = new List<double>();
             var wallSamples = new List<double>();
             for (var iteration = 1; iteration <= 20; iteration++)
             {
-                var renderBefore = charts.Sum(c => c.TotalRenderDuration.TotalMilliseconds);
+                var renderBefore = PanelsTotal();
                 var watch = Stopwatch.StartNew();
                 RenderAll(iteration);
                 Pump();
                 watch.Stop();
                 wallSamples.Add(watch.Elapsed.TotalMilliseconds);
-                // Every render this pass caused (initial + animation
-                // steps + coalesced throttles), in render milliseconds.
-                samples.Add(charts.Sum(c => c.TotalRenderDuration.TotalMilliseconds) - renderBefore);
+                samples.Add(PanelsTotal() - renderBefore);
             }
             window.Close();
 
@@ -116,8 +131,8 @@ public sealed class MultiSectionBudgetTests
             var avg = samples.Average();
             var p95 = samples[Math.Min(samples.Count - 1, (int)Math.Ceiling(samples.Count * 0.95) - 1)];
             _output.WriteLine(
-                $"MULTI-SECTION RENDER (13 charts/pass): avg {avg:F2} ms, p95 {p95:F2} ms over {samples.Count} passes " +
-                $"(dispatcher wall avg {wallSamples.Average():F2} ms — includes the fixed animation playback, see class note)");
+                $"MULTI-SECTION RENDER (13 panels/pass): avg {avg:F2} ms, p95 {p95:F2} ms over {samples.Count} passes " +
+                $"(dispatcher wall avg {wallSamples.Average():F2} ms)");
             foreach (var chart in charts)
                 _output.WriteLine(
                     $"  chart renders={chart.RenderCount}, total={chart.TotalRenderDuration.TotalMilliseconds:F1} ms, last={chart.LastRenderDuration.TotalMilliseconds:F2} ms");
@@ -129,9 +144,10 @@ public sealed class MultiSectionBudgetTests
 
     private static void Pump()
     {
-        var frame = new DispatcherFrame();
-        Dispatcher.CurrentDispatcher.BeginInvoke(
-            DispatcherPriority.Background, new Action(() => frame.Continue = false));
-        Dispatcher.PushFrame(frame);
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Background,
+            new Action(() => frame.Continue = false));
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
     }
 }

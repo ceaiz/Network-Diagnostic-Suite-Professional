@@ -145,7 +145,7 @@ public sealed class LayoutVerificationTests
         {
             var scroll = Named<ScrollViewer>(page, "ChartScroll");
             var grid = Named<Grid>(page, "ChartGrid");
-            var gauge = Named<ChartView>(page, "GaugeChart");
+            var gauge = Named<GaugePanelView>(page, "GaugeChart");
             // The gauge sits fully inside the chart grid (no internal
             // overflow past the grid's own bottom)…
             var gaugeInGrid = BoundsOf(gauge, grid);

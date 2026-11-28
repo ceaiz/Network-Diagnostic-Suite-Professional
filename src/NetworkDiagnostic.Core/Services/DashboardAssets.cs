@@ -340,21 +340,13 @@ const chartArgs = {};
 // --- v2.8.0 (Part D/E): the shared design language, web side ---------------
 // PAL / HEAT are Core ChartPalette's series + heat-ramp values (pinned by
 // GuiAssetTests against the C# source, so desktop and web cannot drift).
-// The drawing algorithms mirror ChartSeriesMath: midpoint-quadratic
-// smoothing (the canvas counterpart of the desktop spline), bucket
-// min/avg/max banding, threshold crossings, sparkline normalization.
+// The drawing algorithms mirror ChartSeriesMath: bucket min/avg/max
+// banding, threshold crossings, sparkline normalization — and, since
+// v3.0.0, all line smoothing/segmentation comes from the shared
+// ChartPanel model (CP.emit / CP.segments below).
 const PAL = ["#5B9BD5", "#D95757", "#37B26C", "#D9A13B", "#9B6FD0", "#4EC9D4"];
 const HEAT = ["#172130", "#1D4E6B", "#2E7D9E", "#37B26C", "#D9A13B", "#D95757"];
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-function smoothPath(ctx, points, X, Y){
-  if(!points.length) return;
-  ctx.moveTo(X(points[0].t), Y(points[0].v));
-  for(let i = 1; i < points.length; i++){
-    const xc = (X(points[i-1].t) + X(points[i].t)) / 2, yc = (Y(points[i-1].v) + Y(points[i].v)) / 2;
-    ctx.quadraticCurveTo(X(points[i-1].t), Y(points[i-1].v), xc, yc);
-  }
-  ctx.lineTo(X(points[points.length-1].t), Y(points[points.length-1].v));
-}
 function bucketBand(points, buckets){
   if(points.length <= buckets) return points.map(p => ({ t: p.t, min: p.v, avg: p.v, max: p.v }));
   const t0 = points[0].t, span = (points[points.length-1].t - t0) || 1, out = [];
@@ -393,6 +385,9 @@ const multiGeom = {};
 function drawMulti(canvas, seriesList, opts){
   if(!canvasUsable(canvas)) return;
   opts = opts || {};
+  // v3.0.0: series identity comes from the shared model — duplicate
+  // ids (labels) render once, in first-seen order.
+  seriesList = CP.dedupe(seriesList.map(sx => ({ ...sx, id: sx.id ?? sx.label })));
   chartArgs[canvas.id] = { multi: seriesList, opts };
   const { ctx, w, h } = setupCanvas(canvas);
   ctx.fillStyle = cssVar("--text2"); ctx.strokeStyle = cssVar("--grid"); ctx.lineWidth = 1;
@@ -420,24 +415,12 @@ function drawMulti(canvas, seriesList, opts){
   }
   seriesList.forEach((s, si) => {
     const color = s.color || PAL[si % PAL.length];
-    let seg = [];
-    const flush = () => {
-      if(seg.length > 1){
-        if(si === 0){
-          const grad = ctx.createLinearGradient(0,0,0,h);
-          grad.addColorStop(0, color + "40"); grad.addColorStop(1, color + "05");
-          ctx.beginPath(); smoothPath(ctx, seg, X, Y);
-          ctx.lineTo(X(seg[seg.length-1].t), h-14); ctx.lineTo(X(seg[0].t), h-14); ctx.closePath();
-          ctx.fillStyle = grad; ctx.fill();
-        }
-        ctx.beginPath(); smoothPath(ctx, seg, X, Y); ctx.strokeStyle = color; ctx.lineWidth = 1.7; ctx.stroke();
-      } else if(seg.length === 1){
-        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(X(seg[0].t), Y(seg[0].v), 2.5, 0, 7); ctx.fill();
-      }
-      seg = [];
-    };
-    for(const p of s.points){ if(p.v == null) flush(); else seg.push(p); }
-    flush();
+    if(si === 0){
+      const grad = ctx.createLinearGradient(0,0,0,h);
+      grad.addColorStop(0, color + "40"); grad.addColorStop(1, color + "05");
+      ctx.fillStyle = grad; cpFill(ctx, s.points, X, Y, h - 14);
+    }
+    ctx.strokeStyle = color; ctx.lineWidth = 1.7; cpStroke(ctx, s.points, X, Y);
   });
   ctx.font = "11px system-ui";
   let lx = 36;
@@ -541,6 +524,37 @@ const CP = {
     return { cx, cy, r, box: { x: cx - r - stroke / 2, y: boxY, w: 2 * r + stroke, h: boxH } };
   },
 };
+// CP-driven path drawing (v3.0.0): every web line chart strokes the
+// shared model's emitted points — segments split on nulls AND on
+// >3×-median time gaps, smoothing is CP.emit (Catmull-Rom clamped to
+// the segment's own data range). No other smoothing exists on this
+// page (the midpoint-quadratic smoothPath was retired with it).
+function cpRuns(points){
+  return CP.segments(points.map(p => ({ x: p.t, y: p.v })));
+}
+function cpStroke(ctx, points, X, Y){
+  for(const run of cpRuns(points)){
+    const pts = CP.emit(run, CP.shouldSmooth(run));
+    if(pts.length === 1){
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.beginPath(); ctx.arc(X(pts[0].x), Y(pts[0].y), 2.5, 0, 7); ctx.fill();
+      continue;
+    }
+    ctx.beginPath();
+    pts.forEach((p, i) => i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)));
+    ctx.stroke();
+  }
+}
+function cpFill(ctx, points, X, Y, baseY){
+  for(const run of cpRuns(points)){
+    const pts = CP.emit(run, CP.shouldSmooth(run));
+    if(pts.length < 2) continue;
+    ctx.beginPath();
+    pts.forEach((p, i) => i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)));
+    ctx.lineTo(X(pts[pts.length - 1].x), baseY); ctx.lineTo(X(pts[0].x), baseY); ctx.closePath();
+    ctx.fill();
+  }
+}
 // Arc gauge (item 11): 270° zones + centre digital readout, same zone
 // fractions as the desktop gauge (ChartPalette 0.60 / 0.85).
 function gaugeGeometry(w, h, lw){
@@ -680,9 +694,7 @@ function draw(canvas, points, color, area, fixedMax, opts, hl){
   if(area && points.length > 1){
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, color + "59"); grad.addColorStop(1, color + "05");
-    ctx.beginPath(); smoothPath(ctx, points, X, Y);
-    ctx.lineTo(X(points[points.length-1].t), h-14); ctx.lineTo(X(points[0].t), h-14); ctx.closePath();
-    ctx.fillStyle = grad; ctx.fill();
+    ctx.fillStyle = grad; cpFill(ctx, points, X, Y, h - 14);
   }
   if(opts.threshold != null){
     ctx.save(); ctx.strokeStyle = "#D95757"; ctx.lineWidth = 1.2; ctx.setLineDash([6,4]);
@@ -693,10 +705,9 @@ function draw(canvas, points, color, area, fixedMax, opts, hl){
     ctx.save(); ctx.strokeStyle = "#D9A13B99"; ctx.lineWidth = 1; ctx.setLineDash([4,3]);
     ctx.beginPath(); ctx.moveTo(X(mt), 6); ctx.lineTo(X(mt), h-14); ctx.stroke(); ctx.restore();
   }
-  ctx.beginPath(); smoothPath(ctx, points, X, Y);
-  ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.stroke();
-  const last = points[points.length-1];
-  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(X(last.t), Y(last.v), 3, 0, 7); ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = 1.8; cpStroke(ctx, points, X, Y);
+  const last = [...points].reverse().find(p => p.v != null);
+  if(last){ ctx.fillStyle = color; ctx.beginPath(); ctx.arc(X(last.t), Y(last.v), 3, 0, 7); ctx.fill(); }
   if(hl){
     ctx.save();
     ctx.strokeStyle = cssVar("--text"); ctx.lineWidth = 1; ctx.setLineDash([4,3]);
