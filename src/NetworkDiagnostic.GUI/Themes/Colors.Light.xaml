@@ -7,12 +7,13 @@
     <Color x:Key="Color.CardBorder">#FFC9D4E0</Color>
     <Color x:Key="Color.TextPrimary">#FF16222E</Color>
     <Color x:Key="Color.TextSecondary">#FF4A5D72</Color>
-    <Color x:Key="Color.Accent">#FF2470B8</Color>
+    <Color x:Key="Color.TextMuted">#FF5A6B7E</Color>
+    <Color x:Key="Color.Accent">#FF1F66A8</Color>
     <Color x:Key="Color.AccentHover">#FF3E93DD</Color>
-    <Color x:Key="Color.Good">#FF1E7A46</Color>
-    <Color x:Key="Color.Warning">#FF96690F</Color>
+    <Color x:Key="Color.Good">#FF1C7342</Color>
+    <Color x:Key="Color.Warning">#FF85600C</Color>
     <Color x:Key="Color.Critical">#FFB33535</Color>
-    <Color x:Key="Color.Info">#FF2470B8</Color>
+    <Color x:Key="Color.Info">#FF1F66A8</Color>
     <Color x:Key="Color.InputBg">#FFFFFFFF</Color>
     <Color x:Key="Color.TitleBar">#FFE8EDF3</Color>
     <Color x:Key="Color.StatusBar">#FFE2E8F0</Color>
@@ -25,6 +26,7 @@
     <SolidColorBrush x:Key="Brush.CardBorder" Color="{StaticResource Color.CardBorder}"/>
     <SolidColorBrush x:Key="Brush.TextPrimary" Color="{StaticResource Color.TextPrimary}"/>
     <SolidColorBrush x:Key="Brush.TextSecondary" Color="{StaticResource Color.TextSecondary}"/>
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="{StaticResource Color.TextMuted}"/>
     <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}"/>
     <SolidColorBrush x:Key="Brush.AccentHover" Color="{StaticResource Color.AccentHover}"/>
     <SolidColorBrush x:Key="Brush.AccentText" Color="#FFFFFFFF"/>

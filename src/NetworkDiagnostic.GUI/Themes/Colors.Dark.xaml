@@ -5,7 +5,8 @@
     <Color x:Key="Color.Card">#FF172130</Color>
     <Color x:Key="Color.CardBorder">#FF263449</Color>
     <Color x:Key="Color.TextPrimary">#FFE7EEF7</Color>
-    <Color x:Key="Color.TextSecondary">#FF93A5BC</Color>
+    <Color x:Key="Color.TextSecondary">#FFA9BCD2</Color>
+    <Color x:Key="Color.TextMuted">#FF8198B1</Color>
     <Color x:Key="Color.Accent">#FF3E93DD</Color>
     <Color x:Key="Color.AccentHover">#FF5CA9EC</Color>
     <Color x:Key="Color.Good">#FF37B26C</Color>
@@ -24,6 +25,7 @@
     <SolidColorBrush x:Key="Brush.CardBorder" Color="{StaticResource Color.CardBorder}"/>
     <SolidColorBrush x:Key="Brush.TextPrimary" Color="{StaticResource Color.TextPrimary}"/>
     <SolidColorBrush x:Key="Brush.TextSecondary" Color="{StaticResource Color.TextSecondary}"/>
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="{StaticResource Color.TextMuted}"/>
     <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}"/>
     <SolidColorBrush x:Key="Brush.AccentHover" Color="{StaticResource Color.AccentHover}"/>
     <!-- v2.9.0 (Part B, item 12): white on the dark theme's accent was

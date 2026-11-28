@@ -1,0 +1,26 @@
+<UserControl x:Class="NetworkDiagnostic.Visualization.Controls.ChartPanelView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sp="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF"
+             MinHeight="120">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <!-- Header: title + the MODEL's legend (one chip per series, by
+             construction — ScottPlot's auto legend is never used, so a
+             series cannot appear twice). -->
+        <DockPanel Grid.Row="0" Margin="2,0,2,4" LastChildFill="False">
+            <TextBlock x:Name="TitleText" DockPanel.Dock="Left" FontWeight="SemiBold"
+                       FontSize="12.5" VerticalAlignment="Center"/>
+            <WrapPanel x:Name="LegendPanel" DockPanel.Dock="Right" Orientation="Horizontal"
+                       VerticalAlignment="Center"/>
+        </DockPanel>
+        <Grid Grid.Row="1">
+            <sp:WpfPlot x:Name="Plot"/>
+            <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Opacity="0.85" FontSize="12.5" Visibility="Collapsed"/>
+        </Grid>
+    </Grid>
+</UserControl>

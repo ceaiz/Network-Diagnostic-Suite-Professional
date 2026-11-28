@@ -141,16 +141,34 @@ public sealed class DashboardAssetsTests
     [Fact]
     public void Html_GaugeUsesTheFittedGeometry_NotTheFullHeightRadius()
     {
-        // v2.9.1 (Item 3): the gauge arc rendered outside its frame
-        // because the radius was bounded by the FULL canvas height.
-        // The page must route through gaugeGeometry (mirrored and
-        // bounds-tested by WebGaugeGeometryTests) and the broken
-        // formula must not come back.
+        // v3.0.0: the gauge geometry comes from the shared ChartPanel
+        // model — gaugeGeometry delegates to CP.gauge (the exact
+        // mirror of C# GaugeModel.Compute, bounds-tested by
+        // WebGaugeGeometryTests + ChartPanelModelTests). Neither the
+        // pre-2.9.1 full-height formula nor the 2.9.1 offset formula
+        // may come back.
         var html = DashboardAssets.Html;
         Assert.Contains("function gaugeGeometry(w, h, lw)", html, StringComparison.Ordinal);
         Assert.Contains("gaugeGeometry(w, h, 17)", html, StringComparison.Ordinal);
-        Assert.Contains("(h - pad - cy) * Math.SQRT2", html, StringComparison.Ordinal);
+        Assert.Contains("return CP.gauge(w, h, lw);", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("(h - pad - cy) * Math.SQRT2", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Math.min(w/2 - 16, h - 44)", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Html_ContainsTheChartPanelSharedModel()
+    {
+        // v3.0.0 (§2.2): the web half of the shared chart contract —
+        // identity dedupe, gap segmentation, clamped smoothing and
+        // the gauge model — ships in the page as the CP module, the
+        // same rules the C# ChartPanelModel enforces on the desktop.
+        var html = DashboardAssets.Html;
+        Assert.Contains("const CP = {", html, StringComparison.Ordinal);
+        Assert.Contains("dedupe(series)", html, StringComparison.Ordinal);
+        Assert.Contains("segments(points)", html, StringComparison.Ordinal);
+        Assert.Contains("shouldSmooth(run)", html, StringComparison.Ordinal);
+        Assert.Contains("emit(run, smooth)", html, StringComparison.Ordinal);
+        Assert.Contains("gauge(w, h, lw)", html, StringComparison.Ordinal);
     }
 
     [Fact]

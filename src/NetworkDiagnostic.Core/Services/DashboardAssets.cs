@@ -32,7 +32,7 @@ public static class DashboardAssets
    PlotTheme) — GuiAssetTests pins the literals so the two cannot drift. */
 :root{
   --window:#10161F; --sidebar:#0B1017; --card:#172130; --card-border:#263449;
-  --text:#E7EEF7; --text2:#93A5BC; --accent:#3E93DD; --accent2:#5CA9EC;
+  --text:#E7EEF7; --text2:#A9BCD2; --accent:#3E93DD; --accent2:#5CA9EC;
   --good:#37B26C; --warn:#D9A13B; --bad:#D95757; --info:#5B9BD5; --input:#131C29;
   --grid:#223046;
 }
@@ -472,25 +472,84 @@ function showTipMulti(canvas, clientX, clientY){
   tip.style.left = Math.max(8, Math.min(clientX + 14, window.innerWidth - tw - 8)) + "px";
   tip.style.top = Math.max(8, Math.min(clientY + 14, window.innerHeight - th - 8)) + "px";
 }
+// ── ChartPanel shared model (v3.0.0) ─────────────────────────────
+// The web half of the shared chart contract: the same rules the C#
+// ChartPanelModel enforces on the desktop — series identity by id
+// (first wins), gap segmentation at 3× the median interval,
+// smoothing clamped to the segment's own data range, and gauge
+// geometry whose stroked bounding box is inside the frame BY
+// CONSTRUCTION. Contract fixtures run against both implementations.
+const CP = {
+  dedupe(series){
+    const seen = new Set(), out = [];
+    for(const s of series){ if(seen.has(s.id)) continue; seen.add(s.id); out.push(s); }
+    return out;
+  },
+  segments(points){
+    const intervals = []; let lastX = null;
+    for(const p of points){ if(p.y === null || p.y === undefined) continue; if(lastX !== null && p.x - lastX > 0) intervals.push(p.x - lastX); lastX = p.x; }
+    intervals.sort((a, b) => a - b);
+    const median = intervals.length === 0 ? 0 : (intervals.length % 2 === 1 ? intervals[(intervals.length - 1) / 2] : (intervals[intervals.length / 2 - 1] + intervals[intervals.length / 2]) / 2);
+    const gap = median > 0 ? median * 3 : Infinity;
+    const runs = []; let cur = [];
+    for(const p of points){
+      if(p.y === null || p.y === undefined){ if(cur.length){ runs.push(cur); cur = []; } continue; }
+      if(cur.length && p.x - cur[cur.length - 1].x > gap){ runs.push(cur); cur = []; }
+      cur.push({ x: p.x, y: p.y });
+    }
+    if(cur.length) runs.push(cur);
+    return runs;
+  },
+  shouldSmooth(run){
+    if(run.length < 4) return false;
+    const iv = [];
+    for(let i = 1; i < run.length; i++){ const dx = run[i].x - run[i - 1].x; if(dx <= 0) return false; iv.push(dx); }
+    const mean = iv.reduce((a, b) => a + b, 0) / iv.length;
+    if(mean <= 0) return false;
+    const cv = Math.sqrt(iv.reduce((a, d) => a + (d - mean) * (d - mean), 0) / iv.length) / mean;
+    return cv <= 0.25;
+  },
+  emit(run, smooth){
+    if(run.length === 0) return [];
+    let lo = Infinity, hi = -Infinity;
+    for(const p of run){ if(p.y < lo) lo = p.y; if(p.y > hi) hi = p.y; }
+    const clamp = y => Math.max(lo, Math.min(hi, y));
+    if(!smooth || run.length < 2) return run.map(p => ({ x: p.x, y: clamp(p.y) }));
+    const out = [];
+    for(let i = 0; i < run.length - 1; i++){
+      const p1 = run[i], p2 = run[i + 1], p0 = i > 0 ? run[i - 1] : p1, p3 = i + 2 < run.length ? run[i + 2] : p2;
+      for(let s = 0; s < 8; s++){
+        const t = s / 8, t2 = t * t, t3 = t2 * t;
+        const y = 0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
+        out.push({ x: p1.x + (p2.x - p1.x) * t, y: clamp(y) });
+      }
+    }
+    out.push({ x: run[run.length - 1].x, y: clamp(run[run.length - 1].y) });
+    return out;
+  },
+  gauge(w, h, lw){
+    // Mirror of C# GaugeModel.Compute: r is bounded by the stroked
+    // diameter (width) and by top + endpoint drop + stroke (height);
+    // the box is centred, so it is inside the frame by construction.
+    const stroke = Math.max(0, lw);
+    const drop = 0.7071067811865476;
+    const r = Math.max(0, Math.min((w - stroke) / 2, (h - stroke) / (1 + drop)) - 0.5);
+    const cx = w / 2;
+    const boxH = r * (1 + drop) + stroke;
+    const boxY = Math.max(0, (h - boxH) / 2);
+    const cy = boxY + stroke / 2 + r;
+    return { cx, cy, r, box: { x: cx - r - stroke / 2, y: boxY, w: 2 * r + stroke, h: boxH } };
+  },
+};
 // Arc gauge (item 11): 270° zones + centre digital readout, same zone
 // fractions as the desktop gauge (ChartPalette 0.60 / 0.85).
 function gaugeGeometry(w, h, lw){
-  // v2.9.1 (Item 3): the 270° arc (135° → 405°) reaches r above cy and
-  // r·sin(45°) ≈ 0.7071·r below cy at its endpoints, and the stroke
-  // adds lw/2 on every side. The radius is therefore bounded by the
-  // half-width, by the space above cy, and by the endpoint drop
-  // ((h − pad − cy) / 0.7071 = (h − pad − cy)·√2). The pre-2.9.1
-  // formula bounded r by the FULL height (min(w/2 − 16, h − 44)): at
-  // the gauge's 800×190 frame that gave r = 146 around cy = 111 — a
-  // stroked bounding box of y ∈ [−43, 223] in a 190 px frame, so the
-  // canvas showed only the arc's left/right edge slivers (the owner's
-  // screenshot). The C# mirror of this math is pinned by
-  // WebGaugeGeometryTests.
-  const pad = lw/2 + 2;
-  const cx = w/2;
-  const cy = Math.round(h/2 + 10);
-  const r = Math.max(8, Math.min(cx - pad, cy - pad, (h - pad - cy) * Math.SQRT2));
-  return { cx, cy, r };
+  // v3.0.0: geometry comes from the shared ChartPanel model (CP.gauge,
+  // the exact mirror of C# GaugeModel.Compute). The 2.9.1 formula it
+  // replaces fit the frame arithmetically but centred the arc by a
+  // fixed +10 offset; the model's box is centred and stroke-inclusive
+  // at every size, pinned by WebGaugeGeometryTests + ChartPanelModelTests.
+  return CP.gauge(w, h, lw);
 }
 function drawGauge(canvas, value, max, label, invert){
   if(!canvasUsable(canvas)) return;
