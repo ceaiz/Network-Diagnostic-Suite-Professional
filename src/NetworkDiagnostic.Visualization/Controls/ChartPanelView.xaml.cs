@@ -41,10 +41,31 @@ public partial class ChartPanelView : UserControl
         Plot.Plot.HideLegend();
         Plot.MouseMove += OnMouseMove;
         Plot.MouseLeave += (_, _) => CursorText.Text = string.Empty;
-        PlotTheme.ThemeChanged += OnThemeChanged;
-        Unloaded += (_, _) => { PlotTheme.ThemeChanged -= OnThemeChanged; SaveState(); };
-        Loaded += (_, _) => { RestoreState(); Rebuild(); };
+        SubscribeTheme();
+        Unloaded += (_, _) => { UnsubscribeTheme(); SaveState(); };
+        Loaded += (_, _) => { SubscribeTheme(); RestoreState(); Rebuild(); };
         SizeChanged += (_, _) => { if (_model?.Categories is not null) Render(); };
+    }
+
+    // v3.0.0 (§3.1 audit): the theme subscription must be symmetric —
+    // a view that is unloaded and later re-loaded (cached page
+    // navigation) must follow theme changes again. Subscribe in the
+    // ctor AND on every Loaded, unsubscribe on Unloaded, guarded so
+    // it is never doubled.
+    private bool _themeSubscribed;
+
+    private void SubscribeTheme()
+    {
+        if (_themeSubscribed) return;
+        PlotTheme.ThemeChanged += OnThemeChanged;
+        _themeSubscribed = true;
+    }
+
+    private void UnsubscribeTheme()
+    {
+        if (!_themeSubscribed) return;
+        PlotTheme.ThemeChanged -= OnThemeChanged;
+        _themeSubscribed = false;
     }
 
     private void OnThemeChanged(object? sender, string theme) => Render();

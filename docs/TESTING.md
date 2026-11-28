@@ -1,5 +1,86 @@
 # Testing
 
+## v3.0.0 verification (final version — presentation rebuild)
+
+Local verification (packaging sandbox, xUnit console runner, TZ=UTC) at
+the Stage D head; Windows/Linux CI totals for the final head are
+recorded from the PR's live run pages in the Stage E docs update —
+this section is never back-filled with invented numbers.
+
+- Solution build: **0 warnings / 0 errors**.
+- UnitTests: **851/851** (incl. ChartPanelModelTests — the §2.3
+  invariant suite: series identity/dedupe, smoothing range clamp,
+  gap segmentation, axis-label planning, donut label planning,
+  gauge geometry containment at the model level).
+- GuiAssetTests: **56/56** (incl. ThemeContrastTests — every text
+  token ≥ 4.5:1 on every surface, both XAML themes + chart palette +
+  web CSS vars; DashboardAssetsTests pins incl. the CP draw path and
+  the retired legacy smoothing path staying deleted).
+- PerformanceTests: **5/5** (2 pre-existing sanity gates +
+  ChartPanelModelBudgetTests, below).
+- IntegrationTests: the new §2.3G test
+  (`Every_dashboard_series_payload_is_renderable_by_the_shared_model`)
+  passes locally; the loopback-HTTP tests in this assembly are
+  environmental in the sandbox and run for real on CI.
+- GuiPerformanceTests (Windows CI only): ChartPanelViewTests,
+  ChartStateRoundTripTests, RenderingPerformanceTests,
+  MultiSectionBudgetTests (p95 < 250 ms across 13 panels),
+  LayoutVerificationTests, and the Stage C gates —
+  GaugeRenderBoundsTests (rendered stroked-bbox containment at 5
+  sizes, the owner's 188.5 case included), BindingHygieneTests
+  (rendered selection text; no object dumps anywhere),
+  LayoutMatrixTests (3 sizes × 2 DPI × 4 pages), ThemeLifecycleTests
+  (§3.1 theme re-subscription).
+
+### Performance budgets (§3.4) — defined before qualification
+
+- **Chart model build** (the per-tick presentation cost): budget —
+  median of 3 builds < 250 ms at 10,000 points, gated in
+  PerformanceTests on both CI OSes. Sandbox measurement (AMD EPYC
+  9D25, shared vCPU, .NET 10 Release, median of 5): 500 points < 1 ms;
+  1,000 points 1 ms; 10,000 points 12 ms — ~20× inside budget.
+- **Multi-panel render**: budget p95 < 250 ms for 13 simultaneous
+  panels (MultiSectionBudgetTests, Windows CI) — unchanged from the
+  pre-3.0 gate; the new panels meet it under the same test.
+- **Startup**: the app logs "main window ready in X ms from process
+  start" to its Diagnostics Log on every launch. Budget: cold start
+  ≤ 5 s and warm start ≤ 3 s on the owner's machine class (Surface
+  Laptop 3, i7/1 TB SSD); actuals are read from the installed RC's
+  Diagnostics Log during the §4 smoke and recorded in the closure
+  report — they are not measurable from the build sandbox and are
+  never estimated.
+- **UI responsiveness under load**: covered indirectly by the render
+  budgets above plus the §4.1 five-minute live run (owner smoke).
+
+### Install / upgrade matrix (§3.3)
+
+- Automated (CI): UpgradeFrom270/280/290Tests — settings JSON from
+  2.7/2.8/2.9 loads with every value preserved and new keys defaulted
+  (the 2.9.2 stall-window default of 15 s included); the v5 database
+  opens unchanged with data intact. 3.0.0 ships no DB migration and
+  no settings-schema change.
+- Real installer on a real machine: exercised at the RC step — the
+  owner installs the v3.0.0 RC over his existing installation
+  (genuine settings + database carried through 2.9.0 → 2.9.1 RC →
+  2.9.2 RC) and the §4 checklist verifies the app on the upgraded
+  data. A clean-room fresh install is not available to this project
+  (no spare Windows machine); the installer's own CI test step and
+  every prior version's install on the owner's machine are the
+  evidence base. Stated plainly per the brief.
+
+### Soak (§3.2) — removed by the owner, replaced by a supervised live session
+
+The 24-hour soak was removed from the release brief by the owner on
+2026-11-28 (no machine can host a real installed soak: the build side
+has no Windows host, hosted CI runners cap at 6 h and lack the owner's
+network/VPN, and the owner declined to give his laptop a night). In
+its place the owner offered one supervised 15–20 minute live session
+on his machine (Windscribe on, monitoring + capture running, pipeline
+counters and memory observed, diagnostics bundle taken). That session
+is recorded as exactly what it is — a short supervised live check,
+NOT a soak; long-duration leak/accumulation behaviour remains
+unverified and is listed as such in docs/LIMITATIONS.md.
+
 ## v2.9.2 local verification (final pass)
 
 Executed at v2.9.2 packaging time with the .NET 10 SDK, same method

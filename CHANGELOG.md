@@ -1,5 +1,116 @@
 # Changelog
 
+## 3.0.0 — FINAL (unreleased; RC pending owner smoke)
+
+Headline: the presentation layer is rebuilt from scratch on the untouched
+2.9.2 engine. Every chart in the desktop app and the web dashboard now
+renders from ONE shared ChartPanel model with provable invariants; the
+shell runs on a design-token foundation with an automated contrast gate.
+No engine, service, ViewModel, settings-schema or database change
+(schema stays v5; no migration). This is the final version of the
+project.
+
+### The shared ChartPanel model (new, `NetworkDiagnostic.Core/Presentation`)
+
+- **Series identity (§2.3A):** every series carries a stable unique Id;
+  the model dedupes by Id (first wins, stable order) and builds the
+  legend 1:1 from the deduped set. The 2.9.2 defect class — legends
+  listing each series 2–5 times with double-drawn area fills, caused by
+  per-segment LegendText on the legacy ChartView — is structurally
+  impossible: no plottable receives a legend text and the renderer's
+  legend is built only from the model.
+- **Value integrity (§2.3B):** smoothing (Catmull-Rom) is gated to
+  regularly-sampled segments and every emitted point is clamped first
+  to its own segment's data range, then to the axis range; axes are
+  computed from the raw data. A rendered line cannot overshoot the
+  data or escape the plot frame (the 2.9.2 throughput-spike defect).
+- **Gaps (§2.3C):** points split into segments at null values and at
+  intervals > 3× the median sampling interval; smoothing never bridges
+  a gap (the 2.9.2 gap-break behavior is preserved).
+- **Labels (§2.3D/E):** axis labels are planned (flat → rotation →
+  stepping) so visible labels cannot overlap, with elided labels kept
+  reachable; donut labels are spread on a chord-exact minimum
+  separation or fall back to a legend — the Protocol-share Http/Tcp
+  collision and the Top-destinations IP smear are covered by tests.
+- **Gauge (§2.3F):** a new WPF-native GaugePanelView draws from a
+  GaugeModel whose stroked bounding box is contained in the frame by
+  construction; the regression test measures the ACTUAL rendered arc
+  bounds at five sizes (the 188.5-on-a-100-scale case included).
+  This replaces the ScottPlot radial gauge behind the 2.9.x
+  "arc outside its frame" failures (desktop Dashboard page).
+- **Web dashboard:** rebuilt on the same model — a CP JavaScript
+  module inside the page mirrors the C# model function-for-function
+  (same fixtures pass against both) and every line chart draws through
+  it; the legacy midpoint-quadratic smoothing path is deleted.
+
+### Migration
+
+All 15 legacy charts moved to ChartPanelView / GaugePanelView /
+DonutPanelView / HeatmapPanelView (Dashboard, Monitoring ×7, History,
+Traffic Inspector ×5, Reports data unchanged); the legacy ChartView
+is deleted and no duplicate chart path remains active. The web
+dashboard's six monitoring charts and gauge run on the shared model.
+
+### Design tokens and contrast (§2.4)
+
+Dark-theme secondary text brightened (#A9BCD2), a new TextMuted token
+in both themes, and light-theme Accent/Info/Warning/Good corrections:
+every text token now measures ≥ 4.5:1 against every surface it renders
+on, in both themes, enforced by an automated CI gate (XAML themes +
+chart palette + web CSS variables). A shared Layout.xaml token scale
+(spacing, panel minimums, chart minimums, type sizes) underpins the
+shell.
+
+### Binding hygiene (§2.5)
+
+Root cause found for the Reports "SessionRow { Id = 13, … }" dumps:
+the app's custom ComboBox template does not honor DisplayMemberPath.
+Both comparison selectors (and the Traffic Inspector adapter selector)
+now carry explicit ItemTemplates bound to Name/Label, and a rendered-
+output regression test fails if any ComboBox on any page renders an
+object-dump pattern. Reports' actions column no longer clips the
+"Weekly summary" button (fixed 220 px column → Auto + WrapPanel).
+
+### CI quality gates (§2.6, Stage C)
+
+Chart-invariant unit tests; the rendered-geometry gauge gate; the
+binding-hygiene gate; a six-configuration layout matrix (1024×640,
+1366×768, 1920×1080 × 100%/150% DPI) asserting no clipped buttons, no
+horizontal escapes and surviving Name/Host columns on all four
+chart-bearing pages; the token-contrast gate; and a web live-series
+E2E proving every dashboard series payload is renderable by the
+shared model.
+
+### Integration audit (§3.1)
+
+One defect found and fixed: the new chart views subscribed to the
+theme event in their constructors but unsubscribed on Unload without
+re-subscribing, so a re-loaded view would stop following theme
+changes. All three ScottPlot/WPF hosts now use a guarded symmetric
+Subscribe/Unsubscribe pair driven by Loaded/Unloaded, with a
+regression test (ThemeLifecycleTests).
+
+### Retired tests (superseded, stated honestly)
+
+`ChartOverhaulTests` and `GaugeAxisTests` tested internals of the
+deleted legacy ChartView (its axis-reuse and in-view smoothing/gauge
+axes); they were removed with it. Their intent is covered by
+ChartPanelModelTests (invariants), ChartPanelViewTests,
+GaugeRenderBoundsTests (rendered geometry) and the layout matrix.
+
+### Known open items at this entry's writing
+
+- The 24-hour soak (§3.2 of the release brief) was REMOVED by the
+  owner on 2026-11-28: no machine is available to run a real installed
+  soak. Recorded in docs/LIMITATIONS.md; the closure report states it
+  plainly.
+- §3.5 (destination-enrichment 10 s warnings): the cause is inside
+  protected components (evidence dossier in docs/LIMITATIONS.md);
+  disposition awaits the owner's explicit ruling.
+- Performance budgets and measurements: docs/TESTING.md §3.0.0.
+- The RC + full owner smoke (§4) gate is absolute: no tag, no publish
+  before the owner's explicit pass.
+
 ## 2.9.2 — 2026-11-27
 
 Headline: a hotfix for the five defects in the owner's installed-2.9.1 RC smoke report, plus a bounded UI/UX polish pass. No database migration (schema stays v5), no new settings keys (one default changed, see Bug 1). The on-hardware part of Bug 1 is **pending owner verification**: the adapter logic is proven by unit tests and code evidence, but only the owner's machine (Windscribe VPN up) can confirm packets flow.

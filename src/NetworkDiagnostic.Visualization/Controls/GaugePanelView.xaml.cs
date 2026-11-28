@@ -27,8 +27,26 @@ public partial class GaugePanelView : UserControl
     {
         InitializeComponent();
         SizeChanged += (_, _) => Render();
+        SubscribeTheme();
+        Loaded += (_, _) => SubscribeTheme();
+        Unloaded += (_, _) => UnsubscribeTheme();
+    }
+
+    // v3.0.0 (§3.1 audit): symmetric theme subscription — see ChartPanelView.
+    private bool _themeSubscribed;
+
+    private void SubscribeTheme()
+    {
+        if (_themeSubscribed) return;
         PlotTheme.ThemeChanged += OnThemeChanged;
-        Unloaded += (_, _) => PlotTheme.ThemeChanged -= OnThemeChanged;
+        _themeSubscribed = true;
+    }
+
+    private void UnsubscribeTheme()
+    {
+        if (!_themeSubscribed) return;
+        PlotTheme.ThemeChanged -= OnThemeChanged;
+        _themeSubscribed = false;
     }
 
     private void OnThemeChanged(object? sender, string theme) => Render();
