@@ -789,7 +789,10 @@ Scanning features are deliberately bounded to the local /24 subnet and safe conc
     <sys:String x:Key="Str.Nav.TrafficInspector">Traffic Inspector</sys:String>
     <sys:String x:Key="Str.Traffic.Title">Live Traffic Inspector</sys:String>
     <sys:String x:Key="Str.Traffic.Interface">Interface:</sys:String>
-    <sys:String x:Key="Str.Traffic.InterfaceToolTip">Interface IP or capture-device name; leave empty to use the first device.</sys:String>
+    <sys:String x:Key="Str.Traffic.InterfaceToolTip">Advanced override: interface IP or capture-device name; leave empty to use the Adapter selection.</sys:String>
+    <sys:String x:Key="Str.Traffic.Adapter">Adapter:</sys:String>
+    <sys:String x:Key="Str.Traffic.AdapterAuto">Auto (recommended)</sys:String>
+    <sys:String x:Key="Str.Traffic.Advanced">Advanced:</sys:String>
     <sys:String x:Key="Str.Traffic.PauseToolTip">Freezes the display (list, counters and charts); capture keeps running in the background. Shortcut: Ctrl+Space.</sys:String>
     <sys:String x:Key="Str.Traffic.Col.Time">Time</sys:String>
     <sys:String x:Key="Str.Traffic.Col.Source">Source</sys:String>
@@ -813,9 +816,13 @@ Scanning features are deliberately bounded to the local /24 subnet and safe conc
     <sys:String x:Key="Str.Vm.Traffic.InitialStatus">Enter an interface IP or name (empty = first device) and press Start.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Starting">Starting live capture…</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Running">Capturing via {0} — {1} packet(s), {2} dropped.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.RateLine">Live rate: {0:0} packets/s.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Stopped">Capture stopped — {0} packet(s), {1} dropped.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.RefreshFault">The packet view hit a problem refreshing ({0}); it keeps retrying — see the Diagnostics Log.</sys:String>
-    <sys:String x:Key="Str.Vm.Traffic.WatchdogGaveUp">Live Traffic stalled and automatic restarts did not recover it. Stop and start capture to try again — the stall is recorded in the Diagnostics Log.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.WatchdogGaveUp">Live Traffic stalled and automatic restarts did not recover it. Try a different adapter in the Adapter list (with a VPN on, pick the VPN adapter or Auto), run the app as administrator, or reinstall Npcap in WinPcap-compatible mode. The stall is recorded in the Diagnostics Log.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.NoTrafficOnAdapter">No packets are arriving on {0}. If you use a VPN, your traffic may flow through the VPN adapter instead — pick it in the Adapter list or choose Auto. Running the app as administrator, or reinstalling Npcap in WinPcap-compatible mode, can also help.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ActiveAdapter">Adapter: {0}.</sys:String>
+    <sys:String x:Key="Str.Vm.Traffic.ErrNoTraffic">Capture is running, but no packets are arriving on the selected adapter. If you use a VPN, pick the VPN adapter (or Auto) in the Adapter list.</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.Failed">Live capture failed: {0}</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.UnknownError">unknown error</sys:String>
     <sys:String x:Key="Str.Vm.Traffic.GeoIpLoading">GeoIP: downloading the DB-IP databases (first use)…</sys:String>

@@ -6,6 +6,7 @@ using System.Windows.Media;
 using NetworkDiagnostic.GUI;
 using NetworkDiagnostic.GUI.Controls;
 using NetworkDiagnostic.GUI.Services;
+using NetworkDiagnostic.GUI.ViewModels;
 using NetworkDiagnostic.Visualization.Controls;
 using Xunit;
 
@@ -161,6 +162,60 @@ public sealed class LayoutVerificationTests
             var targetsBounds = BoundsOf(targets, page);
             Assert.True(targetsBounds.Left >= -0.5 && targetsBounds.Right <= width + 0.5,
                 $"targets grid [{targetsBounds.Left:0.0}..{targetsBounds.Right:0.0}] escapes the {width} px page width");
+        });
+    }
+
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 720)]
+    public void Monitoring_TargetGridNameAndHostColumnsNeverCollapse(double width, double height)
+    {
+        // v2.9.2 (Bug 4): the grid's fixed columns summed to 398 px in a
+        // 330 px rail, so the star-sized Name/Host columns collapsed to
+        // zero and the two most important columns vanished. They now
+        // carry minimums (and the rail is wider); after a real layout
+        // pass both must hold at least their minimum width.
+        Host(() => new MonitoringPage(), width, height, page =>
+        {
+            var targets = Named<DataGrid>(page, "TargetsGrid");
+            var name = targets.Columns[0];
+            var host = targets.Columns[1];
+            Assert.True(name.MinWidth >= 90, $"Name column MinWidth is {name.MinWidth}");
+            Assert.True(host.MinWidth >= 100, $"Host column MinWidth is {host.MinWidth}");
+            Assert.True(name.ActualWidth >= name.MinWidth - 0.5,
+                $"Name column laid out at {name.ActualWidth:0.0} px (minimum {name.MinWidth})");
+            Assert.True(host.ActualWidth >= host.MinWidth - 0.5,
+                $"Host column laid out at {host.ActualWidth:0.0} px (minimum {host.MinWidth})");
+        });
+    }
+
+    [Fact]
+    public void Monitoring_ZeroSamplesShowDashes_AndButtonsFollowState()
+    {
+        // v2.9.2 (Bug 5): a fresh page (zero samples) showed
+        // "Availability 100.0%" and "Stability 0/100", and every
+        // command button looked enabled regardless of state. The
+        // display texts must be "—" until the first sample, and the
+        // enabled flags must match the Stopped state exactly.
+        Host(() => new MonitoringPage(), 1920, 1080, page =>
+        {
+            var vm = Assert.IsType<MonitoringViewModel>(page.DataContext);
+            Assert.Equal(0, vm.SampleCount);
+            Assert.Equal("—", vm.AvailabilityText);
+            Assert.Equal("—", vm.AvgLatencyText);
+            Assert.Equal("—", vm.StabilityText);
+            Assert.True(vm.StartEnabled);
+            Assert.False(vm.PauseEnabled);
+            Assert.False(vm.ResumeEnabled);
+            Assert.False(vm.StopEnabled);
+            Assert.True(vm.MultiTargetStartEnabled);
+            Assert.False(vm.MultiTargetStopEnabled);
+            vm.MultiTargetState = "Running";
+            Assert.False(vm.MultiTargetStartEnabled);
+            Assert.True(vm.MultiTargetStopEnabled);
+            vm.MultiTargetState = "Stopped";
+            Assert.True(vm.MultiTargetStartEnabled);
+            Assert.False(vm.MultiTargetStopEnabled);
         });
     }
 

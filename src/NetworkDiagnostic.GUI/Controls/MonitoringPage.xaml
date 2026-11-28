@@ -36,10 +36,14 @@
                          VerticalContentAlignment="Center" MaxLength="4"
                          ToolTip="{DynamicResource Str.Monitoring.IntervalToolTip}"/>
                 <Button Command="{Binding StartCommand}" Content="{DynamicResource Str.Start}" Margin="10,0,4,0"
+                        IsEnabled="{Binding StartEnabled}"
                         ToolTip="{DynamicResource Str.Monitoring.StartToolTip}"/>
-                <Button Command="{Binding PauseCommand}" Content="{DynamicResource Str.Pause}" Margin="4,0"/>
-                <Button Command="{Binding ResumeCommand}" Content="{DynamicResource Str.Resume}" Margin="4,0"/>
-                <Button Command="{Binding StopCommand}" Content="{DynamicResource Str.Stop}" Margin="4,0"/>
+                <Button Command="{Binding PauseCommand}" Content="{DynamicResource Str.Pause}" Margin="4,0"
+                        IsEnabled="{Binding PauseEnabled}"/>
+                <Button Command="{Binding ResumeCommand}" Content="{DynamicResource Str.Resume}" Margin="4,0"
+                        IsEnabled="{Binding ResumeEnabled}"/>
+                <Button Command="{Binding StopCommand}" Content="{DynamicResource Str.Stop}" Margin="4,0"
+                        IsEnabled="{Binding StopEnabled}"/>
                 <Button Command="{Binding ExportCommand}" Content="{DynamicResource Str.Common.ExportJson}" Margin="12,0,0,0" ToolTip="{DynamicResource Str.Monitoring.ExportToolTip}"/>
             </WrapPanel>
         </Grid>
@@ -66,11 +70,11 @@
                     <TextBlock Text="{DynamicResource Str.Monitoring.Samples}" VerticalAlignment="Center" Margin="16,0,4,0"/>
                     <TextBlock Text="{Binding SampleCount}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0"/>
                     <TextBlock Text="{DynamicResource Str.Monitoring.Availability}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                    <TextBlock Text="{Binding AvailabilityPercent, StringFormat={}{0:F1}%}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <TextBlock Text="{Binding AvailabilityText}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0"/>
                     <TextBlock Text="{DynamicResource Str.Monitoring.AvgLatency}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                    <TextBlock Text="{Binding AvgLatency, StringFormat={}{0:F1} ms}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <TextBlock Text="{Binding AvgLatencyText}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0"/>
                     <TextBlock Text="{DynamicResource Str.Monitoring.Stability}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                    <TextBlock Text="{Binding StabilityScore, StringFormat={}{0:F0}/100}" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding StabilityText}" FontWeight="Bold" VerticalAlignment="Center"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -78,7 +82,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="2.2*"/>
                 <ColumnDefinition Width="5"/>
-                <ColumnDefinition Width="*" MinWidth="330"/>
+                <ColumnDefinition Width="*" MinWidth="400"/>
             </Grid.ColumnDefinitions>
 
             <!-- ── Chart region: toolbar + resizable panel grid ── -->
@@ -121,7 +125,7 @@
                         <RowDefinition Height="5"/>
                         <RowDefinition x:Name="ChartRow4" Height="*" MinHeight="220"/>
                     </Grid.RowDefinitions>
-                    <vis:ChartView x:Name="LatencyChart" Grid.Row="0"/>
+                    <vis:ChartView x:Name="LatencyChart" NonNegativeY="True" Grid.Row="0"/>
                     <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                   ResizeBehavior="PreviousAndNext" Background="Transparent"/>
                     <Grid Grid.Row="2">
@@ -130,9 +134,9 @@
                             <ColumnDefinition Width="5"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <vis:ChartView x:Name="LossChart" Grid.Column="0" Margin="0,0,2,0"/>
+                        <vis:ChartView x:Name="LossChart" NonNegativeY="True" Grid.Column="0" Margin="0,0,2,0"/>
                         <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
-                        <vis:ChartView x:Name="JitterChart" Grid.Column="2" Margin="2,0,0,0"/>
+                        <vis:ChartView x:Name="JitterChart" NonNegativeY="True" Grid.Column="2" Margin="2,0,0,0"/>
                     </Grid>
                     <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                   ResizeBehavior="PreviousAndNext" Background="Transparent"/>
@@ -158,7 +162,7 @@
                         <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
                         <!-- The 2.8 multi-target overlay chart, now a
                              first-class panel of the chart grid. -->
-                        <vis:ChartView x:Name="MultiTargetChart" Grid.Column="2" Margin="2,0,0,0"/>
+                        <vis:ChartView x:Name="MultiTargetChart" NonNegativeY="True" Grid.Column="2" Margin="2,0,0,0"/>
                     </Grid>
                 </Grid>
                 </ScrollViewer>
@@ -180,8 +184,10 @@
                                 <TextBlock Text="{Binding MultiTargetState}" FontSize="11.5" Margin="12,0,0,0" VerticalAlignment="Center"
                                            Foreground="{DynamicResource Brush.TextSecondary}"/>
                                 <Button Command="{Binding StartMultiTargetOnlyCommand}" Content="{DynamicResource Str.Monitoring.StartMultiTarget}"
+                                        IsEnabled="{Binding MultiTargetStartEnabled}"
                                         Margin="12,0,0,0" Padding="10,3" VerticalAlignment="Center"/>
                                 <Button Command="{Binding StopMultiTargetOnlyCommand}" Content="{DynamicResource Str.Monitoring.StopMultiTarget}"
+                                        IsEnabled="{Binding MultiTargetStopEnabled}"
                                         Margin="6,0,0,0" Padding="10,3" VerticalAlignment="Center"/>
                             </WrapPanel>
                             <TextBlock Text="{Binding MultiTargetStatusMessage}" FontSize="11.5" Margin="0,4,0,0" TextWrapping="Wrap"
@@ -190,10 +196,34 @@
                                       MaxHeight="220" Margin="0,6,0,0" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                                       Sorting="OnGridSorting">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Name}" Binding="{Binding Name}" Width="*" SortMemberPath="Name"/>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Host}" Binding="{Binding Host}" Width="*" SortMemberPath="Host"/>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Group}" Binding="{Binding Group}" Width="76" SortMemberPath="Group"/>
-                                    <DataGridTemplateColumn Header="{DynamicResource Str.Common.Status}" Width="94" SortMemberPath="Status">
+                                    <!-- v2.9.2 (Bug 4): Name/Host carry real
+                                         MinWidths — the fixed columns alone
+                                         summed to 398 px in a 330 px rail,
+                                         so the star columns collapsed to 0
+                                         and the two most important columns
+                                         vanished. When the minimums exceed
+                                         the rail, the grid scrolls
+                                         horizontally instead of hiding them.
+                                         Truncated cells tooltip their full
+                                         text. -->
+                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Name}" Binding="{Binding Name}" Width="*" MinWidth="90" SortMemberPath="Name">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                                <Setter Property="ToolTip" Value="{Binding Name}"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Host}" Binding="{Binding Host}" Width="*" MinWidth="100" SortMemberPath="Host">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                                <Setter Property="ToolTip" Value="{Binding Host}"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Group}" Binding="{Binding Group}" Width="64" SortMemberPath="Group"/>
+                                    <DataGridTemplateColumn Header="{DynamicResource Str.Common.Status}" Width="86" SortMemberPath="Status">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal">
@@ -203,16 +233,23 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Latency}" Binding="{Binding LatencyText}" Width="74" SortMemberPath="LastLatencyMs"/>
-                                    <DataGridTemplateColumn Header="{DynamicResource Str.Monitoring.Sparkline}" Width="70" CanUserSort="False">
+                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Latency}" Binding="{Binding LatencyText}" Width="68" SortMemberPath="LastLatencyMs"/>
+                                    <DataGridTemplateColumn Header="{DynamicResource Str.Monitoring.Sparkline}" Width="62" CanUserSort="False">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <Polyline Points="{Binding SparklinePoints}" Stroke="{Binding StatusColor}" StrokeThickness="1.4" Width="64" Height="18" VerticalAlignment="Center"/>
+                                                <Polyline Points="{Binding SparklinePoints}" Stroke="{Binding StatusColor}" StrokeThickness="1.4" Width="56" Height="18" VerticalAlignment="Center"/>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Monitoring.LastChecked}" Binding="{Binding LastChecked}" Width="84" SortMemberPath="LastChecked"/>
-                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Error}" Binding="{Binding Error}" Width="*" SortMemberPath="Error"/>
+                                    <DataGridTextColumn Header="{DynamicResource Str.Monitoring.LastChecked}" Binding="{Binding LastChecked}" Width="76" SortMemberPath="LastChecked"/>
+                                    <DataGridTextColumn Header="{DynamicResource Str.Common.Error}" Binding="{Binding Error}" Width="*" MinWidth="60" SortMemberPath="Error">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                                <Setter Property="ToolTip" Value="{Binding Error}"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </StackPanel>

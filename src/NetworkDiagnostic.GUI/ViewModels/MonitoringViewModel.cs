@@ -295,10 +295,44 @@ public partial class MonitoringViewModel : ObservableObject
     [ObservableProperty] private bool _pauseEnabled;
     [ObservableProperty] private bool _resumeEnabled;
     [ObservableProperty] private bool _stopEnabled;
-    [ObservableProperty] private int _sampleCount;
-    [ObservableProperty] private double _availabilityPercent = 100;
-    [ObservableProperty] private double _avgLatency;
-    [ObservableProperty] private double _stabilityScore;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AvailabilityText))]
+    [NotifyPropertyChangedFor(nameof(AvgLatencyText))]
+    [NotifyPropertyChangedFor(nameof(StabilityText))]
+    private int _sampleCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AvailabilityText))]
+    private double _availabilityPercent = 100;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AvgLatencyText))]
+    private double _avgLatency;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StabilityText))]
+    private double _stabilityScore;
+
+    // v2.9.2 (Bug 5): with zero samples the header showed "Availability
+    // 100.0%" and "Stability 0/100" — a perfect score and a zero score
+    // for data that does not exist. The display texts show "—" until
+    // the first sample; the raw values keep their engine semantics
+    // (session completion and the dashboard snapshot already guard the
+    // zero-sample case separately).
+    /// <summary>Availability for display: "—" until the first sample exists.</summary>
+    public string AvailabilityText => SampleCount == 0
+        ? "—"
+        : string.Format(CultureInfo.CurrentCulture, "{0:F1}%", AvailabilityPercent);
+
+    /// <summary>Average latency for display: "—" until the first sample exists.</summary>
+    public string AvgLatencyText => SampleCount == 0
+        ? "—"
+        : string.Format(CultureInfo.CurrentCulture, "{0:F1} ms", AvgLatency);
+
+    /// <summary>Stability for display: "—" until the first sample exists.</summary>
+    public string StabilityText => SampleCount == 0
+        ? "—"
+        : string.Format(CultureInfo.CurrentCulture, "{0:F0}/100", StabilityScore);
 
     public TimeSeriesBuffer LatencySeries { get; } = new(6000);
     public TimeSeriesBuffer LossSeries { get; } = new(6000);
@@ -312,6 +346,18 @@ public partial class MonitoringViewModel : ObservableObject
 
     [ObservableProperty] private bool _multiTargetEnabled;
     [ObservableProperty] private string _multiTargetState = "Stopped";
+
+    // v2.9.2 (Bug 5): the multi-target Start/Stop buttons were always
+    // enabled (like the engine buttons, whose Enabled flags existed but
+    // were never bound). These track the actual multi-target state.
+    [ObservableProperty] private bool _multiTargetStartEnabled = true;
+    [ObservableProperty] private bool _multiTargetStopEnabled;
+
+    partial void OnMultiTargetStateChanged(string value)
+    {
+        MultiTargetStartEnabled = value is "Stopped" or "Disabled" or "Error";
+        MultiTargetStopEnabled = value is "Running" or "Paused";
+    }
 
     /// <summary>Why the multi-target monitor can or cannot run (v2.2.0): the
     /// <see cref="MultiTargetGate"/> verdict, kept current on construction, on

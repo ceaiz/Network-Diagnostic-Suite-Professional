@@ -173,6 +173,21 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     // itself if an await ever wedges.
     private readonly PipelineWatchdog _watchdog;
     private bool _watchdogRestartInFlight;
+    // v2.9.2 (Bug 1): NoTrafficOnAdapter tracking — the classifier's
+    // per-tick signal snapshots and the surfacing latch, so a silent
+    // adapter produces ONE banner/log episode, not one per tick, and
+    // never consumes watchdog restarts.
+    private long _lastLoopIterations;
+    private long _lastEnqueuedValue;
+    private DateTime? _noTrafficSinceUtc;
+    private bool _noTrafficSurfaced;
+    // v2.9.2 (Phase 2, item 5): live-rate line state — packets/s from
+    // the enqueued counter's delta between packet ticks.
+    private long _lastRateEnqueued;
+    private DateTime _lastRateUtc = DateTime.MinValue;
+
+    [ObservableProperty]
+    private string _throughputText = "";
     // v2.9.1 (Item 1): periodic stage-counter logging + UI consume side.
     private DateTime _lastStageLogUtc = DateTime.MinValue;
     private long _uiRefreshCount;
@@ -252,6 +267,7 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         ApplyRefreshIntervals();
         _settings.SettingsChanged += OnSettingsChangedForRefreshRate;
 
+        RefreshAdapterOptions();
         _allProcessesLabel = L("Str.Traffic.AllProcesses", "All processes");
         ProcessFilterOptions.Add(_allProcessesLabel);
         _selectedProcessFilter = _allProcessesLabel;
@@ -292,6 +308,58 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     private string _interfaceText = "";
+
+    /// <summary>v2.9.2 (Bug 1g): one entry of the adapter dropdown —
+    /// the Auto sentinel (Candidate null) or one ranked adapter.</summary>
+    public sealed class AdapterChoice
+    {
+        public AdapterChoice(string label, CaptureAdapterCandidate? candidate)
+        {
+            Label = label;
+            Candidate = candidate;
+        }
+
+        public string Label { get; }
+        public CaptureAdapterCandidate? Candidate { get; }
+        public override string ToString() => Label;
+    }
+
+    /// <summary>v2.9.2 (Bug 1g): adapter dropdown entries — Auto first,
+    /// then the ranked candidates (default-route owner first).</summary>
+    public System.Collections.ObjectModel.ObservableCollection<AdapterChoice> AdapterOptions { get; } = [];
+
+    [ObservableProperty]
+    private AdapterChoice? _selectedAdapterChoice;
+
+    /// <summary>Rebuilds the adapter dropdown from the current OS
+    /// adapter list, preserving the current pick by address. Called at
+    /// construction and before every start, so a VPN that connected
+    /// after launch still appears.</summary>
+    public void RefreshAdapterOptions()
+    {
+        var currentIp = SelectedAdapterChoice?.Candidate?.IPv4;
+        AdapterOptions.Clear();
+        AdapterOptions.Add(new AdapterChoice(
+            L("Str.Traffic.AdapterAuto", "Auto (recommended)"), null));
+        foreach (var candidate in LiveCaptureService.GetRankedAdapters())
+            AdapterOptions.Add(new AdapterChoice(candidate.DisplayText, candidate));
+        SelectedAdapterChoice =
+            AdapterOptions.FirstOrDefault(a => a.Candidate?.IPv4 == currentIp)
+            ?? AdapterOptions[0];
+    }
+
+    /// <summary>The localized NoTrafficOnAdapter guidance (Bug 1f),
+    /// naming the adapter that is delivering nothing.</summary>
+    private string NoTrafficText()
+    {
+        var adapter = _capture.ActiveAdapter?.DisplayText
+            ?? _capture.ActiveInterface
+            ?? ResolveInterface();
+        return string.Format(CultureInfo.CurrentCulture,
+            L("Str.Vm.Traffic.NoTrafficOnAdapter",
+                "No packets are arriving on {0}. If you use a VPN, your traffic may flow through the VPN adapter instead — pick it in the Adapter list or choose Auto. Running the app as administrator, or reinstalling Npcap in WinPcap-compatible mode, can also help."),
+            adapter);
+    }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
@@ -568,7 +636,30 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         StatusText = L("Str.Vm.Traffic.Starting", "Starting live capture…");
         try
         {
-            await _capture.StartAsync(ResolveInterface());
+            // v2.9.2 (Bug 1g/1b): an explicit adapter pick starts on that
+            // adapter; "Auto" runs the ranked probing start; the
+            // free-text Interface box stays as the advanced override and
+            // wins over both, exactly as before.
+            RefreshAdapterOptions();
+            var advanced = (InterfaceText ?? "").Trim();
+            if (advanced.Length > 0)
+            {
+                await _capture.StartAsync(advanced);
+            }
+            else if (SelectedAdapterChoice?.Candidate is { } chosen)
+            {
+                await _capture.StartAsync(chosen.IPv4);
+            }
+            else
+            {
+                await _capture.StartAutoAsync();
+            }
+            foreach (var attempt in _capture.ProbeAttempts)
+                LogPipelineEvent("Capture " + attempt);
+            _lastLoopIterations = _capture.StageCounters.LoopIterations;
+            _lastEnqueuedValue = _capture.StageCounters.Enqueued;
+            _noTrafficSinceUtc = null;
+            _noTrafficSurfaced = false;
             IsRunning = _capture.IsRunning;
             if (IsRunning)
             {
@@ -593,6 +684,15 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
                 _chartTimer.Start();
                 _watchdog.SetRunning(true);
                 UpdateStatusFromCapture();
+                // v2.9.2 (Bug 1c): an auto-probed start that found no
+                // delivering adapter surfaces the NoTrafficOnAdapter
+                // guidance immediately, not after a watchdog window.
+                if (_capture.StartedWithoutTraffic)
+                {
+                    _noTrafficSurfaced = true;
+                    SectionError = NoTrafficText();
+                    _health?.RecordTrafficError(SectionError);
+                }
                 _notifier.SetStatus(StatusText);
                 // GeoIP databases download in the background (first use only);
                 // capture does not wait for them.
@@ -654,6 +754,7 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             _chartTimer.Stop();
             _watchdog.SetRunning(false);
             IsRunning = false;
+            ThroughputText = "";
             PacketCount = _capture.Buffer.Count;
             DroppedCount = _capture.Buffer.DroppedCount;
             if (StatusText != CaptureFailureText(CaptureFailureKind.BackendError))
@@ -1092,6 +1193,8 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             "Live capture could not start: the fallback capture path needs administrator rights. Run the app as administrator, or install Npcap."),
         CaptureFailureKind.UnsupportedPlatform => L("Str.Vm.Traffic.ErrPlatform",
             "Live capture is not supported on this system."),
+        CaptureFailureKind.NoTrafficOnAdapter => L("Str.Vm.Traffic.ErrNoTraffic",
+            "Capture is running, but no packets are arriving on the selected adapter. If you use a VPN, pick the VPN adapter (or Auto) in the Adapter list."),
         _ => L("Str.Vm.Traffic.ErrGeneric", "Live capture could not be started."),
     };
 
@@ -1127,7 +1230,12 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     private string ResolveInterface()
     {
         var text = (InterfaceText ?? "").Trim();
-        return text.Length > 0 ? text : LiveCaptureService.ResolveDefaultInterface();
+        if (text.Length > 0) return text;
+        // A watchdog rebuild restarts on the adapter capture is actually
+        // bound to, not a fresh guess.
+        if (_capture.ActiveInterface is { } active) return active;
+        if (SelectedAdapterChoice?.Candidate is { } chosen) return chosen.IPv4;
+        return LiveCaptureService.ResolveDefaultInterface();
     }
 
     private async Task EnsureGeoIpAsync()
@@ -1235,9 +1343,65 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         // progress. The lifetime counter only moves when a packet truly
         // reaches the buffer, in any session.
         _watchdog.ReportProgress(_capture.StageCounters.Enqueued);
-        var action = _watchdog.Evaluate();
-        if (action != PipelineStallAction.None)
-            _ = HandleWatchdogActionAsync(action);
+        // v2.9.2 (Bug 1c): classify BEFORE letting the watchdog decide.
+        // A live loop on an adapter that has never delivered a frame is
+        // NoTrafficOnAdapter — the watchdog must not burn restarts
+        // rebuilding that session (the owner's 2.9.1 bundle: loop
+        // advancing, captured = 0, three rebuilds, give-up). Only a
+        // genuinely silent pipeline (loop frozen, or frames that
+        // arrived and then stopped) reaches Evaluate.
+        var counters = _capture.StageCounters;
+        var loopNow = counters.LoopIterations;
+        var enqueuedNow = counters.Enqueued;
+        var health = CaptureHealthClassifier.Classify(
+            framesEverReceived: counters.DeviceFrames > 0 || counters.Captured > 0,
+            loopAdvancing: loopNow != _lastLoopIterations,
+            enqueuedAdvancing: enqueuedNow != _lastEnqueuedValue);
+        _lastLoopIterations = loopNow;
+        _lastEnqueuedValue = enqueuedNow;
+        // v2.9.2 (Phase 2, item 5): the status header's live-rate line.
+        var rateNow = DateTime.UtcNow;
+        if (_lastRateUtc != DateTime.MinValue && rateNow > _lastRateUtc)
+        {
+            var pps = (enqueuedNow - _lastRateEnqueued) / (rateNow - _lastRateUtc).TotalSeconds;
+            ThroughputText = string.Format(CultureInfo.CurrentCulture,
+                L("Str.Vm.Traffic.RateLine", "Live rate: {0:0} packets/s."),
+                Math.Max(0, pps));
+        }
+        _lastRateEnqueued = enqueuedNow;
+        _lastRateUtc = rateNow;
+        if (health == CaptureHealth.Producing)
+        {
+            _noTrafficSinceUtc = null;
+            if (_noTrafficSurfaced)
+            {
+                _noTrafficSurfaced = false;
+                SectionError = null;
+                _health?.RecordTrafficError(null);
+            }
+        }
+        else if (health == CaptureHealth.NoTrafficOnAdapter)
+        {
+            _noTrafficSinceUtc ??= DateTime.UtcNow;
+            if (!_noTrafficSurfaced &&
+                DateTime.UtcNow - _noTrafficSinceUtc.Value >= _watchdog.StallWindow)
+            {
+                _noTrafficSurfaced = true;
+                SectionError = NoTrafficText();
+                LogPipelineEvent(
+                    "Capture: NoTrafficOnAdapter — the loop is alive but no frame has ever arrived on " +
+                    (_capture.ActiveAdapter?.DisplayText ?? _capture.ActiveInterface ?? "?") +
+                    ". " + _capture.GetStageSnapshot().Format());
+                _health?.RecordTrafficError(SectionError);
+            }
+        }
+        else
+        {
+            _noTrafficSinceUtc = null;
+            var action = _watchdog.Evaluate();
+            if (action != PipelineStallAction.None)
+                _ = HandleWatchdogActionAsync(action);
+        }
         // v2.9.1 (Item 1): while running, log the full stage line every
         // 30 s, so a stall report contains the pipeline's history, not
         // only the moment it died.
@@ -1270,7 +1434,7 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
         if (action == PipelineStallAction.GiveUp)
         {
             SectionError = L("Str.Vm.Traffic.WatchdogGaveUp",
-                "Live Traffic stalled and automatic restarts did not recover it. Stop and start capture to try again — the stall is recorded in the Diagnostics Log.");
+                "Live Traffic stalled and automatic restarts did not recover it. Try a different adapter in the Adapter list (with a VPN on, pick the VPN adapter or Auto), run the app as administrator, or reinstall Npcap in WinPcap-compatible mode. The stall is recorded in the Diagnostics Log.");
             LogPipelineEvent(
                 "Watchdog: Live Traffic kept stalling after repeated restarts; automatic restart is off until capture is restarted manually.");
             _health?.RecordWatchdogEvent(string.Format(CultureInfo.CurrentCulture,
@@ -1363,6 +1527,14 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
                 L("Str.Vm.Traffic.AutoSelectedNote",
                     "The interface value was not usable, so the active adapter ({0}) was selected automatically."),
                 active);
+        }
+        // v2.9.2 (Bug 1f): the status line always names the exact
+        // adapter in use (description + IP + route/VPN markers).
+        if (_capture.ActiveAdapter is { } adapter)
+        {
+            text += " " + string.Format(CultureInfo.CurrentCulture,
+                L("Str.Vm.Traffic.ActiveAdapter", "Adapter: {0}."),
+                adapter.DisplayText);
         }
         StatusText = text;
     }

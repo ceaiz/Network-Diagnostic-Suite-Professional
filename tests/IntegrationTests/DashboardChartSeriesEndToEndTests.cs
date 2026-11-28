@@ -132,4 +132,36 @@ public sealed class DashboardChartSeriesEndToEndTests
         }
         finally { await server.StopAsync(); }
     }
+
+    [Fact]
+    public async Task Dashboard_page_is_served_no_store_with_the_chart_error_surface()
+    {
+        // v2.9.2 (Bug 3): the page is version-locked to the serving
+        // app's API, so it must never be answered from a browser cache
+        // (it was served with no Cache-Control at all), and it must
+        // carry the chart-error bar the draw path reports into.
+        var port = FreePort();
+        var server = new DashboardHttpServer(new DashboardServerOptions
+        {
+            Port = port,
+            RequireToken = true,
+            AccessToken = "testtoken123",
+            Html = DashboardAssets.Html,
+            SnapshotProvider = _ => Task.FromResult<object?>(null),
+        });
+        server.Start();
+        try
+        {
+            using var client = Client(port);
+            var response = await client.GetAsync("?t=testtoken123");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Headers.TryGetValues("Cache-Control", out var cache),
+                "the dashboard page must carry a Cache-Control header");
+            Assert.Contains("no-store", string.Join(",", cache));
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Contains("id=\"chartError\"", html);
+            Assert.Contains("function safeDraw(fn)", html);
+        }
+        finally { await server.StopAsync(); }
+    }
 }

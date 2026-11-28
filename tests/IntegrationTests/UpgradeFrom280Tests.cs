@@ -61,7 +61,9 @@ public sealed class UpgradeFrom280Tests : IDisposable
         Assert.Equal("Gateway", target.Name);
 
         // The 2.9 additions arrive at their documented defaults.
-        Assert.Equal(3, loaded.PipelineStallWindowSeconds);
+        // (The stall window's default rose 3 → 15 in 2.9.2, Bug 1: the
+        // 3 s window misread a silent adapter as a pipeline stall.)
+        Assert.Equal(15, loaded.PipelineStallWindowSeconds);
         Assert.Equal("Comfortable", loaded.MonitoringChartPreset);
         Assert.Equal("Name", loaded.MonitoringOverlaySort);
         Assert.True(loaded.MonitoringEventsNewestFirst);

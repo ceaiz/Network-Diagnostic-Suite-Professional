@@ -66,7 +66,7 @@
                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Text="{DynamicResource Str.Dashboard.LatencySnapshots}" Style="{StaticResource SectionLabel}"/>
-                        <vis:ChartView x:Name="LatencyChart" MinHeight="150"/>
+                        <vis:ChartView x:Name="LatencyChart" NonNegativeY="True" MinHeight="150"/>
                     </StackPanel>
                 </Border>
 

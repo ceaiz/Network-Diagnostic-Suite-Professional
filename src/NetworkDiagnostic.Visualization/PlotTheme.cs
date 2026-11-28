@@ -41,7 +41,14 @@ public static class PlotTheme
         plot.Axes.Color(TextColor);
         plot.Grid.MajorLineColor = GridColor;
         plot.Grid.MinorLineColor = GridMinorColor;
-        plot.Legend.BackgroundColor = Transparent;
+        // v2.9.2 (Bug 2): the legend gets an OPAQUE card surface with a
+        // border — the old transparent background let plot data show
+        // through the legend text and made it unreadable over lines.
+        plot.Legend.BackgroundColor = ScottPlot.Color.FromHex(
+            IsDark ? ChartPalette.CardDarkHex : ChartPalette.CardLightHex);
+        plot.Legend.FontColor = TextColor;
+        plot.Legend.OutlineColor = GridColor;
+        plot.Legend.OutlineWidth = 1;
         plot.Font.Set(ChartPalette.FontFamily);
     }
 

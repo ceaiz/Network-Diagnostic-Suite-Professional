@@ -629,6 +629,31 @@ why. No entry is left open-ended.
 - **The dashboard chart-series end-to-end test is CI-only** (loopback
   HTTP is blocked in the sandbox, like the other dashboard-HTTP tests).
 
+## Version 2.9.2 — verification boundary (read before trusting the hotfix)
+
+- **Bug 1's on-hardware confirmation is still the owner's smoke
+  test.** The 2.9.1 verification boundary above is superseded on one
+  point: the owner's 2.9.1 diagnostics bundle reframed the "stall" —
+  the capture loop was alive and iterating with zero frames ever
+  received, i.e. the selected adapter was silent (the owner runs
+  behind a Windscribe/Wintun VPN), not a wedged pipeline. 2.9.2's
+  ranked selection, active probing and NoTrafficOnAdapter state are
+  proven by unit tests and by that bundle evidence, but no sandbox
+  has a Windows + Npcap + VPN combination, so whether packets flow
+  on the owner's machine within ~5 s of Start is **pending owner
+  verification** (2.9.2 smoke checklist, item 1). If no adapter
+  delivers, the app now says so in those words instead of burning
+  watchdog restarts.
+- **Bug 3's exact on-machine branch was not reproduced.** The
+  shipped draw path was re-run headlessly against the owner's exact
+  snapshot shape and draws correctly; the failure therefore lives in
+  a branch the clean harness lacks (a render exception the old code
+  swallowed, a zero-size first draw that was never repainted, or a
+  stale cached page — the page was served with no Cache-Control).
+  2.9.2 closes all three branches and makes any future chart failure
+  visible in the page itself (chart-error bar + console), so a
+  recurrence is diagnosable from a screenshot instead of silent.
+
 ## Resolved in 2.9.1 (no longer limitations)
 
 - **Watchdog restarts that could not recover a stalled pipeline** —

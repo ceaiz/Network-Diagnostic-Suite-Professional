@@ -30,6 +30,11 @@ public enum CaptureFailureKind
     ElevationRequired,
     /// <summary>Capture is not supported on this platform.</summary>
     UnsupportedPlatform,
+    /// <summary>v2.9.2 (Bug 1): capture is running and the loop is alive,
+    /// but the selected adapter has never delivered a frame — the traffic
+    /// flows elsewhere (classically through a VPN tunnel adapter). Not a
+    /// pipeline stall; the remedy is a different adapter.</summary>
+    NoTrafficOnAdapter,
     /// <summary>Any other backend failure; see the detail text.</summary>
     BackendError,
 }
@@ -57,6 +62,12 @@ public sealed class LiveCaptureService : IDisposable
     // not depend on a capture having been started first.
     private HashSet<IPAddress> _localAddresses = CollectLocalAddresses();
     private bool _disposed;
+    // v2.9.2 (Bug 1e): the device mode the next SharpPcap start opens
+    // with. Promiscuous normally; the auto-probe sequence retries a
+    // silent adapter once in non-promiscuous mode (some VPN/virtual
+    // drivers deliver nothing in promiscuous mode).
+    private DeviceModes _deviceMode = DeviceModes.Promiscuous;
+    private readonly List<string> _probeAttempts = [];
 
     /// <summary>True while a capture backend is running.</summary>
     public bool IsRunning { get; private set; }
@@ -82,6 +93,25 @@ public sealed class LiveCaptureService : IDisposable
 
     /// <summary>"SharpPcap", "RawSocket", or "None".</summary>
     public string? BackendUsed { get; private set; }
+
+    /// <summary>v2.9.2 (Bug 1): the adapter capture is bound to, when it
+    /// could be matched against the enumerated candidates (name,
+    /// description, IPv4, default-route/VPN markers) — shown in the
+    /// Inspector status line so the user sees WHICH adapter is in use.</summary>
+    public CaptureAdapterCandidate? ActiveAdapter { get; private set; }
+
+    /// <summary>v2.9.2 (Bug 1): true when an auto-probed start ended up
+    /// running on the best-ranked adapter even though NO candidate
+    /// delivered a frame during probing — the NoTrafficOnAdapter state.
+    /// Capture keeps running so traffic that appears later is picked up;
+    /// the UI surfaces the state with guidance instead of a watchdog
+    /// restart loop.</summary>
+    public bool StartedWithoutTraffic { get; private set; }
+
+    /// <summary>v2.9.2 (Bug 1): human-readable log of the adapter
+    /// attempts the last <see cref="StartAutoAsync"/> made (device,
+    /// address, outcome) for the Diagnostics Log.</summary>
+    public IReadOnlyList<string> ProbeAttempts => _probeAttempts;
 
     // v2.9.1 (Item 1): the per-session pipeline state is held in fields
     // behind the same public properties, because the watchdog rebuild
@@ -156,6 +186,130 @@ public sealed class LiveCaptureService : IDisposable
     /// retried once with its address instead of failing outright.
     /// </summary>
     public async Task StartAsync(string interfaceIpOrName, CancellationToken ct = default)
+    {
+        // A direct start always begins from the defaults: promiscuous
+        // mode, no leftover no-traffic flag from a previous probe run.
+        _deviceMode = DeviceModes.Promiscuous;
+        StartedWithoutTraffic = false;
+        ActiveAdapter = null;
+        await StartCoreAsync(interfaceIpOrName, ct).ConfigureAwait(false);
+        if (IsRunning)
+        {
+            ActiveAdapter = MatchActiveAdapter();
+        }
+    }
+
+    /// <summary>
+    /// v2.9.2 (Bug 1b): auto-selecting start with ACTIVE PROBING. Tries
+    /// the ranked adapter candidates in order; a candidate that opens
+    /// but delivers no frame within the probe window is abandoned for
+    /// the next one (with one non-promiscuous retry per candidate on the
+    /// SharpPcap backend, Bug 1e). The first candidate that delivers
+    /// frames wins. If none does, capture is left RUNNING on the
+    /// best-ranked candidate with <see cref="StartedWithoutTraffic"/>
+    /// set — the NoTrafficOnAdapter state — instead of failing the start
+    /// or letting a watchdog churn rebuilds on a silent adapter.
+    /// </summary>
+    public async Task StartAutoAsync(CancellationToken ct = default)
+    {
+        _probeAttempts.Clear();
+        StartedWithoutTraffic = false;
+        var candidates = CaptureAdapterRanker.Rank(CaptureAdapterRanker.Enumerate());
+        if (candidates.Count == 0)
+        {
+            _probeAttempts.Add("probe: no usable adapter candidates were enumerated");
+            await StartAsync(ResolveDefaultInterface(), ct).ConfigureAwait(false);
+            return;
+        }
+
+        foreach (var candidate in candidates)
+        {
+            _deviceMode = DeviceModes.Promiscuous;
+            await StartCoreAsync(candidate.IPv4, ct).ConfigureAwait(false);
+            if (!IsRunning)
+            {
+                _probeAttempts.Add(
+                    $"probe: {candidate.DisplayText} — start failed ({FailureKind}: {LastErrorDetail})");
+                continue;
+            }
+            if (await ProbeForFramesAsync(ProbeWindow, ct).ConfigureAwait(false))
+            {
+                ActiveAdapter = candidate;
+                _probeAttempts.Add($"probe: {candidate.DisplayText} — delivering frames; selected");
+                return;
+            }
+            _probeAttempts.Add(
+                $"probe: {candidate.DisplayText} — opened via {BackendUsed} but no frames within {ProbeWindow.TotalSeconds:0} s");
+
+            // Bug 1e: one non-promiscuous retry on the pcap backend.
+            if (string.Equals(BackendUsed, PacketCaptureService.BackendSharpPcap, StringComparison.Ordinal))
+            {
+                await StopCoreAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                _deviceMode = DeviceModes.None;
+                await StartCoreAsync(candidate.IPv4, ct).ConfigureAwait(false);
+                if (IsRunning && await ProbeForFramesAsync(ProbeWindow, ct).ConfigureAwait(false))
+                {
+                    ActiveAdapter = candidate;
+                    _probeAttempts.Add(
+                        $"probe: {candidate.DisplayText} — delivering frames in non-promiscuous mode; selected");
+                    return;
+                }
+                _probeAttempts.Add(
+                    $"probe: {candidate.DisplayText} — non-promiscuous retry also delivered no frames");
+            }
+            await StopCoreAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+
+        // No candidate delivered: run on the best-ranked one anyway, so
+        // traffic that appears later (VPN connects, cable plugged) is
+        // picked up, and surface the no-traffic state to the UI.
+        var top = candidates[0];
+        _deviceMode = DeviceModes.Promiscuous;
+        await StartCoreAsync(top.IPv4, ct).ConfigureAwait(false);
+        if (IsRunning)
+        {
+            ActiveAdapter = top;
+            StartedWithoutTraffic = true;
+            _probeAttempts.Add(
+                $"probe: no candidate delivered frames; running on best-ranked {top.DisplayText} (NoTrafficOnAdapter)");
+        }
+    }
+
+    /// <summary>How long an auto-probe candidate gets to deliver its
+    /// first frame before the next candidate is tried.</summary>
+    private static readonly TimeSpan ProbeWindow = TimeSpan.FromSeconds(2.5);
+
+    private async Task<bool> ProbeForFramesAsync(TimeSpan window, CancellationToken ct)
+    {
+        var startFrames = StageCounters.DeviceFrames;
+        var startCaptured = StageCounters.Captured;
+        var deadline = DateTime.UtcNow + window;
+        while (DateTime.UtcNow < deadline && !ct.IsCancellationRequested && IsRunning)
+        {
+            if (StageCounters.DeviceFrames > startFrames || StageCounters.Captured > startCaptured)
+                return true;
+            try { await Task.Delay(100, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { break; }
+        }
+        return StageCounters.DeviceFrames > startFrames || StageCounters.Captured > startCaptured;
+    }
+
+    private CaptureAdapterCandidate? MatchActiveAdapter()
+    {
+        try
+        {
+            var active = ActiveInterface;
+            if (active is null) return null;
+            return CaptureAdapterRanker.Enumerate().FirstOrDefault(c =>
+                string.Equals(c.IPv4, active, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception)
+        {
+            return null; // adapter info is display-only; never fail a start over it
+        }
+    }
+
+    private async Task StartCoreAsync(string interfaceIpOrName, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(interfaceIpOrName);
         lock (_gate)
@@ -260,31 +414,24 @@ public sealed class LiveCaptureService : IDisposable
     }
 
     /// <summary>
-    /// The default capture interface: the first up, non-loopback IPv4 address,
-    /// or loopback when no such interface exists. Used when the user's
-    /// Interface field is empty or unusable.
+    /// The default capture interface: the best-ranked adapter's IPv4
+    /// (v2.9.2, Bug 1a — <see cref="CaptureAdapterRanker"/>: the adapter
+    /// that owns the default route first, VPN tunnels included when they
+    /// own it), or loopback when no usable adapter exists. Used when the
+    /// user's Interface field is empty or unusable. Never a blind
+    /// "first device": an empty candidate list is the only path to the
+    /// loopback fallback, and it means enumeration itself found nothing.
     /// </summary>
     public static string ResolveDefaultInterface()
     {
-        try
-        {
-            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (ni.OperationalStatus != OperationalStatus.Up ||
-                    ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
-                {
-                    if (ua.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
-                        return ua.Address.ToString();
-                }
-            }
-        }
-        catch (NetworkInformationException)
-        {
-            // Fall through to loopback: capture on loopback still works via SharpPcap.
-        }
-        return IPAddress.Loopback.ToString();
+        var ranked = CaptureAdapterRanker.Rank(CaptureAdapterRanker.Enumerate());
+        return ranked.Count > 0 ? ranked[0].IPv4 : IPAddress.Loopback.ToString();
     }
+
+    /// <summary>v2.9.2 (Bug 1g): the ranked adapter candidates for the
+    /// Inspector's adapter dropdown, best first.</summary>
+    public static IReadOnlyList<CaptureAdapterCandidate> GetRankedAdapters() =>
+        CaptureAdapterRanker.Rank(CaptureAdapterRanker.Enumerate());
 
     /// <summary>Stops capture and attribution polling. Idempotent.
     /// v2.9.1 (Item 1): the capture-task wait is BOUNDED (5 s). Before,
@@ -384,7 +531,7 @@ public sealed class LiveCaptureService : IDisposable
         {
             var device = SelectPcapDevice(interfaceIpOrName, out var error, out var kind);
             if (device is null) return new CaptureFailure(kind, error);
-            device.Open(new DeviceConfiguration { Mode = DeviceModes.Promiscuous, ReadTimeout = 500 });
+            device.Open(new DeviceConfiguration { Mode = _deviceMode, ReadTimeout = 500 });
             _device = device;
             _captureTask = Task.Run(() => PcapLoop(device, cts.Token), CancellationToken.None);
             return null;
@@ -707,8 +854,10 @@ public sealed class LiveCaptureService : IDisposable
         kind = CaptureFailureKind.None;
         if (wanted.Length == 0)
         {
-            error = string.Empty;
-            return devices[0];
+            // v2.9.2 (Bug 1a): never a silent devices[0] fallback — an
+            // empty request resolves through the same ranked selection
+            // as every other auto choice, then matches by address below.
+            wanted = ResolveDefaultInterface();
         }
 
         var isIp = IPAddress.TryParse(wanted, out var wantedIp);
