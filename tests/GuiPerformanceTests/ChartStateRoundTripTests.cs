@@ -64,7 +64,10 @@ public sealed class ChartStateRoundTripTests
         {
             var chart = new ChartPanelView();
             Assert.Equal(ChartKind.Line, chart.CurrentState.Kind);
-            Assert.Equal(ChartRange.All, chart.CurrentState.Range);
+            // v3.0.0 fix round (#2): the default window is OneHour, not All —
+            // opening on All compressed the live session (seeded with 24 h of
+            // persisted samples) into two point clusters. "All" remains one click away.
+            Assert.Equal(ChartRange.OneHour, chart.CurrentState.Range);
             return true;
         });
     }
