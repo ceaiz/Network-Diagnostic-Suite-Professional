@@ -891,6 +891,48 @@ Cross-cutting theme of this release: **no silent failure paths** in these three 
 - `dotnet build -c Release`: 0 errors, 0 warnings.
 - `dotnet test`: 92/92 passed (77 unit, 13 integration, 2 performance).
 
+## 1.4.0 — 2026-11-08
+
+(Migrated from the README's "What's new in 1.4.0" section when the
+README was shortened for 3.0.0, so the record is not lost.)
+
+- **Unified charting system** — every chart (Monitoring, Analytics,
+  Dashboard) supports Line / Area / Bar types with a per-chart
+  selector, a real time axis, nearest-point tooltips, legend,
+  zoom/pan and PNG/SVG export.
+- **Live Monitoring fixes** — the interval field keeps every
+  keystroke visible and validates input (1–3600 s); charts
+  re-render on a throttled timer so sampling never freezes the UI.
+- **Debug/Diagnostics overhaul** — "Run selected tests" runs
+  exactly the checked tests; every stage reports live status
+  (QUEUED / RUNNING / DONE / FAILED), detail and duration; runs
+  can be cancelled and exported as JSON.
+- **Interactive topology** — canvas-based map with draggable
+  nodes, wheel zoom, pan, online/offline colors, per-edge latency
+  labels, live node probing (every 5 s) and PNG/JSON export.
+  (The Topology section was removed in 2.7.0.)
+- **Tools hub — 17 real tools**: Ping, Traceroute, DNS Lookup
+  (A/AAAA/MX/TXT/NS/CNAME/PTR), Reverse DNS, TCP Port Checker,
+  IP Scanner, Subnet Calculator (with subnet splitting), WHOIS,
+  ARP Table, Route Table, Network Interfaces, Public IP + GeoIP,
+  MAC Vendor Lookup, HTTP Header Checker, SSL Certificate
+  Checker, Speed Test, WiFi Analyzer.
+- **Structured exports** — every export creates its own run
+  folder under `Documents\NetworkDiagnosticSuite\Exports\` with
+  per-section subfolders (Monitoring, Debug, Topology, Network,
+  Logs, Reports). CSV and HTML exports were removed; JSON, TXT
+  and XLSX remain.
+- **Local web dashboard v2** — Server-Sent-Events push, zero page
+  reloads, responsive UI matching the Windows theme, live canvas
+  charts, SVG topology, event feed.
+- **System tray** — close-to-tray with background monitoring,
+  tray menu (start/stop monitoring, open dashboard, exit) and a
+  clean exit path that disposes the tray icon.
+- **Update checks** — optional GitHub Releases check on startup
+  plus a manual button in About.
+- **About page** — developer credit and a clickable link to the
+  official GitHub page.
+
 ## 1.2.0 — 2026-11-07 (final release)
 
 ### Fixed
