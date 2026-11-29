@@ -919,11 +919,11 @@ Scanning features are deliberately bounded to the local /24 subnet and safe conc
     <sys:String x:Key="Str.Anomaly.Recovered">Anomaly recovered on {0}: {1}.</sys:String>
     <sys:String x:Key="Str.Hint.Prefix">Likely cause: {0}</sys:String>
     <sys:String x:Key="Str.Hint.Unknown">Not enough evidence yet to name a likely cause.</sys:String>
-    <sys:String x:Key="Str.Hint.IspOutage">Likely ISP outage — your modem/gateway is responding normally.</sys:String>
-    <sys:String x:Key="Str.Hint.LocalGatewayProblem">Likely a local gateway problem — your modem/router itself is not responding normally.</sys:String>
-    <sys:String x:Key="Str.Hint.DnsProblem">Likely a DNS problem — connectivity works, but name resolution is failing or very slow.</sys:String>
-    <sys:String x:Key="Str.Hint.TargetSpecific">Likely specific to this target — your gateway, DNS and other targets look healthy.</sys:String>
-    <sys:String x:Key="Str.Hint.WifiOrLanSuspect">Your local Wi-Fi/LAN segment looks suspect — gateway latency is far above its usual level.</sys:String>
+    <sys:String x:Key="Str.Hint.IspOutage">ISP outage — your modem/gateway is responding normally.</sys:String>
+    <sys:String x:Key="Str.Hint.LocalGatewayProblem">a local gateway problem — your modem/router itself is not responding normally.</sys:String>
+    <sys:String x:Key="Str.Hint.DnsProblem">a DNS problem — connectivity works, but name resolution is failing or very slow.</sys:String>
+    <sys:String x:Key="Str.Hint.TargetSpecific">specific to this target — your gateway, DNS and other targets look healthy.</sys:String>
+    <sys:String x:Key="Str.Hint.WifiOrLanSuspect">the local Wi-Fi/LAN segment looks suspect — gateway latency is far above its usual level.</sys:String>
     <sys:String x:Key="Str.Hint.ConfidenceSuffix"> (confidence {0:F0}%)</sys:String>
     <sys:String x:Key="Str.Desktop.AlertTitle">Network Diagnostic alert — {0}</sys:String>
     <sys:String x:Key="Str.Settings.DesktopNotifications">Show desktop notifications for important alerts (Warning/Critical)</sys:String>

@@ -62,13 +62,24 @@ public sealed record ChartSegment(
     bool Smoothed = false);
 
 /// <summary>A series ready to render: identity + its segments.</summary>
+/// <param name="Segments">Final line/area emission: gap-split and, where
+/// the regularity gate allows, smoothed (every Y clamped to the source
+/// range — §2.3B). Line and Area renderers draw exactly these.</param>
+/// <param name="RawSegments">v3.0.1: the SAME gap-split runs emitted
+/// WITHOUT smoothing — the series' actual data points. Bar, Step and
+/// Gauge renderers (and the cursor readout) consume these: a bar or a
+/// gauge value must be a real measurement, never a spline sample —
+/// the 3.0.0 kind-switch defects (gauge reading the in-progress
+/// bucket's spline tail, bars drawn at fractional spline positions)
+/// came from feeding those renderers the smoothed emission.</param>
 public sealed record ChartRenderSeries(
     string Id,
     string Title,
     string ColorHex,
     ChartSeriesKind Kind,
     string? Unit,
-    IReadOnlyList<ChartSegment> Segments);
+    IReadOnlyList<ChartSegment> Segments,
+    IReadOnlyList<ChartSegment> RawSegments);
 
 /// <summary>One legend entry — exactly one per render series, by construction.</summary>
 public sealed record ChartLegendEntry(string SeriesId, string Title, string ColorHex, bool IsThreshold = false);
@@ -162,8 +173,8 @@ public sealed record ChartPanelModel(
 
         foreach (var spec in unique)
         {
-            var segments = BuildSegments(spec, options, axisYMin, axisYMax);
-            series.Add(new ChartRenderSeries(spec.Id, spec.Title, spec.ColorHex, spec.Kind, spec.Unit, segments));
+            var (segments, rawSegments) = BuildSegments(spec, options, axisYMin, axisYMax);
+            series.Add(new ChartRenderSeries(spec.Id, spec.Title, spec.ColorHex, spec.Kind, spec.Unit, segments, rawSegments));
             legend.Add(new ChartLegendEntry(spec.Id, spec.Title, spec.ColorHex));
         }
         if (options.Threshold is { } threshold)
@@ -177,10 +188,12 @@ public sealed record ChartPanelModel(
         };
     }
 
-    private static List<ChartSegment> BuildSegments(ChartSeriesSpec spec, ChartPanelOptions options, double axisYMin, double axisYMax)
+    private static (List<ChartSegment> Segments, List<ChartSegment> RawSegments) BuildSegments(
+        ChartSeriesSpec spec, ChartPanelOptions options, double axisYMin, double axisYMax)
     {
         var runs = SplitRuns(spec.Points);
         var segments = new List<ChartSegment>(runs.Count);
+        var rawSegments = new List<ChartSegment>(runs.Count);
         foreach (var run in runs)
         {
             var smoothed = options.AllowSmoothing && ShouldSmooth(run);
@@ -192,8 +205,35 @@ public sealed record ChartPanelModel(
                 bandMax = EmitBandLine(spec.BandMax, run, axisYMin, axisYMax);
             }
             segments.Add(new ChartSegment(points, bandMin, bandMax, smoothed));
+            rawSegments.Add(new ChartSegment(EmitPoints(run, false, axisYMin, axisYMax), Smoothed: false));
         }
-        return segments;
+        return (segments, rawSegments);
+    }
+
+    /// <summary>
+    /// v3.0.1: the value a Gauge rendering of <paramref name="series"/>
+    /// must show — the series' latest COMPLETED measurement, from the
+    /// raw (unsmoothed) points. On a time axis, a point stamped inside
+    /// the current wall-clock second is an in-progress bucket (the
+    /// throughput aggregator's per-second series always ends with
+    /// one): it is not a measurement yet, and reading it made the
+    /// 3.0.0 gauge sit at 0.0 during live traffic. Points from earlier
+    /// seconds are complete by construction. Falls back to the latest
+    /// point overall when nothing earlier exists.
+    /// </summary>
+    public static double? LatestValue(ChartRenderSeries series, bool timeAxis, long nowUnixSeconds)
+    {
+        (double X, double Y)? latest = null;
+        (double X, double Y)? latestCompleted = null;
+        foreach (var segment in series.RawSegments)
+        {
+            foreach (var p in segment.Points)
+            {
+                latest = p;
+                if (!timeAxis || p.X < nowUnixSeconds) latestCompleted = p;
+            }
+        }
+        return (latestCompleted ?? latest)?.Y;
     }
 
     /// <summary>Splits source points into runs: null Y breaks, and so does a &gt; 3× median interval.</summary>

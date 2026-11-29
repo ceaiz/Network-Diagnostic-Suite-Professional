@@ -4,6 +4,26 @@
              xmlns:sp="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF"
              xmlns:viz="clr-namespace:NetworkDiagnostic.Visualization.Controls"
              MinHeight="120">
+    <UserControl.Resources>
+        <!-- v3.0.1 (Tier 2): the chart toolbar is slim and neutral — the
+             app's accent-filled button style is for page-level actions.
+             The ACTIVE range button takes the accent fill so the current
+             window is visible at a glance (SyncToolbar swaps the style). -->
+        <Style x:Key="ChartToolButton" TargetType="Button">
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Padding" Value="6,1"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Background" Value="{DynamicResource Brush.Card}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.CardBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style x:Key="ChartToolButtonActive" TargetType="Button" BasedOn="{StaticResource ChartToolButton}">
+            <Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -21,14 +41,14 @@
         <!-- Toolbar (wraps instead of clipping at narrow widths). -->
         <WrapPanel Grid.Row="1" Margin="2,0,2,4" VerticalAlignment="Center">
             <StackPanel x:Name="RangePanel" Orientation="Horizontal" Margin="0,0,8,0" Visibility="Collapsed">
-                <Button Content="1m" Tag="OneMinute" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last minute"/>
-                <Button Content="5m" Tag="FiveMinutes" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last 5 minutes"/>
-                <Button Content="1h" Tag="OneHour" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last hour"/>
-                <Button Content="24h" Tag="TwentyFourHours" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last 24 hours"/>
-                <Button Content="All" Tag="All" Click="RangeButton_Click" Height="24" Padding="6,2" FontWeight="Bold" ToolTip="Show all data"/>
+                <Button Content="1m" Tag="OneMinute" Click="RangeButton_Click" Style="{StaticResource ChartToolButton}" Margin="0,0,2,0" ToolTip="Show the last minute"/>
+                <Button Content="5m" Tag="FiveMinutes" Click="RangeButton_Click" Style="{StaticResource ChartToolButton}" Margin="0,0,2,0" ToolTip="Show the last 5 minutes"/>
+                <Button Content="1h" Tag="OneHour" Click="RangeButton_Click" Style="{StaticResource ChartToolButton}" Margin="0,0,2,0" ToolTip="Show the last hour"/>
+                <Button Content="24h" Tag="TwentyFourHours" Click="RangeButton_Click" Style="{StaticResource ChartToolButton}" Margin="0,0,2,0" ToolTip="Show the last 24 hours"/>
+                <Button Content="All" Tag="All" Click="RangeButton_Click" Style="{StaticResource ChartToolButton}" ToolTip="Show all data"/>
             </StackPanel>
-            <TextBlock x:Name="KindLabel" Text="Type:" VerticalAlignment="Center" Margin="0,0,4,0"/>
-            <ComboBox x:Name="KindCombo" Height="24" Width="74" FontSize="11.5" Margin="0,0,8,0"
+            <TextBlock x:Name="KindLabel" Text="Type:" VerticalAlignment="Center" Margin="0,0,4,0" FontSize="11.5"/>
+            <ComboBox x:Name="KindCombo" Height="22" Width="74" FontSize="11.5" Margin="0,0,8,0"
                       SelectionChanged="KindCombo_SelectionChanged" ToolTip="Chart type: line, area, bars, step or gauge">
                 <ComboBoxItem Content="Line" Tag="Line"/>
                 <ComboBoxItem Content="Area" Tag="Area"/>
@@ -36,20 +56,30 @@
                 <ComboBoxItem Content="Step" Tag="StepLine"/>
                 <ComboBoxItem Content="Gauge" Tag="Gauge"/>
             </ComboBox>
-            <Button Content="Reset zoom" Click="ResetZoom_Click" Height="24" Padding="8,2" Margin="0,0,4,0"
+            <Button Content="Reset zoom" Click="ResetZoom_Click" Style="{StaticResource ChartToolButton}" Margin="0,0,4,0"
                     ToolTip="Reset zoom to the model's range"/>
-            <Button Content="Export PNG" Click="ExportPng_Click" Height="24" Padding="8,2" Margin="0,0,4,0"
+            <Button Content="Export PNG" Click="ExportPng_Click" Style="{StaticResource ChartToolButton}" Margin="0,0,4,0"
                     ToolTip="Save the chart as a PNG image"/>
-            <Button Content="Export SVG" Click="ExportSvg_Click" Height="24" Padding="8,2" Margin="0,0,4,0"
+            <Button Content="Export SVG" Click="ExportSvg_Click" Style="{StaticResource ChartToolButton}"
                     ToolTip="Save the chart as an SVG file"/>
-            <TextBlock x:Name="CursorText" VerticalAlignment="Center" Margin="8,0,0,0"
-                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.Info}"/>
         </WrapPanel>
         <Grid Grid.Row="2">
             <sp:WpfPlot x:Name="Plot"/>
             <viz:GaugePanelView x:Name="GaugeHost" Visibility="Collapsed"/>
             <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
                        FontSize="12.5" Visibility="Collapsed" IsHitTestVisible="False"/>
+            <!-- v3.0.1 (#1): the cursor readout is an OVERLAY inside the
+                 plot area, never in the layout path. In 3.0.0 it sat in
+                 the toolbar's WrapPanel: its text-driven height changes
+                 moved the plot boundary under a stationary cursor and
+                 the hover state oscillated (continuous flicker). -->
+            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,6,0,0"
+                    Background="{DynamicResource Brush.Card}" Opacity="0.92"
+                    BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1"
+                    CornerRadius="4" Padding="6,2" IsHitTestVisible="False">
+                <TextBlock x:Name="CursorText" FontWeight="SemiBold" FontSize="12"
+                           Foreground="{DynamicResource Brush.Info}"/>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

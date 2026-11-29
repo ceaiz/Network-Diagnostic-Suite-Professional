@@ -4,7 +4,7 @@ A professional, production-ready **Windows desktop application** for network dia
 real-time monitoring, analytics and reporting — plus a **local web
 dashboard** that mirrors live data in the browser.
 
-**Version 3.0.0 (FINAL)** · Created by **Amir (ceaiz)** ·
+**Version 3.0.1 (FINAL)** · Created by **Amir (ceaiz)** ·
 Official repository: <https://github.com/ceaiz/NetworkDiagnosticSuiteProfessional>
 
 > **Verification status:** this source tree builds with the .NET 10 SDK (`dotnet build -c Release`

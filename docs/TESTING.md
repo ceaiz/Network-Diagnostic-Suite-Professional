@@ -1,5 +1,36 @@
 # Testing
 
+## v3.0.1 verification (fix release for the 3.0.0 RC smoke)
+
+Local verification (packaging sandbox, xUnit console runner, TZ=UTC)
+at the 3.0.1 head, 2026-11-29; CI totals are read from the PR's live
+run pages and reported with the RC — never back-filled here with
+invented numbers.
+
+- Solution build: **0 warnings / 0 errors**.
+- UnitTests: **856/856** (851 + `ChartPanelRawSegmentsTests`, 5:
+  raw segments carry the actual points unsmoothed, split on the
+  same gaps as the line emission; `LatestValue` skips the
+  in-progress second bucket, is the literal last raw point without
+  a time axis, and falls back when only the in-progress point
+  exists).
+- GuiAssetTests: **60/60** (57 + `AnomaliesHintCopyTests`, 3: EN/FA
+  hint prose no longer repeats the "Likely cause:" hedge; the
+  Monitoring page collapses the hint when no anomalies are active).
+- PerformanceTests: **5/5**.
+- GuiPerformanceTests (Windows CI only): `KindAndAxisRenderTests`
+  (6) — the rendered-output gates for the smoke findings: the time
+  axis installs a DateTime tick generator whose labels are distinct
+  times (never the raw OADate integer); the default window frames
+  the last hour with the live session rendered as a real line over
+  seeded 24 h history; category axis limits are padded past the
+  edge categories; Bar kind draws exactly one bar per raw point;
+  Gauge kind shows the last completed bucket (4321) rather than
+  the in-progress zero; the cursor readout is an overlay whose
+  text cannot change the plot's arranged height.
+- The web dashboard's rendering path is untouched in 3.0.1 (no
+  DashboardAssets change); its 3.0.0 gates stand as-is.
+
 ## v3.0.0 verification (final version — presentation rebuild)
 
 Local verification (packaging sandbox, xUnit console runner, TZ=UTC) at

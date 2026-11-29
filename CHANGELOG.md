@@ -1,6 +1,48 @@
 # Changelog
 
-## 3.0.0 — FINAL (unreleased; RC pending owner smoke)
+## 3.0.1 — FINAL (fix release for the 3.0.0 RC smoke)
+
+The 3.0.0 RC (merge commit 46922dfa) passed CI and the engine/live
+checks but the owner's §4 smoke found presentation defects; per the
+owner's ruling 3.0.0 was NOT published and this fix release
+supersedes it. All fixes are presentation-layer; the engine,
+services, ViewModels and database are untouched, and the web
+dashboard's rendering path is untouched (owner verdict: it passed
+§4 as-is).
+
+- **Time axis (all charts):** the desktop chart panel never
+  installed a date axis, so every x-axis tick rendered the raw
+  OADate number ("46,355") instead of a time. The panel now installs
+  the DateTime axis and formats ticks as HH:mm (same day) or
+  "dd MMM HH:mm" (multi-day). Gate: `KindAndAxisRenderTests`.
+- **Multi-target chart:** the default chart window is now the last
+  hour (All remains available). Opening on All had compressed the
+  live session — seeded with 24 h of persisted samples by design —
+  into two point clusters at the edges of a day-wide axis.
+- **Kind switching / Gauge (throughput showed 0.0):** the shared
+  model now carries each series' RAW gap-split points beside the
+  smoothed line emission. Bar, Step, Gauge and the cursor readout
+  consume the raw points; the gauge shows the latest COMPLETED
+  measurement (a point stamped in the current second is an
+  in-progress per-second bucket, not a measurement). Gates:
+  `ChartPanelRawSegmentsTests`, `KindAndAxisRenderTests`.
+- **Hover readout flicker (the finding waived during the 3.0.0
+  smoke — fixed here per the owner's fix order, superseding the
+  waiver):** the cursor readout is now an overlay inside the plot
+  area; it no longer sits in the toolbar's layout path, whose
+  height changes moved the plot under the cursor.
+- **Country bar chart:** category axes are padded half a slot on
+  both sides; the first/last bars (United States / Poland) and
+  their labels no longer sit on the frame edge.
+- **Traffic-by-process table:** slimmer numeric columns, a real
+  minimum width + ellipsis/tooltip on the process-name column, and
+  horizontal scrolling instead of silent clipping in the 380 px rail.
+- **Tier 2:** chart toolbars are slim and neutral with an
+  accent-filled active range button; the Active Anomalies root-cause
+  hint no longer renders above "No active anomalies." and its prose
+  no longer repeats the "Likely cause:" hedge (EN + FA).
+
+## 3.0.0 — FINAL (never published; superseded by 3.0.1)
 
 Headline: the presentation layer is rebuilt from scratch on the untouched
 2.9.2 engine. Every chart in the desktop app and the web dashboard now
@@ -114,6 +156,11 @@ GaugeRenderBoundsTests (rendered geometry) and the layout matrix.
 - Performance budgets and measurements: docs/TESTING.md §3.0.0.
 - The RC + full owner smoke (§4) gate is absolute: no tag, no publish
   before the owner's explicit pass.
+- Owner smoke finding (2026-11-29): the Live Traffic hover cursor
+  readout flickers while hovering the plot (cosmetic; root cause
+  recorded in docs/LIMITATIONS.md). Initially waived by owner
+  ruling 2026-11-29; the owner then ordered it FIXED in 3.0.1 —
+  see the 3.0.1 entry above. The 3.0.0 RC was never published.
 
 ## 2.9.2 — 2026-11-27
 

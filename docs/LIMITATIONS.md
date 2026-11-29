@@ -764,3 +764,43 @@ why. No entry is left open-ended.
   removed with the legacy ChartView they tested; their intent is
   covered by the ChartPanel invariant suite, the rendered-geometry
   gauge gate and the layout matrix (see CHANGELOG 3.0.0).
+- **Owner smoke finding (2026-11-29) — hover-readout flicker.**
+  Symptom: on the Live Traffic chart, the cursor readout line
+  above the chart flickers continuously (appears and disappears
+  in rapid succession) while the mouse hovers over the plot.
+  Root cause (identified, one line): the readout lives in the
+  chart toolbar's layout path, so its text-driven height changes
+  move the plot boundary under a stationary cursor and the hover
+  state oscillates. Cosmetic only — no data or behaviour impact.
+  The owner first waived it (ruling 2026-11-29), then superseded
+  the waiver with a fix order: **3.0.0 was never published**, and
+  the flicker — together with the other §4 findings (broken time
+  axis labels, multi-target window, gauge/kind-switch raw-data
+  handling, category edge labels, process-table truncation) — is
+  fixed in **3.0.1** (see the 3.0.1 section below and CHANGELOG).
+
+## Version 3.0.1 — verification boundary
+
+- 3.0.1 is a presentation-layer fix release for the 3.0.0 RC
+  smoke findings (CHANGELOG 3.0.1 lists them). The engine,
+  services, ViewModels and database are byte-identical to the
+  3.0.0 merge (46922dfa); the only protected-adjacent surface
+  touched is the shared presentation model
+  (`NetworkDiagnostic.Core/Presentation`), which gained the raw
+  (unsmoothed) segment emission beside the existing smoothed one.
+- **Web dashboard:** its rendering path is deliberately
+  UNTOUCHED in 3.0.1 (owner verdict on the 3.0.0 smoke: the web
+  dashboard passed §4 as-is — "do not touch anything").
+- The desktop Monitoring gauge (GaugePanelView fed directly by
+  the Monitoring page) is untouched; only the per-chart Gauge
+  KIND's value source changed (latest completed raw point).
+- Verification: local build 0 warnings / 0 errors; UnitTests
+  856/856; GuiAssetTests 60/60; PerformanceTests 5/5 (sandbox,
+  2026-11-29). The WPF render gates (KindAndAxisRenderTests,
+  6 tests) execute on Windows CI. Publication follows the same
+  absolute gate as 3.0.0: full CI green → RC from the exact merge
+  commit → owner's re-smoke of the fixed items only → tag and
+  publish that binary.
+- The 24-hour soak remains "removed by owner decision — not
+  performed" (see the 3.0.0 section); long-duration leak
+  behaviour stays unverified, unchanged from 3.0.0.

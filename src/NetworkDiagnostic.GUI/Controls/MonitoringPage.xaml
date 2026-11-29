@@ -257,8 +257,23 @@
                     <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource Str.Monitoring.Anomalies}" Style="{StaticResource SectionLabel}"/>
+                            <!-- v3.0.1 (Tier 2): the root-cause hint belongs to an
+                                 ACTIVE anomaly — in 3.0.0 it also rendered above
+                                 "No active anomalies.", contradicting the empty
+                                 state. Same trigger family as the empty text below. -->
                             <TextBlock Text="{Binding RootCauseHintText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource Brush.Warning}"/>
+                                       Foreground="{DynamicResource Brush.Warning}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasNoActiveAnomalies}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <TextBlock Text="{DynamicResource Str.Monitoring.NoAnomalies}" FontSize="11.5" Margin="0,4,0,0"
                                        Foreground="{DynamicResource Brush.TextSecondary}">
                                 <TextBlock.Style>
