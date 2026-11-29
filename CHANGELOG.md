@@ -105,8 +105,12 @@ GaugeRenderBoundsTests (rendered geometry) and the layout matrix.
   soak. Recorded in docs/LIMITATIONS.md; the closure report states it
   plainly.
 - §3.5 (destination-enrichment 10 s warnings): the cause is inside
-  protected components (evidence dossier in docs/LIMITATIONS.md);
-  disposition awaits the owner's explicit ruling.
+  protected components (evidence dossier in docs/LIMITATIONS.md).
+  **Resolved by owner ruling 2026-11-29 — warn-once fix applied as
+  an authorized bounded exception; no behaviour change.** The
+  warning now fires once per timeout episode (latch resets after a
+  successful enrichment); enrichment timing and results are
+  unchanged. Gate: `EnrichmentTimeoutWarningTests`.
 - Performance budgets and measurements: docs/TESTING.md §3.0.0.
 - The RC + full owner smoke (§4) gate is absolute: no tag, no publish
   before the owner's explicit pass.

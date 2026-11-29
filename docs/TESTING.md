@@ -12,10 +12,13 @@ this section is never back-filled with invented numbers.
   invariant suite: series identity/dedupe, smoothing range clamp,
   gap segmentation, axis-label planning, donut label planning,
   gauge geometry containment at the model level).
-- GuiAssetTests: **56/56** (incl. ThemeContrastTests — every text
+- GuiAssetTests: **57/57** (incl. ThemeContrastTests — every text
   token ≥ 4.5:1 on every surface, both XAML themes + chart palette +
   web CSS vars; DashboardAssetsTests pins incl. the CP draw path and
-  the retired legacy smoothing path staying deleted).
+  the retired legacy smoothing path staying deleted; and
+  EnrichmentTimeoutWarningTests — the §3.5 warn-once gate: exactly
+  one guarded emission of the enrichment-timeout warning, latch
+  reset on the success path).
 - PerformanceTests: **5/5** (2 pre-existing sanity gates +
   ChartPanelModelBudgetTests, below).
 - IntegrationTests: the new §2.3G test

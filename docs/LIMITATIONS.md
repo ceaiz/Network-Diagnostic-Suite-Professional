@@ -723,9 +723,11 @@ why. No entry is left open-ended.
   **Long-duration behaviour
   (memory trend over hours, slow accumulation, watchdog behaviour
   across a full day) is unverified.**
-- **§3.5 — destination-enrichment timeouts: cause is protected; ruling
-  pending.** Evidence (read-only): the warning "Destination enrichment
-  exceeded 10 s and was abandoned for this tick" is emitted by
+- **§3.5 — destination-enrichment timeouts: cause is protected;
+  resolved by owner ruling 2026-11-29 — warn-once fix applied as an
+  authorized bounded exception; no behaviour change.** Evidence
+  (read-only): the warning "Destination enrichment exceeded 10 s and
+  was abandoned for this tick" is emitted by
   `TrafficInspectorViewModel` (GUI/ViewModels) when
   `RefreshEnrichmentAsync` exceeds a 10 s `WaitAsync` guard. Enrichment
   is reverse-DNS + local GeoIP per top destination, run in parallel by
@@ -738,10 +740,18 @@ why. No entry is left open-ended.
   the 10 s guard and the warning repeats on later ticks. There is NO
   presentation-layer cause: the new UI only renders the published
   `EnrichedDestinations`; it neither drives the chart tick nor the
-  lookups. Per the brief, no workaround was built and no protected
-  code was touched; the disposition (authorize a minimal protected
-  fix, or accept the warning as by-design telemetry in writing) is
-  the owner's explicit decision, recorded here once made.
+  lookups. **Ruling and resolution (2026-11-29):** the owner
+  authorized a bounded exception to the protected-code rule for this
+  one item — the warning now fires ONCE per timeout episode instead
+  of once per tick (a latch in `TrafficInspectorViewModel`, reset
+  when an enrichment completes within the guard, so a later distinct
+  episode warns again). Enrichment timing, abandonment and results
+  are exactly as before; only the repeated log emission is collected
+  into a single entry. The underlying resolver-stall behaviour
+  itself is unchanged and remains a property of the owner's network
+  path; what changed is that it no longer floods the Diagnostics
+  Log. Regression gate: `EnrichmentTimeoutWarningTests`
+  (GuiAssetTests) pins the single guarded emission.
 - **Fresh-install evidence:** no clean Windows machine is available;
   the upgrade path is CI-tested from 2.7/2.8/2.9 settings + database
   snapshots and exercised for real when the owner installs the RC
