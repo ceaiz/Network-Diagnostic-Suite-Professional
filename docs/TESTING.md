@@ -1,11 +1,24 @@
 # Testing
 
-## v3.0.1 verification (fix release for the 3.0.0 RC smoke)
+## v3.0.0 verification (final version — presentation rebuild)
 
-Local verification (packaging sandbox, xUnit console runner, TZ=UTC)
-at the 3.0.1 head, 2026-11-29; CI totals are read from the PR's live
-run pages and reported with the RC — never back-filled here with
-invented numbers.
+Local verification (packaging sandbox, xUnit console runner, TZ=UTC) at
+the Stage D head; Windows/Linux CI totals for the final head are
+recorded from the PR's live run pages in the Stage E docs update —
+this section is never back-filled with invented numbers.
+
+- Solution build: **0 warnings / 0 errors**.
+- UnitTests: **851/851** (incl. ChartPanelModelTests — the §2.3
+  invariant suite: series identity/dedupe, smoothing range clamp,
+  gap segmentation, axis-label planning, donut label planning,
+  gauge geometry containment at the model level).
+
+### Pre-publication fix round (RC smoke findings)
+
+Local verification at the fix-round head, 2026-11-29 (same method
+as above); CI totals are read from the PR's live run pages and
+reported with the RC — never back-filled here with invented
+numbers.
 
 - Solution build: **0 warnings / 0 errors**.
 - UnitTests: **856/856** (851 + `ChartPanelRawSegmentsTests`, 5:
@@ -28,21 +41,8 @@ invented numbers.
   Gauge kind shows the last completed bucket (4321) rather than
   the in-progress zero; the cursor readout is an overlay whose
   text cannot change the plot's arranged height.
-- The web dashboard's rendering path is untouched in 3.0.1 (no
-  DashboardAssets change); its 3.0.0 gates stand as-is.
-
-## v3.0.0 verification (final version — presentation rebuild)
-
-Local verification (packaging sandbox, xUnit console runner, TZ=UTC) at
-the Stage D head; Windows/Linux CI totals for the final head are
-recorded from the PR's live run pages in the Stage E docs update —
-this section is never back-filled with invented numbers.
-
-- Solution build: **0 warnings / 0 errors**.
-- UnitTests: **851/851** (incl. ChartPanelModelTests — the §2.3
-  invariant suite: series identity/dedupe, smoothing range clamp,
-  gap segmentation, axis-label planning, donut label planning,
-  gauge geometry containment at the model level).
+- The web dashboard's rendering path is untouched by the fix
+  round (no DashboardAssets change); its gates above stand as-is.
 - GuiAssetTests: **57/57** (incl. ThemeContrastTests — every text
   token ≥ 4.5:1 on every surface, both XAML themes + chart palette +
   web CSS vars; DashboardAssetsTests pins incl. the CP draw path and

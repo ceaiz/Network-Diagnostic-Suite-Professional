@@ -4,7 +4,7 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// v3.0.1 (#5/#6): the shared model now carries, beside the smoothed
+/// v3.0.0 (#5/#6): the shared model now carries, beside the smoothed
 /// line emission, the RAW gap-split points of every series — Bar,
 /// Step and Gauge renderers must consume real measurements, never
 /// spline samples. And the gauge's value is the latest COMPLETED

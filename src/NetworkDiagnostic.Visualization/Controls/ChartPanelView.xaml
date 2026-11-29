@@ -5,7 +5,7 @@
              xmlns:viz="clr-namespace:NetworkDiagnostic.Visualization.Controls"
              MinHeight="120">
     <UserControl.Resources>
-        <!-- v3.0.1 (Tier 2): the chart toolbar is slim and neutral — the
+        <!-- v3.0.0 (Tier 2): the chart toolbar is slim and neutral — the
              app's accent-filled button style is for page-level actions.
              The ACTIVE range button takes the accent fill so the current
              window is visible at a glance (SyncToolbar swaps the style). -->
@@ -68,7 +68,7 @@
             <viz:GaugePanelView x:Name="GaugeHost" Visibility="Collapsed"/>
             <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
                        FontSize="12.5" Visibility="Collapsed" IsHitTestVisible="False"/>
-            <!-- v3.0.1 (#1): the cursor readout is an OVERLAY inside the
+            <!-- v3.0.0 (#1): the cursor readout is an OVERLAY inside the
                  plot area, never in the layout path. In 3.0.0 it sat in
                  the toolbar's WrapPanel: its text-driven height changes
                  moved the plot boundary under a stationary cursor and

@@ -4,7 +4,7 @@ using Xunit;
 namespace GuiAssetTests;
 
 /// <summary>
-/// v3.0.1 (Tier 2): the Active Anomalies copy wart from the owner's
+/// v3.0.0 (Tier 2): the Active Anomalies copy wart from the owner's
 /// §4 smoke — the hint rendered "Likely cause: Likely a local gateway
 /// problem …" (the prefix duplicated the prose's own "Likely") and it
 /// rendered above "No active anomalies.", contradicting the empty

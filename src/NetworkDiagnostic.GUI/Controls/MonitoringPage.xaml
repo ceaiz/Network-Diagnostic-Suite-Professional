@@ -257,7 +257,7 @@
                     <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource Str.Monitoring.Anomalies}" Style="{StaticResource SectionLabel}"/>
-                            <!-- v3.0.1 (Tier 2): the root-cause hint belongs to an
+                            <!-- v3.0.0 (Tier 2): the root-cause hint belongs to an
                                  ACTIVE anomaly — in 3.0.0 it also rendered above
                                  "No active anomalies.", contradicting the empty
                                  state. Same trigger family as the empty text below. -->

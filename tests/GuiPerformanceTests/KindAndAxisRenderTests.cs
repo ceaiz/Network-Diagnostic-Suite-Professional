@@ -8,7 +8,7 @@ using Xunit;
 namespace GuiPerformanceTests;
 
 /// <summary>
-/// v3.0.1: rendered-output gates for the §4 smoke findings that CI
+/// v3.0.0: rendered-output gates for the §4 smoke findings that CI
 /// missed in 3.0.0 —
 ///  #2 the shared time axis rendered the raw OADate number ("46,355")
 ///     on every tick because no DateTime axis was ever installed, and

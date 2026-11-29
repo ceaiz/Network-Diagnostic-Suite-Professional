@@ -65,7 +65,7 @@ public sealed record ChartSegment(
 /// <param name="Segments">Final line/area emission: gap-split and, where
 /// the regularity gate allows, smoothed (every Y clamped to the source
 /// range — §2.3B). Line and Area renderers draw exactly these.</param>
-/// <param name="RawSegments">v3.0.1: the SAME gap-split runs emitted
+/// <param name="RawSegments">v3.0.0: the SAME gap-split runs emitted
 /// WITHOUT smoothing — the series' actual data points. Bar, Step and
 /// Gauge renderers (and the cursor readout) consume these: a bar or a
 /// gauge value must be a real measurement, never a spline sample —
@@ -211,7 +211,7 @@ public sealed record ChartPanelModel(
     }
 
     /// <summary>
-    /// v3.0.1: the value a Gauge rendering of <paramref name="series"/>
+    /// v3.0.0: the value a Gauge rendering of <paramref name="series"/>
     /// must show — the series' latest COMPLETED measurement, from the
     /// raw (unsmoothed) points. On a time axis, a point stamped inside
     /// the current wall-clock second is an in-progress bucket (the

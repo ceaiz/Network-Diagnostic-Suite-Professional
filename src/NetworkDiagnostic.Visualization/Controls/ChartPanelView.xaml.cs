@@ -30,7 +30,7 @@ namespace NetworkDiagnostic.Visualization.Controls;
 /// </summary>
 public partial class ChartPanelView : UserControl
 {
-    // v3.0.1 (#2): the default window is the last hour, not All. The
+    // v3.0.0 (#2): the default window is the last hour, not All. The
     // multi-target history is seeded with 24 h of persisted samples;
     // opening on All compressed the live session into a few pixels at
     // the right edge (the owner's "two clusters" smoke finding). All
@@ -224,7 +224,7 @@ public partial class ChartPanelView : UserControl
         foreach (var obj in KindCombo.Items)
             if (obj is ComboBoxItem item && item.Tag?.ToString() == _kind.ToString())
                 KindCombo.SelectedItem = item;
-        // v3.0.1 (Tier 2): the active range is unmistakable — accent
+        // v3.0.0 (Tier 2): the active range is unmistakable — accent
         // fill via the active style, not just a bold glyph.
         var active = (Style)FindResource("ChartToolButtonActive");
         var normal = (Style)FindResource("ChartToolButton");
@@ -344,7 +344,7 @@ public partial class ChartPanelView : UserControl
         if (isGauge)
         {
             var first = model.Series.Count > 0 ? model.Series[0] : null;
-            // v3.0.1 (#5): the gauge shows the latest COMPLETED raw
+            // v3.0.0 (#5): the gauge shows the latest COMPLETED raw
             // measurement — in 3.0.0 it read the smoothed emission's
             // final point, which for the throughput series is the
             // aggregator's in-progress second bucket (0 at tick phase),
@@ -370,7 +370,7 @@ public partial class ChartPanelView : UserControl
             var color = ScottPlot.Color.FromHex(series.ColorHex);
             if (barMode)
             {
-                // v3.0.1 (#6): bars are drawn from the RAW points, one
+                // v3.0.0 (#6): bars are drawn from the RAW points, one
                 // bar per real measurement, width from the raw spacing.
                 // The 3.0.0 code bar-rendered the SMOOTHED emission:
                 // hundreds of spline samples became hairline bars, and
@@ -410,7 +410,7 @@ public partial class ChartPanelView : UserControl
                 }
                 continue;
             }
-            // v3.0.1 (#6): Step also renders the RAW points (a step of
+            // v3.0.0 (#6): Step also renders the RAW points (a step of
             // spline samples is meaningless); Line/Area/Band keep the
             // model's smoothed emission.
             var renderSegments = _kind == ChartKind.StepLine && series.Kind != ChartSeriesKind.Band
@@ -466,7 +466,7 @@ public partial class ChartPanelView : UserControl
             v.LineWidth = 1;
         }
 
-        // v3.0.1 (#2): install the DATE axis before limits are set —
+        // v3.0.0 (#2): install the DATE axis before limits are set —
         // 3.0.0 never did, so the bottom axis stayed numeric and every
         // tick label rendered the raw OADate number ("46,355").
         if (TimeAxis && model.Categories is null)
@@ -479,7 +479,7 @@ public partial class ChartPanelView : UserControl
     }
 
     /// <summary>Axis limits from the model. Category axes are padded by
-    /// half a slot on both sides (v3.0.1 #3): with limits exactly
+    /// half a slot on both sides (v3.0.0 #3): with limits exactly
     /// [0, n−1] the first/last bars sit ON the frame edge and their
     /// labels are clipped by it (the owner's United States / Poland
     /// finding).</summary>
@@ -542,7 +542,7 @@ public partial class ChartPanelView : UserControl
     {
         var from = DateTimeOffset.FromUnixTimeSeconds((long)model.XMin).LocalDateTime;
         var to = DateTimeOffset.FromUnixTimeSeconds((long)model.XMax).LocalDateTime;
-        // v3.0.1 (#2): the formatter covers BOTH spans now — same-day
+        // v3.0.0 (#2): the formatter covers BOTH spans now — same-day
         // charts get HH:mm ticks, multi-day charts (seeded history)
         // get day+time ticks so adjacent labels can never collapse
         // into one repeated string.
@@ -652,7 +652,7 @@ public partial class ChartPanelView : UserControl
                 : coords.X;
 
             // Nearest point across series, by X — over the RAW points
-            // (v3.0.1: the readout reports real measurements, not
+            // (v3.0.0: the readout reports real measurements, not
             // spline samples).
             string? best = null;
             var bestDistance = double.MaxValue;
