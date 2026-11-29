@@ -919,11 +919,11 @@
     <sys:String x:Key="Str.Anomaly.Recovered">ناهنجاری در {0} برطرف شد: {1}.</sys:String>
     <sys:String x:Key="Str.Hint.Prefix">علت احتمالی: {0}</sys:String>
     <sys:String x:Key="Str.Hint.Unknown">هنوز شواهد کافی برای تعیین علت احتمالی وجود ندارد.</sys:String>
-    <sys:String x:Key="Str.Hint.IspOutage">احتمالاً قطعی سمت ISP است — مودم/دروازه شما سالم پاسخ می‌دهد.</sys:String>
-    <sys:String x:Key="Str.Hint.LocalGatewayProblem">احتمالاً مشکل از دروازه محلی است — خود مودم/روتر شما به‌درستی پاسخ نمی‌دهد.</sys:String>
-    <sys:String x:Key="Str.Hint.DnsProblem">احتمالاً مشکل از DNS است — اتصال برقرار است، اما تبدیل نام‌ها ناموفق یا بسیار کند است.</sys:String>
-    <sys:String x:Key="Str.Hint.TargetSpecific">احتمالاً مشکل مخصوص همین هدف است — دروازه، DNS و سایر هدف‌ها سالم به نظر می‌رسند.</sys:String>
-    <sys:String x:Key="Str.Hint.WifiOrLanSuspect">احتمالاً مشکل از بخش محلی Wi-Fi/LAN است — تأخیر دروازه بسیار بالاتر از حد معمول آن است.</sys:String>
+    <sys:String x:Key="Str.Hint.IspOutage">قطعی سمت ISP است — مودم/دروازه شما سالم پاسخ می‌دهد.</sys:String>
+    <sys:String x:Key="Str.Hint.LocalGatewayProblem">مشکل از دروازه محلی است — خود مودم/روتر شما به‌درستی پاسخ نمی‌دهد.</sys:String>
+    <sys:String x:Key="Str.Hint.DnsProblem">مشکل از DNS است — اتصال برقرار است، اما تبدیل نام‌ها ناموفق یا بسیار کند است.</sys:String>
+    <sys:String x:Key="Str.Hint.TargetSpecific">مشکل مخصوص همین هدف است — دروازه، DNS و سایر هدف‌ها سالم به نظر می‌رسند.</sys:String>
+    <sys:String x:Key="Str.Hint.WifiOrLanSuspect">مشکل از بخش محلی Wi-Fi/LAN است — تأخیر دروازه بسیار بالاتر از حد معمول آن است.</sys:String>
     <sys:String x:Key="Str.Hint.ConfidenceSuffix"> (اطمینان {0:F0}٪)</sys:String>
     <sys:String x:Key="Str.Desktop.AlertTitle">هشدار تشخیص شبکه — {0}</sys:String>
     <sys:String x:Key="Str.Settings.DesktopNotifications">نمایش اعلان دسکتاپ برای هشدارهای مهم (هشدار/بحرانی)</sys:String>

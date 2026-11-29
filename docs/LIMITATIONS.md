@@ -764,3 +764,30 @@ why. No entry is left open-ended.
   removed with the legacy ChartView they tested; their intent is
   covered by the ChartPanel invariant suite, the rendered-geometry
   gauge gate and the layout matrix (see CHANGELOG 3.0.0).
+### Pre-publication fix round — verification note
+
+- The first 3.0.0 RC (merge commit 46922dfa) passed CI and the
+  engine/live checks; the owner's §4 smoke then found
+  presentation defects, which were fixed in this same version
+  before any tag or publication (CHANGELOG 3.0.0, "RC smoke
+  fixes"). The engine, services, ViewModels and database are
+  byte-identical to that merge; the only protected-adjacent
+  surface touched is the shared presentation model
+  (`NetworkDiagnostic.Core/Presentation`), which gained the raw
+  (unsmoothed) segment emission beside the existing smoothed one.
+- **Web dashboard:** its rendering path is deliberately
+  UNTOUCHED by the fix round (owner verdict on the RC smoke:
+  the web dashboard passed §4 as-is — "do not touch anything").
+- The desktop Monitoring gauge (GaugePanelView fed directly by
+  the Monitoring page) is untouched; only the per-chart Gauge
+  KIND's value source changed (latest completed raw point).
+- Fix-round verification: local build 0 warnings / 0 errors;
+  UnitTests 856/856; GuiAssetTests 60/60; PerformanceTests 5/5
+  (sandbox, 2026-11-29). The WPF render gates
+  (KindAndAxisRenderTests, 6 tests) execute on Windows CI.
+  Publication follows the same absolute gate: full CI green →
+  RC from the exact merge commit → owner's re-smoke of the
+  fixed items only → tag v3.0.0 and publish that binary.
+- The 24-hour soak remains "removed by owner decision — not
+  performed" (see above); long-duration leak behaviour stays
+  unverified.

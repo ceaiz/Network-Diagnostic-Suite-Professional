@@ -30,7 +30,12 @@ namespace NetworkDiagnostic.Visualization.Controls;
 /// </summary>
 public partial class ChartPanelView : UserControl
 {
-    private ChartRange _range = ChartRange.All;
+    // v3.0.0 (#2): the default window is the last hour, not All. The
+    // multi-target history is seeded with 24 h of persisted samples;
+    // opening on All compressed the live session into a few pixels at
+    // the right edge (the owner's "two clusters" smoke finding). All
+    // remains one click away; a stored per-chart state still wins.
+    private ChartRange _range = ChartRange.OneHour;
     private ChartKind _kind = ChartKind.Line;
     private ChartPanelModel? _model;
     private bool _restoring;
@@ -219,10 +224,13 @@ public partial class ChartPanelView : UserControl
         foreach (var obj in KindCombo.Items)
             if (obj is ComboBoxItem item && item.Tag?.ToString() == _kind.ToString())
                 KindCombo.SelectedItem = item;
+        // v3.0.0 (Tier 2): the active range is unmistakable — accent
+        // fill via the active style, not just a bold glyph.
+        var active = (Style)FindResource("ChartToolButtonActive");
+        var normal = (Style)FindResource("ChartToolButton");
         foreach (var child in RangePanel.Children)
             if (child is Button b)
-                b.FontWeight = b.Tag?.ToString() == _range.ToString()
-                    ? FontWeights.Bold : FontWeights.Normal;
+                b.Style = b.Tag?.ToString() == _range.ToString() ? active : normal;
     }
 
     // ── Model building (range windowing anchored to the data) ──────
@@ -336,9 +344,14 @@ public partial class ChartPanelView : UserControl
         if (isGauge)
         {
             var first = model.Series.Count > 0 ? model.Series[0] : null;
-            var lastSegment = first is not null && first.Segments.Count > 0 ? first.Segments[^1] : null;
-            var latest = lastSegment is not null && lastSegment.Points.Count > 0 ? lastSegment.Points[^1] : ((double X, double Y)?)null;
-            GaugeHost.Value = latest?.Y ?? 0;
+            // v3.0.0 (#5): the gauge shows the latest COMPLETED raw
+            // measurement — in 3.0.0 it read the smoothed emission's
+            // final point, which for the throughput series is the
+            // aggregator's in-progress second bucket (0 at tick phase),
+            // so the gauge sat at 0.0 during live traffic.
+            GaugeHost.Value = first is null
+                ? 0
+                : ChartPanelModel.LatestValue(first, TimeAxis, DateTimeOffset.UtcNow.ToUnixTimeSeconds()) ?? 0;
             GaugeHost.Min = 0;
             GaugeHost.Max = Options?.FixedYMax ?? Math.Max(model.YMax, 1);
             GaugeHost.Label = first?.Title;
@@ -355,7 +368,55 @@ public partial class ChartPanelView : UserControl
         foreach (var series in model.Series)
         {
             var color = ScottPlot.Color.FromHex(series.ColorHex);
-            foreach (var segment in series.Segments)
+            if (barMode)
+            {
+                // v3.0.0 (#6): bars are drawn from the RAW points, one
+                // bar per real measurement, width from the raw spacing.
+                // The 3.0.0 code bar-rendered the SMOOTHED emission:
+                // hundreds of spline samples became hairline bars, and
+                // a singleton segment fell back to a width of 1.0 axis
+                // units — a full DAY on a time axis — painting a giant
+                // rectangle over the chart.
+                var diffs = new List<double>();
+                foreach (var seg in series.RawSegments)
+                    for (var i = 1; i < seg.Points.Count; i++)
+                    {
+                        var d = MapX(seg.Points[i].X) - MapX(seg.Points[i - 1].X);
+                        if (d > 0) diffs.Add(d);
+                    }
+                double barWidth;
+                if (diffs.Count > 0)
+                {
+                    diffs.Sort();
+                    barWidth = Math.Max(diffs[diffs.Count / 2] * 0.7, 1e-6);
+                }
+                else
+                {
+                    var span = MapX(model.XMax) - MapX(model.XMin);
+                    var count = Math.Max(1, series.RawSegments.Sum(s => s.Points.Count));
+                    barWidth = Math.Max(span / count * 0.7, 1e-6);
+                }
+                foreach (var segment in series.RawSegments)
+                {
+                    if (segment.Points.Count == 0) continue;
+                    var bars = plot.Add.Bars(
+                        segment.Points.Select(p => MapX(p.X)).ToArray(),
+                        segment.Points.Select(p => p.Y).ToArray());
+                    for (var b = 0; b < bars.Bars.Count; b++)
+                    {
+                        bars.Bars[b].Size = barWidth;
+                        bars.Bars[b].FillColor = color.WithOpacity(0.85);
+                    }
+                }
+                continue;
+            }
+            // v3.0.0 (#6): Step also renders the RAW points (a step of
+            // spline samples is meaningless); Line/Area/Band keep the
+            // model's smoothed emission.
+            var renderSegments = _kind == ChartKind.StepLine && series.Kind != ChartSeriesKind.Band
+                ? series.RawSegments
+                : series.Segments;
+            foreach (var segment in renderSegments)
             {
                 if (segment.Points.Count == 0) continue;
                 var xs = segment.Points.Select(p => MapX(p.X)).ToArray();
@@ -370,19 +431,6 @@ public partial class ChartPanelView : UserControl
                     minScatter.LineWidth = 0; minScatter.MarkerSize = 0;
                     var fill = plot.Add.FillY(maxScatter, minScatter);
                     fill.FillStyle.Color = color.WithAlpha(0.22);
-                }
-                else if (barMode)
-                {
-                    var bars = plot.Add.Bars(xs, ys);
-                    var minGap = xs.Length > 1
-                        ? Enumerable.Range(1, xs.Length - 1).Min(i => xs[i] - xs[i - 1])
-                        : 1.0;
-                    var size = Math.Max(minGap * 0.7, 1e-4);
-                    for (var b = 0; b < bars.Bars.Count; b++)
-                    {
-                        bars.Bars[b].Size = size;
-                        bars.Bars[b].FillColor = color.WithOpacity(0.85);
-                    }
                 }
                 else
                 {
@@ -418,12 +466,34 @@ public partial class ChartPanelView : UserControl
             v.LineWidth = 1;
         }
 
-        plot.Axes.SetLimitsX(MapX(model.XMin), MapX(model.XMax));
-        plot.Axes.SetLimitsY(model.YMin, model.YMax);
+        // v3.0.0 (#2): install the DATE axis before limits are set —
+        // 3.0.0 never did, so the bottom axis stayed numeric and every
+        // tick label rendered the raw OADate number ("46,355").
+        if (TimeAxis && model.Categories is null)
+            plot.Axes.DateTimeTicksBottom();
+        ApplyLimits(plot, model);
         if (YAxisLabel is { } yLabel) plot.Axes.Left.Label.Text = yLabel;
         if (model.Categories is { } categories) ApplyCategoryAxis(plot, categories);
         else if (TimeAxis) ApplyTimeAxis(plot, model);
         Plot.Refresh();
+    }
+
+    /// <summary>Axis limits from the model. Category axes are padded by
+    /// half a slot on both sides (v3.0.0 #3): with limits exactly
+    /// [0, n−1] the first/last bars sit ON the frame edge and their
+    /// labels are clipped by it (the owner's United States / Poland
+    /// finding).</summary>
+    private void ApplyLimits(ScottPlot.Plot plot, ChartPanelModel model)
+    {
+        if (model.Categories is not null)
+            plot.Axes.SetLimitsX(model.XMin - 0.5, model.XMax + 0.5);
+        else if (TimeAxis)
+            plot.Axes.SetLimitsX(
+                DateTimeOffset.FromUnixTimeSeconds((long)model.XMin).LocalDateTime.ToOADate(),
+                DateTimeOffset.FromUnixTimeSeconds((long)model.XMax).LocalDateTime.ToOADate());
+        else
+            plot.Axes.SetLimitsX(model.XMin, model.XMax);
+        plot.Axes.SetLimitsY(model.YMin, model.YMax);
     }
 
     private void BuildLegend(ChartPanelModel model)
@@ -472,14 +542,20 @@ public partial class ChartPanelView : UserControl
     {
         var from = DateTimeOffset.FromUnixTimeSeconds((long)model.XMin).LocalDateTime;
         var to = DateTimeOffset.FromUnixTimeSeconds((long)model.XMax).LocalDateTime;
-        if (from.Date == to.Date
-            && plot.Axes.Bottom.TickGenerator is ScottPlot.TickGenerators.DateTimeAutomatic automatic)
+        // v3.0.0 (#2): the formatter covers BOTH spans now — same-day
+        // charts get HH:mm ticks, multi-day charts (seeded history)
+        // get day+time ticks so adjacent labels can never collapse
+        // into one repeated string.
+        if (plot.Axes.Bottom.TickGenerator is ScottPlot.TickGenerators.DateTimeAutomatic automatic)
         {
-            automatic.LabelFormatter = dt => dt.ToString("HH:mm",
-                System.Globalization.CultureInfo.InvariantCulture);
-            plot.Axes.Bottom.Label.Text = from.ToString("yyyy-MM-dd",
-                System.Globalization.CultureInfo.InvariantCulture);
+            automatic.LabelFormatter = from.Date == to.Date
+                ? dt => dt.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+                : dt => dt.ToString("dd MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         }
+        plot.Axes.Bottom.Label.Text = from.Date == to.Date
+            ? from.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+            : from.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+              + " → " + to.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>Step interpolation: hold each value until the next X (line points).</summary>
@@ -529,11 +605,7 @@ public partial class ChartPanelView : UserControl
     {
         if (_model is { } model)
         {
-            double MapX(double x) => TimeAxis && model.Categories is null
-                ? DateTimeOffset.FromUnixTimeSeconds((long)x).LocalDateTime.ToOADate()
-                : x;
-            Plot.Plot.Axes.SetLimitsX(MapX(model.XMin), MapX(model.XMax));
-            Plot.Plot.Axes.SetLimitsY(model.YMin, model.YMax);
+            ApplyLimits(Plot.Plot, model);
             Plot.Refresh();
         }
     }
@@ -579,12 +651,14 @@ public partial class ChartPanelView : UserControl
                 ? new DateTimeOffset(DateTime.FromOADate(coords.X)).ToUnixTimeSeconds()
                 : coords.X;
 
-            // Nearest point across series, by X.
+            // Nearest point across series, by X — over the RAW points
+            // (v3.0.0: the readout reports real measurements, not
+            // spline samples).
             string? best = null;
             var bestDistance = double.MaxValue;
             foreach (var series in model.Series)
             {
-                foreach (var segment in series.Segments)
+                foreach (var segment in series.RawSegments)
                 {
                     foreach (var p in segment.Points)
                     {

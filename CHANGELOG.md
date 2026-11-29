@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.0.0 — FINAL (unreleased; RC pending owner smoke)
+## 3.0.0 — FINAL
 
 Headline: the presentation layer is rebuilt from scratch on the untouched
 2.9.2 engine. Every chart in the desktop app and the web dashboard now
@@ -97,6 +97,48 @@ deleted legacy ChartView (its axis-reuse and in-view smoothing/gauge
 axes); they were removed with it. Their intent is covered by
 ChartPanelModelTests (invariants), ChartPanelViewTests,
 GaugeRenderBoundsTests (rendered geometry) and the layout matrix.
+
+### RC smoke fixes (folded in before publication)
+
+The first 3.0.0 RC (merge commit 46922dfa) passed CI and the
+engine/live checks; the owner's §4 smoke then found presentation
+defects, fixed in this same version before any tag or publication —
+the RC form of 3.0.0 was never published. All fixes are
+presentation-layer; the engine, services, ViewModels and database
+are untouched, and the web dashboard's rendering path is untouched
+(owner verdict: it passed §4 as-is).
+
+- **Time axis (all charts):** the desktop chart panel never
+  installed a date axis, so every x-axis tick rendered the raw
+  OADate number ("46,355") instead of a time. The panel now installs
+  the DateTime axis and formats ticks as HH:mm (same day) or
+  "dd MMM HH:mm" (multi-day). Gate: `KindAndAxisRenderTests`.
+- **Multi-target chart:** the default chart window is now the last
+  hour (All remains available). Opening on All had compressed the
+  live session — seeded with 24 h of persisted samples by design —
+  into two point clusters at the edges of a day-wide axis.
+- **Kind switching / Gauge (throughput showed 0.0):** the shared
+  model now carries each series' RAW gap-split points beside the
+  smoothed line emission. Bar, Step, Gauge and the cursor readout
+  consume the raw points; the gauge shows the latest COMPLETED
+  measurement (a point stamped in the current second is an
+  in-progress per-second bucket, not a measurement). Gates:
+  `ChartPanelRawSegmentsTests`, `KindAndAxisRenderTests`.
+- **Hover readout flicker:** the cursor readout is now an overlay
+  inside the plot area; it no longer sits in the toolbar's layout
+  path, whose text-driven height changes moved the plot boundary
+  under a stationary cursor and oscillated the hover state.
+- **Country bar chart:** category axes are padded half a slot on
+  both sides; the first/last bars (United States / Poland) and
+  their labels no longer sit on the frame edge.
+- **Traffic-by-process table:** slimmer numeric columns, a real
+  minimum width + ellipsis/tooltip on the process-name column, and
+  horizontal scrolling instead of silent clipping in the 380 px rail.
+- **Tier 2 polish:** chart toolbars are slim and neutral with an
+  accent-filled active range button; the Active Anomalies
+  root-cause hint no longer renders above "No active anomalies."
+  and its prose no longer repeats the "Likely cause:" hedge
+  (EN + FA).
 
 ### Known open items at this entry's writing
 
@@ -848,6 +890,48 @@ Cross-cutting theme of this release: **no silent failure paths** in these three 
 
 - `dotnet build -c Release`: 0 errors, 0 warnings.
 - `dotnet test`: 92/92 passed (77 unit, 13 integration, 2 performance).
+
+## 1.4.0 — 2026-11-08
+
+(Migrated from the README's "What's new in 1.4.0" section when the
+README was shortened for 3.0.0, so the record is not lost.)
+
+- **Unified charting system** — every chart (Monitoring, Analytics,
+  Dashboard) supports Line / Area / Bar types with a per-chart
+  selector, a real time axis, nearest-point tooltips, legend,
+  zoom/pan and PNG/SVG export.
+- **Live Monitoring fixes** — the interval field keeps every
+  keystroke visible and validates input (1–3600 s); charts
+  re-render on a throttled timer so sampling never freezes the UI.
+- **Debug/Diagnostics overhaul** — "Run selected tests" runs
+  exactly the checked tests; every stage reports live status
+  (QUEUED / RUNNING / DONE / FAILED), detail and duration; runs
+  can be cancelled and exported as JSON.
+- **Interactive topology** — canvas-based map with draggable
+  nodes, wheel zoom, pan, online/offline colors, per-edge latency
+  labels, live node probing (every 5 s) and PNG/JSON export.
+  (The Topology section was removed in 2.7.0.)
+- **Tools hub — 17 real tools**: Ping, Traceroute, DNS Lookup
+  (A/AAAA/MX/TXT/NS/CNAME/PTR), Reverse DNS, TCP Port Checker,
+  IP Scanner, Subnet Calculator (with subnet splitting), WHOIS,
+  ARP Table, Route Table, Network Interfaces, Public IP + GeoIP,
+  MAC Vendor Lookup, HTTP Header Checker, SSL Certificate
+  Checker, Speed Test, WiFi Analyzer.
+- **Structured exports** — every export creates its own run
+  folder under `Documents\NetworkDiagnosticSuite\Exports\` with
+  per-section subfolders (Monitoring, Debug, Topology, Network,
+  Logs, Reports). CSV and HTML exports were removed; JSON, TXT
+  and XLSX remain.
+- **Local web dashboard v2** — Server-Sent-Events push, zero page
+  reloads, responsive UI matching the Windows theme, live canvas
+  charts, SVG topology, event feed.
+- **System tray** — close-to-tray with background monitoring,
+  tray menu (start/stop monitoring, open dashboard, exit) and a
+  clean exit path that disposes the tray icon.
+- **Update checks** — optional GitHub Releases check on startup
+  plus a manual button in About.
+- **About page** — developer credit and a clickable link to the
+  official GitHub page.
 
 ## 1.2.0 — 2026-11-07 (final release)
 

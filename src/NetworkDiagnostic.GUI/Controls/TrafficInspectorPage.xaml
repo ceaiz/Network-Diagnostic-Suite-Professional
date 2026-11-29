@@ -270,14 +270,29 @@
                     <vis:ChartPanelView x:Name="CountryChart" MinHeight="190" Margin="0,0,0,10"/>
                     <vis:HeatmapPanelView x:Name="HeatmapChart" MinHeight="190" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource Str.Traffic.ProcessTraffic}" Style="{StaticResource SectionLabel}"/>
+                    <!-- v3.0.0 (#4): the rail is 380 px wide; the old
+                         numeric widths (76/76/76/60) left ~45 px for the
+                         name column, truncating every process name and
+                         the headers themselves. Slimmer numerics, a real
+                         MinWidth on the name, an ellipsis + tooltip so
+                         the full name is always reachable, and horizontal
+                         scrolling instead of silent clipping. -->
                     <DataGrid ItemsSource="{Binding Processes}" AutoGenerateColumns="False" IsReadOnly="True"
-                              MaxHeight="180" Margin="0,6,0,12" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                              MaxHeight="180" Margin="0,6,0,12" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.Process}" Binding="{Binding ProcessName}" Width="*"/>
-                            <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.InBytes}" Binding="{Binding InBytes}" Width="76"/>
-                            <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.OutBytes}" Binding="{Binding OutBytes}" Width="76"/>
-                            <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.TotalBytes}" Binding="{Binding TotalBytes}" Width="76"/>
-                            <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.Packets}" Binding="{Binding Packets}" Width="60"/>
+                            <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.Process}" Binding="{Binding ProcessName}" Width="*" MinWidth="120">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                        <Setter Property="ToolTip" Value="{Binding ProcessName}"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.InBytes}" Binding="{Binding InBytes}" Width="62"/>
+                            <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.OutBytes}" Binding="{Binding OutBytes}" Width="62"/>
+                            <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.TotalBytes}" Binding="{Binding TotalBytes}" Width="68"/>
+                            <DataGridTextColumn Header="{DynamicResource Str.Traffic.Col.Packets}" Binding="{Binding Packets}" Width="52"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock Text="{DynamicResource Str.Traffic.TopDestinations}" Style="{StaticResource SectionLabel}"/>

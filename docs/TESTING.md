@@ -12,6 +12,37 @@ this section is never back-filled with invented numbers.
   invariant suite: series identity/dedupe, smoothing range clamp,
   gap segmentation, axis-label planning, donut label planning,
   gauge geometry containment at the model level).
+
+### Pre-publication fix round (RC smoke findings)
+
+Local verification at the fix-round head, 2026-11-29 (same method
+as above); CI totals are read from the PR's live run pages and
+reported with the RC — never back-filled here with invented
+numbers.
+
+- Solution build: **0 warnings / 0 errors**.
+- UnitTests: **856/856** (851 + `ChartPanelRawSegmentsTests`, 5:
+  raw segments carry the actual points unsmoothed, split on the
+  same gaps as the line emission; `LatestValue` skips the
+  in-progress second bucket, is the literal last raw point without
+  a time axis, and falls back when only the in-progress point
+  exists).
+- GuiAssetTests: **60/60** (57 + `AnomaliesHintCopyTests`, 3: EN/FA
+  hint prose no longer repeats the "Likely cause:" hedge; the
+  Monitoring page collapses the hint when no anomalies are active).
+- PerformanceTests: **5/5**.
+- GuiPerformanceTests (Windows CI only): `KindAndAxisRenderTests`
+  (6) — the rendered-output gates for the smoke findings: the time
+  axis installs a DateTime tick generator whose labels are distinct
+  times (never the raw OADate integer); the default window frames
+  the last hour with the live session rendered as a real line over
+  seeded 24 h history; category axis limits are padded past the
+  edge categories; Bar kind draws exactly one bar per raw point;
+  Gauge kind shows the last completed bucket (4321) rather than
+  the in-progress zero; the cursor readout is an overlay whose
+  text cannot change the plot's arranged height.
+- The web dashboard's rendering path is untouched by the fix
+  round (no DashboardAssets change); its gates above stand as-is.
 - GuiAssetTests: **57/57** (incl. ThemeContrastTests — every text
   token ≥ 4.5:1 on every surface, both XAML themes + chart palette +
   web CSS vars; DashboardAssetsTests pins incl. the CP draw path and
