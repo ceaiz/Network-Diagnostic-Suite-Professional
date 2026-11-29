@@ -4,6 +4,7 @@ using System.Net;
 using System.Windows;
 using System.Windows.Threading;
 using NetworkDiagnostic.Core.Abstractions;
+using NetworkDiagnostic.Core.Presentation;
 using NetworkDiagnostic.Core.Options;
 using NetworkDiagnostic.Core.Services;
 using NetworkDiagnostic.Core.Statistics;
@@ -26,7 +27,7 @@ namespace GuiPerformanceTests;
 /// run on the Windows CI job (the project is net10.0-windows and is not
 /// part of the Linux job's project list), drive the Inspector's actual
 /// per-tick work under a synthetic packet flood — buffer snapshot, filter,
-/// row materialization, aggregator snapshots, and ChartView renders of the
+/// row materialization, aggregator snapshots, and ChartPanel renders of the
 /// four Inspector charts inside a real window — and write the measured
 /// numbers to the test output (captured in the CI TRX artifact). Budgets
 /// are deliberately generous sanity gates for shared CI hardware; the
@@ -182,10 +183,10 @@ public sealed class RenderingPerformanceTests
         {
             // The shared StaAppHost guarantees the one real App.
             Assert.NotNull(Application.Current);
-            var throughputChart = new ChartView();
-            var processChart = new ChartView();
-            var protocolChart = new ChartView();
-            var destinationChart = new ChartView();
+            var throughputChart = new ChartPanelView { TimeAxis = true };
+            var processChart = new ChartPanelView { TimeAxis = true };
+            var protocolChart = new DonutPanelView();
+            var destinationChart = new ChartPanelView();
             var panel = new System.Windows.Controls.StackPanel();
             panel.Children.Add(throughputChart);
             panel.Children.Add(processChart);
@@ -203,20 +204,24 @@ public sealed class RenderingPerformanceTests
             PumpDispatcher();
 
             var baseTime = DateTimeOffset.UtcNow.AddMinutes(-1);
-            List<TimeSeries> ThroughputData(int shift) =>
+            List<ChartSeriesSpec> ThroughputData(int shift) =>
             [
-                new TimeSeries("Inbound", Enumerable.Range(0, 60).Select(i =>
-                    new TimePoint(baseTime.AddSeconds(i), 20_000 + (i + shift) % 7 * 3_000)).ToList()),
-                new TimeSeries("Outbound", Enumerable.Range(0, 60).Select(i =>
-                    new TimePoint(baseTime.AddSeconds(i), 8_000 + (i + shift) % 5 * 2_000)).ToList())
+                Spec("in", "Inbound", 0, Enumerable.Range(0, 60).Select(i =>
+                    (baseTime.AddSeconds(i), (double)(20_000 + (i + shift) % 7 * 3_000)))),
+                Spec("out", "Outbound", 1, Enumerable.Range(0, 60).Select(i =>
+                    (baseTime.AddSeconds(i), (double)(8_000 + (i + shift) % 5 * 2_000)))),
             ];
-            List<TimeSeries> ProcessData(int shift) =>
-                Enumerable.Range(0, 5).Select(p => new TimeSeries($"proc{p}", Enumerable.Range(0, 60).Select(i =>
-                    new TimePoint(baseTime.AddSeconds(i), 1_000 * (p + 1) + (i + shift) % 4 * 500)).ToList())).ToList();
-            List<(string Label, double Value)> ProtocolData() =>
-                [("Https", 5_200_000), ("Dns", 320_000), ("Http", 840_000), ("Tcp", 410_000), ("Udp", 150_000)];
+            List<ChartSeriesSpec> ProcessData(int shift) =>
+                Enumerable.Range(0, 5).Select(p => Spec($"proc{p}", $"proc{p}", p, Enumerable.Range(0, 60).Select(i =>
+                    (baseTime.AddSeconds(i), (double)(1_000 * (p + 1) + (i + shift) % 4 * 500))))).ToList();
+            List<DonutSliceSpec> ProtocolData() =>
+                new List<(string, double)> { ("Https", 5_200_000), ("Dns", 320_000), ("Http", 840_000), ("Tcp", 410_000), ("Udp", 150_000) }
+                .Select((x, i) => new DonutSliceSpec(x.Item1, x.Item2, ChartPalette.SeriesHexAt(i))).ToList();
             List<(string Label, double Value)> DestinationData() =>
                 Enumerable.Range(0, 10).Select(i => ($"93.184.216.{i + 1}", (double)(1_000_000 - i * 70_000))).ToList();
+            static ChartSeriesSpec Spec(string id, string title, int color, IEnumerable<(DateTimeOffset Time, double Value)> points) =>
+                new(id, title, ChartPalette.SeriesHexAt(color), ChartSeriesKind.Line,
+                    points.Select(pt => new NetworkDiagnostic.Core.Presentation.ChartPoint(pt.Time.ToUnixTimeSeconds(), pt.Value)).ToList());
 
             // Warm-up render (first render pays one-time costs: fonts, plot init).
             RenderAll(0);
@@ -225,23 +230,25 @@ public sealed class RenderingPerformanceTests
             // MEASUREMENT (v2.9.0): the sample is the SUM of the charts'
             // own recorded render durations for the pass, NOT the
             // dispatcher wall time — a same-shape update starts
-            // ChartView's fixed ~180 ms animation (Render-priority
-            // DispatcherTimer) and PumpDispatcher cannot drain until it
-            // has played out, so wall time gates the animation, not the
-            // rendering. Same correction as MultiSectionBudgetTests
+            // dispatcher wall time includes layout/animation passes
+            // PumpDispatcher must drain, so wall time overstates the
+            // rendering cost. Same correction as MultiSectionBudgetTests
             // (CI runs #137–#139). The 250 ms budget is unchanged.
-            var charts = new[] { throughputChart, processChart, protocolChart, destinationChart };
+            double RenderTotal() => throughputChart.TotalRenderDuration.TotalMilliseconds
+                + processChart.TotalRenderDuration.TotalMilliseconds
+                + protocolChart.TotalRenderDuration.TotalMilliseconds
+                + destinationChart.TotalRenderDuration.TotalMilliseconds;
             var samples = new List<double>();
             var wallSamples = new List<double>();
             for (var iteration = 1; iteration <= 30; iteration++)
             {
-                var renderBefore = charts.Sum(c => c.TotalRenderDuration.TotalMilliseconds);
+                var renderBefore = RenderTotal();
                 var watch = Stopwatch.StartNew();
                 RenderAll(iteration);
                 PumpDispatcher();
                 watch.Stop();
                 wallSamples.Add(watch.Elapsed.TotalMilliseconds);
-                samples.Add(charts.Sum(c => c.TotalRenderDuration.TotalMilliseconds) - renderBefore);
+                samples.Add(RenderTotal() - renderBefore);
             }
             window.Close();
             var (avg, p95, max) = Stats(samples);
@@ -250,10 +257,21 @@ public sealed class RenderingPerformanceTests
 
             void RenderAll(int shift)
             {
-                throughputChart.SetTimeSeries("Throughput (bytes/s)", "bytes/s", ThroughputData(shift));
-                processChart.SetTimeSeries("Per-process traffic (bytes/s)", "bytes/s", ProcessData(shift));
-                protocolChart.SetPie("Protocol share (bytes)", ProtocolData());
-                destinationChart.SetBars("Top destinations (bytes)", "bytes", DestinationData());
+                throughputChart.Title = "Throughput (bytes/s)";
+                throughputChart.Specs = ThroughputData(shift);
+                processChart.Title = "Per-process traffic (bytes/s)";
+                processChart.Specs = ProcessData(shift);
+                protocolChart.Title = "Protocol share (bytes)";
+                protocolChart.Slices = ProtocolData();
+                var dest = DestinationData();
+                destinationChart.Title = "Top destinations (bytes)";
+                destinationChart.Specs =
+                [
+                    new ChartSeriesSpec("dest", "dest", ChartPalette.SeriesHexAt(0), ChartSeriesKind.Line,
+                        dest.Select((b, i) => new NetworkDiagnostic.Core.Presentation.ChartPoint(i, b.Value)).ToList()),
+                ];
+                destinationChart.Options = new ChartPanelOptions(
+                    NonNegativeY: true, Categories: dest.Select(b => b.Label).ToList());
             }
         });
     }
@@ -264,17 +282,17 @@ public sealed class RenderingPerformanceTests
     /// overlay with gradient fills + smoothing + animation — must render
     /// inside the same GuiPerformance budget as the pre-overhaul charts
     /// (CHART RENDER p95 &lt; 250 ms). Measured exactly like the Inspector
-    /// test above: real ChartViews in a real window, full renders.
+    /// test above: real ChartPanels in a real window, full renders.
     /// </summary>
     [Fact]
     public void StyledCharts_RenderWithinBudget()
     {
         RunOnSta(() =>
         {
-            var gaugeChart = new ChartView();
-            var bandChart = new ChartView();
-            var heatChart = new ChartView();
-            var overlayChart = new ChartView();
+            var gaugeChart = new GaugePanelView();
+            var bandChart = new ChartPanelView { TimeAxis = true };
+            var heatChart = new HeatmapPanelView();
+            var overlayChart = new ChartPanelView { TimeAxis = true };
             var panel = new System.Windows.Controls.StackPanel();
             panel.Children.Add(gaugeChart);
             panel.Children.Add(bandChart);
@@ -293,24 +311,43 @@ public sealed class RenderingPerformanceTests
 
             var baseTime = DateTimeOffset.UtcNow.AddMinutes(-10);
             List<BandPoint> BandData(int shift) => ChartSeriesMath.BucketBand(
-                [.. Enumerable.Range(0, 300).Select(i => new ChartPoint(
+                [.. Enumerable.Range(0, 300).Select(i => new NetworkDiagnostic.Core.Statistics.ChartPoint(
                     baseTime.AddSeconds(i * 2), 30 + (i + shift) % 11 * 14))], 60).ToList();
             (double[,] Values, IReadOnlyList<string> Labels) HeatData() => ChartSeriesMath.Heatmap(
-                [.. Enumerable.Range(0, 500).Select(i => new ChartPoint(
+                [.. Enumerable.Range(0, 500).Select(i => new NetworkDiagnostic.Core.Statistics.ChartPoint(
                     baseTime.AddHours(i % 72).AddMinutes(i), 1_000 + i % 9 * 2_000))], days: 4);
-            List<TimeSeries> OverlayData(int shift) =>
-                [.. Enumerable.Range(0, 6).Select(t => new TimeSeries($"target{t}",
-                    [.. Enumerable.Range(0, 120).Select(i => new TimePoint(
-                        baseTime.AddSeconds(i * 5), 15 + t * 9 + (i + shift) % 7 * 12))]))];
+            List<ChartSeriesSpec> OverlayData(int shift) =>
+                [.. Enumerable.Range(0, 6).Select(t => new ChartSeriesSpec(
+                    $"target{t}", $"target{t}", ChartPalette.SeriesHexAt(t), ChartSeriesKind.Line,
+                    [.. Enumerable.Range(0, 120).Select(i => new NetworkDiagnostic.Core.Presentation.ChartPoint(
+                        baseTime.AddSeconds(i * 5).ToUnixTimeSeconds(), 15 + t * 9 + (i + shift) % 7 * 12))]))];
 
             void RenderAll(int shift)
             {
-                gaugeChart.SetGauge("Current latency (gauge)", "Latency", 40 + shift * 3, 500);
-                bandChart.SetBand("Internet latency (ms)", "ms", BandData(shift), threshold: 100,
-                    markers: [new ChartEventMarker(baseTime.AddMinutes(3), "Disconnect")]);
+                gaugeChart.Title = "Current latency (gauge)";
+                gaugeChart.Label = "Latency";
+                gaugeChart.Max = 500;
+                gaugeChart.Value = 40 + shift * 3;
+                var band = BandData(shift);
+                bandChart.Title = "Internet latency (ms)";
+                bandChart.Specs =
+                [
+                    new ChartSeriesSpec("latency", "Latency", ChartPalette.SeriesHexAt(0), ChartSeriesKind.Band,
+                        band.Select(b => new NetworkDiagnostic.Core.Presentation.ChartPoint(b.Time.ToUnixTimeSeconds(), b.Avg)).ToList(),
+                        band.Select(b => new NetworkDiagnostic.Core.Presentation.ChartPoint(b.Time.ToUnixTimeSeconds(), b.Min)).ToList(),
+                        band.Select(b => new NetworkDiagnostic.Core.Presentation.ChartPoint(b.Time.ToUnixTimeSeconds(), b.Max)).ToList()),
+                ];
+                bandChart.Options = new ChartPanelOptions(
+                    NonNegativeY: true, Threshold: 100, ThresholdTitle: "Threshold 100",
+                    Markers: [new ChartMarker(baseTime.AddMinutes(3).ToUnixTimeSeconds(), "Disconnect")]);
                 var (values, labels) = HeatData();
-                heatChart.SetHeatmap("Traffic heatmap (bytes)", values, labels);
-                overlayChart.SetTimeSeries("Multi-target latency (ms)", "ms", OverlayData(shift), threshold: 150);
+                heatChart.Title = "Traffic heatmap (bytes)";
+                heatChart.Values = values;
+                heatChart.RowLabels = labels;
+                overlayChart.Title = "Multi-target latency (ms)";
+                overlayChart.Specs = OverlayData(shift);
+                overlayChart.Options = new ChartPanelOptions(
+                    NonNegativeY: true, Threshold: 150, ThresholdTitle: "Threshold 150");
             }
 
             RenderAll(0);
@@ -324,18 +361,21 @@ public sealed class RenderingPerformanceTests
             // (wall p95 150.42 ms) — the overlay's fixed animation
             // playback plus shared-runner variance, not render cost.
             // The 250 ms budget is unchanged.
-            var charts = new[] { gaugeChart, bandChart, heatChart, overlayChart };
+            double RenderTotal() => gaugeChart.TotalRenderDuration.TotalMilliseconds
+                + bandChart.TotalRenderDuration.TotalMilliseconds
+                + heatChart.TotalRenderDuration.TotalMilliseconds
+                + overlayChart.TotalRenderDuration.TotalMilliseconds;
             var samples = new List<double>();
             var wallSamples = new List<double>();
             for (var iteration = 1; iteration <= 30; iteration++)
             {
-                var renderBefore = charts.Sum(c => c.TotalRenderDuration.TotalMilliseconds);
+                var renderBefore = RenderTotal();
                 var watch = Stopwatch.StartNew();
                 RenderAll(iteration);
                 PumpDispatcher();
                 watch.Stop();
                 wallSamples.Add(watch.Elapsed.TotalMilliseconds);
-                samples.Add(charts.Sum(c => c.TotalRenderDuration.TotalMilliseconds) - renderBefore);
+                samples.Add(RenderTotal() - renderBefore);
             }
             window.Close();
             var (avg, p95, max) = Stats(samples);

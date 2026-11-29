@@ -1,0 +1,55 @@
+<UserControl x:Class="NetworkDiagnostic.Visualization.Controls.ChartPanelView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sp="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF"
+             xmlns:viz="clr-namespace:NetworkDiagnostic.Visualization.Controls"
+             MinHeight="120">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <!-- Header: title + the MODEL's legend (one chip per series, by
+             construction — ScottPlot's auto legend is never used). -->
+        <DockPanel Grid.Row="0" Margin="2,0,2,2" LastChildFill="False">
+            <TextBlock x:Name="TitleText" DockPanel.Dock="Left" FontWeight="SemiBold"
+                       FontSize="14" VerticalAlignment="Center"/>
+            <WrapPanel x:Name="LegendPanel" DockPanel.Dock="Right" Orientation="Horizontal"
+                       VerticalAlignment="Center"/>
+        </DockPanel>
+        <!-- Toolbar (wraps instead of clipping at narrow widths). -->
+        <WrapPanel Grid.Row="1" Margin="2,0,2,4" VerticalAlignment="Center">
+            <StackPanel x:Name="RangePanel" Orientation="Horizontal" Margin="0,0,8,0" Visibility="Collapsed">
+                <Button Content="1m" Tag="OneMinute" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last minute"/>
+                <Button Content="5m" Tag="FiveMinutes" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last 5 minutes"/>
+                <Button Content="1h" Tag="OneHour" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last hour"/>
+                <Button Content="24h" Tag="TwentyFourHours" Click="RangeButton_Click" Height="24" Padding="6,2" Margin="0,0,2,0" ToolTip="Show the last 24 hours"/>
+                <Button Content="All" Tag="All" Click="RangeButton_Click" Height="24" Padding="6,2" FontWeight="Bold" ToolTip="Show all data"/>
+            </StackPanel>
+            <TextBlock x:Name="KindLabel" Text="Type:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <ComboBox x:Name="KindCombo" Height="24" Width="74" FontSize="11.5" Margin="0,0,8,0"
+                      SelectionChanged="KindCombo_SelectionChanged" ToolTip="Chart type: line, area, bars, step or gauge">
+                <ComboBoxItem Content="Line" Tag="Line"/>
+                <ComboBoxItem Content="Area" Tag="Area"/>
+                <ComboBoxItem Content="Bar" Tag="Bar"/>
+                <ComboBoxItem Content="Step" Tag="StepLine"/>
+                <ComboBoxItem Content="Gauge" Tag="Gauge"/>
+            </ComboBox>
+            <Button Content="Reset zoom" Click="ResetZoom_Click" Height="24" Padding="8,2" Margin="0,0,4,0"
+                    ToolTip="Reset zoom to the model's range"/>
+            <Button Content="Export PNG" Click="ExportPng_Click" Height="24" Padding="8,2" Margin="0,0,4,0"
+                    ToolTip="Save the chart as a PNG image"/>
+            <Button Content="Export SVG" Click="ExportSvg_Click" Height="24" Padding="8,2" Margin="0,0,4,0"
+                    ToolTip="Save the chart as an SVG file"/>
+            <TextBlock x:Name="CursorText" VerticalAlignment="Center" Margin="8,0,0,0"
+                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.Info}"/>
+        </WrapPanel>
+        <Grid Grid.Row="2">
+            <sp:WpfPlot x:Name="Plot"/>
+            <viz:GaugePanelView x:Name="GaugeHost" Visibility="Collapsed"/>
+            <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       FontSize="12.5" Visibility="Collapsed" IsHitTestVisible="False"/>
+        </Grid>
+    </Grid>
+</UserControl>

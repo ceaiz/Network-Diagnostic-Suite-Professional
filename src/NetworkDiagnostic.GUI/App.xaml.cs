@@ -241,9 +241,9 @@ public partial class App : Application
         // v2.8.0 (item 7): chart-construction failures route through the
         // Part A error path (Diagnostics Log, "Charts" category) instead of
         // escaping to the DispatcherUnhandledException "Unexpected error"
-        // popup. Wired once here; ChartView keeps the sink static because
-        // pages construct ChartViews in XAML, outside DI.
-        ChartView.DiagnosticsSink = message =>
+        // popup. Wired once here; ChartPanelView keeps the sink static
+        // because pages construct chart panels in XAML, outside DI.
+        ChartPanelView.DiagnosticsSink = message =>
         {
             try { services.GetService<AppDiagnosticsLog>()?.Add(DiagnosticsCategories.Charts, message); }
             catch (Exception) { /* diagnostics must never break a chart */ }

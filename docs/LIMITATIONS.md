@@ -698,3 +698,69 @@ why. No entry is left open-ended.
   measured 3.27:1 (below WCAG AA); the dark theme now uses a dark
   foreground on accent fills (5.83:1), and a contrast gate covers the
   text/surface pairs in both themes.
+
+## Version 3.0.0 — verification boundary (read before trusting the final version)
+
+- **What 3.0.0 is:** a from-scratch rebuild of the presentation layer
+  (shell, charts, web dashboard) on the 2.9.2 engine. Engine, services,
+  ViewModels and the database were NOT modified — the release commits
+  touch presentation files only (Core/Presentation new files, the web
+  dashboard page asset, one chart-palette color constant, GUI pages and
+  themes, the Visualization controls). `ChartSeriesPreparation`
+  (Core, 2.9.2) is now unused by any renderer but was deliberately left
+  untouched rather than modified inside protected code.
+- **No 24-hour soak was run.** The release brief's §3.2 soak was
+  removed by the owner on 2026-11-28 — no machine is available to host
+  a real installed soak (no Windows host on the build side; hosted CI
+  caps jobs at 6 h and lacks the owner's network/VPN; the owner
+  declined a night on his laptop). A single supervised 15–20 minute
+  live session on the owner's machine replaces it as a spot check
+  only. The machine stays in its normal everyday state for the
+  session (Windscribe on, as it normally is) and the test does not
+  touch, toggle or configure the VPN in any way — so the pipeline
+  is exercised under the owner's real condition (behind his VPN,
+  the 2.9.1 failure scenario) without any VPN manipulation.
+  **Long-duration behaviour
+  (memory trend over hours, slow accumulation, watchdog behaviour
+  across a full day) is unverified.**
+- **§3.5 — destination-enrichment timeouts: cause is protected;
+  resolved by owner ruling 2026-11-29 — warn-once fix applied as an
+  authorized bounded exception; no behaviour change.** Evidence
+  (read-only): the warning "Destination enrichment exceeded 10 s and
+  was abandoned for this tick" is emitted by
+  `TrafficInspectorViewModel` (GUI/ViewModels) when
+  `RefreshEnrichmentAsync` exceeds a 10 s `WaitAsync` guard. Enrichment
+  is reverse-DNS + local GeoIP per top destination, run in parallel by
+  `DestinationEnricher` (`NetworkDiagnostic.Network/TrafficAggregator.cs`),
+  each lookup holding a 2 s cancellation token over
+  `Dns.GetHostEntryAsync`. On the owner's network (Windscribe VPN,
+  resolver through the tunnel) reverse lookups for arbitrary internet
+  IPs routinely stall; .NET DNS cancellation does not guarantee the
+  underlying resolver call aborts promptly, so the aggregate can pass
+  the 10 s guard and the warning repeats on later ticks. There is NO
+  presentation-layer cause: the new UI only renders the published
+  `EnrichedDestinations`; it neither drives the chart tick nor the
+  lookups. **Ruling and resolution (2026-11-29):** the owner
+  authorized a bounded exception to the protected-code rule for this
+  one item — the warning now fires ONCE per timeout episode instead
+  of once per tick (a latch in `TrafficInspectorViewModel`, reset
+  when an enrichment completes within the guard, so a later distinct
+  episode warns again). Enrichment timing, abandonment and results
+  are exactly as before; only the repeated log emission is collected
+  into a single entry. The underlying resolver-stall behaviour
+  itself is unchanged and remains a property of the owner's network
+  path; what changed is that it no longer floods the Diagnostics
+  Log. Regression gate: `EnrichmentTimeoutWarningTests`
+  (GuiAssetTests) pins the single guarded emission.
+- **Fresh-install evidence:** no clean Windows machine is available;
+  the upgrade path is CI-tested from 2.7/2.8/2.9 settings + database
+  snapshots and exercised for real when the owner installs the RC
+  over his existing installation. A clean-room first-install of
+  3.0.0 specifically is unverified.
+- **Startup numbers** are owner-machine measurements read from the
+  installed RC's Diagnostics Log during the smoke (method and budgets
+  in docs/TESTING.md); none are claimed from the build sandbox.
+- **Retired tests:** `ChartOverhaulTests` and `GaugeAxisTests` were
+  removed with the legacy ChartView they tested; their intent is
+  covered by the ChartPanel invariant suite, the rendered-geometry
+  gauge gate and the layout matrix (see CHANGELOG 3.0.0).

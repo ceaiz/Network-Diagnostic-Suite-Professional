@@ -25,11 +25,21 @@
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
             <TextBlock Text="{DynamicResource Str.Traffic.Title}" Style="{StaticResource PageTitle}"/>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+            <!-- v3.0.0 (CI layout gate): this header row is ~1,416 px of
+                 fixed content; as a non-wrapping StackPanel it escaped
+                 the page horizontally at every narrower window. It
+                 wraps now, like the Monitoring header (2.9.1 Item 4). -->
+            <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Top">
                 <TextBlock Text="{DynamicResource Str.Traffic.Adapter}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <ComboBox ItemsSource="{Binding AdapterOptions}" SelectedItem="{Binding SelectedAdapterChoice}"
-                          DisplayMemberPath="Label" Width="300" VerticalContentAlignment="Center"
-                          AutomationProperties.Name="Capture adapter"/>
+                          Width="300" VerticalContentAlignment="Center"
+                          AutomationProperties.Name="Capture adapter">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Label}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
                 <TextBlock Text="{DynamicResource Str.Traffic.Advanced}" VerticalAlignment="Center" Margin="10,0,6,0"/>
                 <TextBox Text="{Binding InterfaceText, UpdateSourceTrigger=PropertyChanged}" Width="130"
                          VerticalContentAlignment="Center" AutomationProperties.Name="Capture interface IP or name"
@@ -48,7 +58,7 @@
                 <Button Command="{Binding ClearBufferCommand}" Content="{DynamicResource Str.Traffic.ClearBuffer}" Margin="4,0,0,0"
                         ToolTip="{DynamicResource Str.Traffic.ClearBufferToolTip}"
                         AutomationProperties.Name="Clear packet buffer"/>
-            </StackPanel>
+            </WrapPanel>
         </DockPanel>
         <local:SectionErrorBanner Grid.Row="1" Message="{Binding SectionError}" CopyCommand="{Binding CopyDiagnosticsCommand}"/>
         <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
@@ -252,13 +262,13 @@
             </TabControl>
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="12,0,0,0">
                 <StackPanel>
-                    <vis:ChartView x:Name="ThroughputChart" MinHeight="190" Margin="0,0,0,10"/>
-                    <vis:ChartView x:Name="ProcessChart" MinHeight="190" Margin="0,0,0,10"/>
-                    <vis:ChartView x:Name="ProtocolChart" MinHeight="190" Margin="0,0,0,10"/>
-                    <vis:ChartView x:Name="DestinationChart" MinHeight="190" Margin="0,0,0,10"/>
+                    <vis:ChartPanelView x:Name="ThroughputChart" MinHeight="190" Margin="0,0,0,10" TimeAxis="True" StateKey="Inspector.Throughput"/>
+                    <vis:ChartPanelView x:Name="ProcessChart" MinHeight="190" Margin="0,0,0,10" TimeAxis="True" StateKey="Inspector.Process"/>
+                    <vis:DonutPanelView x:Name="ProtocolChart" MinHeight="190" Margin="0,0,0,10"/>
+                    <vis:ChartPanelView x:Name="DestinationChart" MinHeight="190" Margin="0,0,0,10"/>
                     <!-- v2.8.0 (items 16/18): GeoIP country bar-map + traffic heatmap. -->
-                    <vis:ChartView x:Name="CountryChart" MinHeight="190" Margin="0,0,0,10"/>
-                    <vis:ChartView x:Name="HeatmapChart" MinHeight="190" Margin="0,0,0,12"/>
+                    <vis:ChartPanelView x:Name="CountryChart" MinHeight="190" Margin="0,0,0,10"/>
+                    <vis:HeatmapPanelView x:Name="HeatmapChart" MinHeight="190" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource Str.Traffic.ProcessTraffic}" Style="{StaticResource SectionLabel}"/>
                     <DataGrid ItemsSource="{Binding Processes}" AutoGenerateColumns="False" IsReadOnly="True"
                               MaxHeight="180" Margin="0,6,0,12" HeadersVisibility="Column" GridLinesVisibility="Horizontal">

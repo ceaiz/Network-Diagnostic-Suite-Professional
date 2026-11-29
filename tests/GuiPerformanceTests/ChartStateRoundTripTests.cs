@@ -9,11 +9,11 @@ namespace GuiPerformanceTests;
 /// <summary>
 /// v2.9.0 (Part 0, item 3): navigation must not reset charts. Pages are
 /// hosted through DataTemplates, so leaving a section DESTROYS its
-/// ChartViews and returning constructs fresh ones — in v2.8.0 the fresh
+/// ChartPanels and returning constructs fresh ones — in v2.8.0 the fresh
 /// charts came up with the default kind, the default "All" range and no
-/// displayed series, and visibly jumped before settling. ChartView now
+/// displayed series, and visibly jumped before settling. ChartPanelView now
 /// persists kind + range in <see cref="ChartViewStateStore"/> under a
-/// stable <see cref="ChartView.StateKey"/>; this test proves a destroyed
+/// stable <see cref="ChartPanelView.StateKey"/>; this test proves a destroyed
 /// and recreated chart comes back with exactly the state the user left.
 /// Runs on Windows CI (WPF); it cannot run in the Linux sandbox.
 /// </summary>
@@ -26,7 +26,7 @@ public sealed class ChartStateRoundTripTests
         StaAppHost.Run(() =>
         {
             ChartViewStateStore.Clear();
-            var first = new ChartView { StateKey = "Test.RoundTrip" };
+            var first = new ChartPanelView { StateKey = "Test.RoundTrip" };
             var window = new Window
             {
                 Content = first,
@@ -47,9 +47,9 @@ public sealed class ChartStateRoundTripTests
             window.Close();
             Pump();
 
-            // Navigation back: a brand-new ChartView with the same key
+            // Navigation back: a brand-new ChartPanelView with the same key
             // restores the user's kind + range instead of the defaults.
-            var second = new ChartView { StateKey = "Test.RoundTrip" };
+            var second = new ChartPanelView { StateKey = "Test.RoundTrip" };
             Assert.Equal(ChartKind.Bar, second.CurrentState.Kind);
             Assert.Equal(ChartRange.FiveMinutes, second.CurrentState.Range);
             ChartViewStateStore.Clear();
@@ -62,7 +62,7 @@ public sealed class ChartStateRoundTripTests
     {
         StaAppHost.Run(() =>
         {
-            var chart = new ChartView();
+            var chart = new ChartPanelView();
             Assert.Equal(ChartKind.Line, chart.CurrentState.Kind);
             Assert.Equal(ChartRange.All, chart.CurrentState.Range);
             return true;

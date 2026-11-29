@@ -3,29 +3,31 @@ using Xunit;
 namespace NetworkDiagnostic.UnitTests;
 
 /// <summary>
-/// v2.9.1 (Item 3): the web dashboard gauge geometry. The pre-2.9.1
-/// drawGauge bounded the radius by the canvas's FULL height
-/// (min(w/2 − 16, h − 44)) around cy = h/2 + 16: at the gauge's real
-/// 800×190 frame the stroked arc's bounding box was y ∈ [−43.5, 222.7]
-/// in a 190 px frame — the canvas showed only the arc's left/right
-/// edge slivers (the owner's screenshot). These tests mirror the
-/// shipped JS math (DashboardAssets.gaugeGeometry) in C# and assert
-/// the stroked arc bounding box stays inside the frame at the
-/// required values 0, ~50, ~97, 100 across realistic frame sizes; a
-/// GuiAsset test pins the JS to the same formula so the mirror cannot
-/// silently drift from the page.
+/// The web dashboard gauge geometry. v2.9.1's formula fit the frame
+/// arithmetically; v3.0.0 replaces it with the shared ChartPanel
+/// model: DashboardAssets' CP.gauge is the exact mirror of C#
+/// GaugeModel.Compute (radius bounded by the stroked diameter and by
+/// top + endpoint-drop + stroke, box centred), and
+/// ChartPanelModelTests pins the C# model itself. These tests mirror
+/// the shipped JS math and assert the stroked arc bounding box —
+/// found by dense sampling, not by trusting the formula — stays
+/// inside the frame at the required values 0, ~50, ~97, 100 across
+/// realistic frame sizes; a GuiAsset test pins the JS to CP.gauge so
+/// the mirror cannot silently drift from the page.
 /// </summary>
 public sealed class WebGaugeGeometryTests
 {
     private const double LineWidth = 17;
 
-    // Mirror of DashboardAssets.gaugeGeometry(w, h, lw).
+    // Mirror of DashboardAssets CP.gauge / C# GaugeModel.Compute.
     private static (double Cx, double Cy, double R) GaugeGeometry(double w, double h, double lw)
     {
-        var pad = lw / 2 + 2;
+        const double drop = 0.7071067811865476;
+        var r = Math.Max(0, Math.Min((w - lw) / 2.0, (h - lw) / (1.0 + drop)) - 0.5);
         var cx = w / 2;
-        var cy = Math.Round(h / 2 + 10);
-        var r = Math.Max(8, Math.Min(Math.Min(cx - pad, cy - pad), (h - pad - cy) * Math.Sqrt(2)));
+        var boxH = r * (1.0 + drop) + lw;
+        var boxY = Math.Max(0, (h - boxH) / 2.0);
+        var cy = boxY + lw / 2.0 + r;
         return (cx, cy, r);
     }
 

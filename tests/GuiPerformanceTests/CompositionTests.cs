@@ -26,6 +26,28 @@ namespace GuiPerformanceTests;
 [Collection(AppHostCollectionDefinition.Name)]
 public sealed class CompositionTests
 {
+    // v3.0.0 (CI #157): some view-model constructors reach the STATIC
+    // App.GetService<T>() during construction (SettingsViewModel's
+    // ctor → LoadFromSettings → RefreshDashboardStatus →
+    // App.GetService<WebDashboardService>()). The real app installs
+    // its provider into App._services in OnStartup before any VM
+    // exists, so composition only works against an installed
+    // provider. These tests built a private provider but never
+    // installed it — they passed in 2.9.2 CI by execution-order luck
+    // (an earlier host's provider was still installed) and failed in
+    // 3.0.0 when the enlarged AppHost population changed the order.
+    // Harness defect, not a product defect: install the built
+    // provider exactly as OnStartup does, restore afterwards.
+    private static System.Reflection.FieldInfo ServicesField { get; } =
+        typeof(App).GetField("_services", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+        ?? throw new InvalidOperationException("App._services field not found.");
+
+    private static void InstallProvider(IServiceProvider provider) =>
+        ServicesField.SetValue(System.Windows.Application.Current, provider);
+
+    private static void RestoreProvider() =>
+        ServicesField.SetValue(System.Windows.Application.Current, null);
+
     [Fact]
     public void EveryRegisteredService_Resolves()
     {
@@ -35,6 +57,7 @@ public sealed class CompositionTests
             Directory.CreateDirectory(appData);
             var services = AppServices.CreateServices(appData);
             using var provider = services.BuildServiceProvider();
+            InstallProvider(provider);
             var failures = new List<string>();
             foreach (var descriptor in services)
             {
@@ -55,6 +78,7 @@ public sealed class CompositionTests
                 if (instance is null)
                     failures.Add($"{type.FullName}: resolved to null");
             }
+            RestoreProvider();
             return failures;
         });
         Assert.True(failures.Count == 0,
@@ -69,6 +93,7 @@ public sealed class CompositionTests
             var appData = Path.Combine(Path.GetTempPath(), "ndsp-composition-nav-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(appData);
             using var provider = AppServices.BuildServiceProvider(appData);
+            InstallProvider(provider);
             Type[] navigation =
             [
                 typeof(MainViewModel),
@@ -99,6 +124,7 @@ public sealed class CompositionTests
                     failures.Add($"{type.Name}: {ex}");
                 }
             }
+            RestoreProvider();
             return failures;
         });
         Assert.True(failures.Count == 0,

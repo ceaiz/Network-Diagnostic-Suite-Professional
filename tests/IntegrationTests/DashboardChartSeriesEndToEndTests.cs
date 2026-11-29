@@ -3,7 +3,9 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using NetworkDiagnostic.Core.Presentation;
 using NetworkDiagnostic.Core.Services;
+using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.Core.Time;
 using Xunit;
 
@@ -163,5 +165,74 @@ public sealed class DashboardChartSeriesEndToEndTests
             Assert.Contains("function safeDraw(fn)", html);
         }
         finally { await server.StopAsync(); }
+    }
+
+    [Fact]
+    public void Every_dashboard_series_payload_is_renderable_by_the_shared_model()
+    {
+        // v3.0.0 (§2.3G): the web live-series gate. The page's CP module
+        // is the exact mirror of the C# ChartPanelModel (same fixtures
+        // pass against both — ChartPanelModelTests + the Node contract
+        // check), so a payload the C# model turns into non-empty
+        // render segments is a payload the web charts visibly draw.
+        // For EVERY chart the dashboard draws from monitoring series —
+        // Latency, Loss, Jitter, DNS, HTTP and the Multi-target
+        // overlay — real buffer samples go through the production
+        // mapping (DashboardSeries.FromBuffer) and the resulting
+        // payload must build a non-empty model: at least one segment
+        // with at least two points, one legend entry per series.
+        var t0 = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
+
+        ChartPanelModel ModelFor(string key, IReadOnlyList<double[]> payload, int color) =>
+            ChartPanelModel.Build(
+                [new ChartSeriesSpec(key, key, ChartPalette.SeriesHexAt(color), ChartSeriesKind.Line,
+                    payload.Select(p => new NetworkDiagnostic.Core.Presentation.ChartPoint(p[0], p[1])).ToList())],
+                new ChartPanelOptions(NonNegativeY: true));
+
+        var singles = new Dictionary<string, (TimeSeriesBuffer Buffer, double Value)>
+        {
+            ["lat"] = (new TimeSeriesBuffer(6000), 104.3),
+            ["loss"] = (new TimeSeriesBuffer(6000), 2.5),
+            ["jit"] = (new TimeSeriesBuffer(6000), 7.25),
+            ["dns"] = (new TimeSeriesBuffer(6000), 18.0),
+            ["http"] = (new TimeSeriesBuffer(6000), 132.0),
+        };
+        var color = 0;
+        foreach (var (key, (buffer, value)) in singles)
+        {
+            for (var i = 0; i < 7; i++) buffer.Add(t0.AddSeconds(i * 10), value + i);
+            var payload = DashboardSeries.FromBuffer(buffer);
+            Assert.Equal(7, payload.Length);
+            var model = ModelFor(key, payload, color++);
+            Assert.False(model.IsEmpty, $"{key}: model is empty — the web chart would draw nothing");
+            Assert.True(model.Series[0].Segments.Any(s => s.Points.Count >= 2),
+                $"{key}: no drawable segment — the web chart would draw nothing");
+            Assert.Single(model.Legend);
+        }
+
+        // Multi-target: two target series through the same mapping.
+        var targets = new[] { ("1.1.1.1", 12.0), ("google", 34.0) };
+        var specs = new List<ChartSeriesSpec>();
+        for (var s = 0; s < targets.Length; s++)
+        {
+            var buffer = new TimeSeriesBuffer(6000);
+            for (var i = 0; i < 7; i++) buffer.Add(t0.AddSeconds(i * 10), targets[s].Item2 + i);
+            var payload = DashboardSeries.FromBuffer(buffer);
+            specs.Add(new ChartSeriesSpec("mt-" + s, targets[s].Item1,
+                ChartPalette.SeriesHexAt(s), ChartSeriesKind.Line,
+                payload.Select(p => new NetworkDiagnostic.Core.Presentation.ChartPoint(p[0], p[1])).ToList()));
+        }
+        var mtModel = ChartPanelModel.Build(specs, new ChartPanelOptions(NonNegativeY: true));
+        Assert.Equal(2, mtModel.Legend.Count);
+        Assert.All(mtModel.Series, s => Assert.True(s.Segments.Any(seg => seg.Points.Count >= 2),
+            $"{s.Id}: no drawable segment"));
+
+        // And the page must actually wire every one of these canvases
+        // through the CP draw path (the served HTML is the contract):
+        var html = DashboardAssets.Html;
+        foreach (var canvas in new[] { "c-lat", "c-loss", "c-jit", "c-dns", "c-http", "c-mt", "c-gauge" })
+            Assert.Contains($"\"{canvas}\"", html);
+        Assert.Contains("cpStroke(ctx, points, X, Y)", html);
+        Assert.Contains("cpStroke(ctx, s.points, X, Y)", html);
     }
 }

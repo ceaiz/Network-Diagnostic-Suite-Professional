@@ -145,18 +145,32 @@ public sealed class LayoutVerificationTests
         {
             var scroll = Named<ScrollViewer>(page, "ChartScroll");
             var grid = Named<Grid>(page, "ChartGrid");
-            var gauge = Named<ChartView>(page, "GaugeChart");
+            var gauge = Named<GaugePanelView>(page, "GaugeChart");
             // The gauge sits fully inside the chart grid (no internal
             // overflow past the grid's own bottom)…
             var gaugeInGrid = BoundsOf(gauge, grid);
             Assert.True(gaugeInGrid.Bottom <= grid.ActualHeight + 0.5,
                 $"gauge bottom {gaugeInGrid.Bottom:0.0} exceeds chart grid height {grid.ActualHeight:0.0}");
             Assert.True(gauge.ActualHeight >= 100, $"gauge is squeezed to {gauge.ActualHeight:0.0} px");
-            // …and the ScrollViewer's extent covers it, so it is
-            // REACHABLE by scrolling even when it starts below the fold
-            // (the 2.9.0 defect: cut off with no way to reach it).
-            Assert.True(scroll.ExtentHeight >= gaugeInGrid.Bottom - 0.5,
-                $"scroll extent {scroll.ExtentHeight:0.0} does not cover the gauge bottom {gaugeInGrid.Bottom:0.0}");
+            // …and it is REACHABLE: either the scroll extent covers
+            // its bottom (scrolling can bring it into view) or the
+            // viewport already does (the whole grid fits on screen).
+            // v3.0.0 (CI #157/#158): the old assertion demanded the
+            // extent alone cover the bottom, which is over-strict.
+            // A ScrollViewer measures its content with INFINITE
+            // height, so the star rows collapse to their minimums
+            // and the extent is the minimum sum (895 = 4x220 + 3x5
+            // splitters); arrange then grows the stars to the offered
+            // height (grid 922 at 1920x1080). No extra layout pass
+            // changes the extent — it is a measure-time value. When
+            // the viewport is taller than the minimum sum, the grid
+            // fits on screen and nothing needs scrolling. The 2.9.0
+            // defect this test guards — bottom beyond BOTH extent
+            // AND viewport, cut off with no way to reach it — still
+            // fails this assertion.
+            var reachableLimit = Math.Max(scroll.ExtentHeight, scroll.ViewportHeight);
+            Assert.True(gaugeInGrid.Bottom <= reachableLimit + 0.5,
+                $"gauge bottom {gaugeInGrid.Bottom:0.0} is unreachable — scroll extent {scroll.ExtentHeight:0.0}, viewport {scroll.ViewportHeight:0.0}");
             // The right rail's grid stays inside the page horizontally:
             var targets = Named<DataGrid>(page, "TargetsGrid");
             var targetsBounds = BoundsOf(targets, page);

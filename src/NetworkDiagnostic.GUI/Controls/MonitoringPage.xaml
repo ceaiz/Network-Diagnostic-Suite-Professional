@@ -125,7 +125,7 @@
                         <RowDefinition Height="5"/>
                         <RowDefinition x:Name="ChartRow4" Height="*" MinHeight="220"/>
                     </Grid.RowDefinitions>
-                    <vis:ChartView x:Name="LatencyChart" NonNegativeY="True" Grid.Row="0"/>
+                    <vis:ChartPanelView x:Name="LatencyChart" Grid.Row="0" TimeAxis="True" StateKey="Monitoring.Latency" YAxisLabel="ms"/>
                     <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                   ResizeBehavior="PreviousAndNext" Background="Transparent"/>
                     <Grid Grid.Row="2">
@@ -134,9 +134,9 @@
                             <ColumnDefinition Width="5"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <vis:ChartView x:Name="LossChart" NonNegativeY="True" Grid.Column="0" Margin="0,0,2,0"/>
+                        <vis:ChartPanelView x:Name="LossChart" Grid.Column="0" Margin="0,0,2,0" TimeAxis="True" StateKey="Monitoring.Loss" YAxisLabel="%"/>
                         <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
-                        <vis:ChartView x:Name="JitterChart" NonNegativeY="True" Grid.Column="2" Margin="2,0,0,0"/>
+                        <vis:ChartPanelView x:Name="JitterChart" Grid.Column="2" Margin="2,0,0,0" TimeAxis="True" StateKey="Monitoring.Jitter" YAxisLabel="ms"/>
                     </Grid>
                     <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                   ResizeBehavior="PreviousAndNext" Background="Transparent"/>
@@ -146,9 +146,9 @@
                             <ColumnDefinition Width="5"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <vis:ChartView x:Name="DnsChart" Grid.Column="0" Margin="0,0,2,0"/>
+                        <vis:ChartPanelView x:Name="DnsChart" Grid.Column="0" Margin="0,0,2,0" TimeAxis="True" StateKey="Monitoring.Dns" YAxisLabel="ms"/>
                         <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
-                        <vis:ChartView x:Name="HttpChart" Grid.Column="2" Margin="2,0,0,0"/>
+                        <vis:ChartPanelView x:Name="HttpChart" Grid.Column="2" Margin="2,0,0,0" TimeAxis="True" StateKey="Monitoring.Http" YAxisLabel="ms"/>
                     </Grid>
                     <GridSplitter Grid.Row="5" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                   ResizeBehavior="PreviousAndNext" Background="Transparent"/>
@@ -158,11 +158,11 @@
                             <ColumnDefinition Width="5"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <vis:ChartView x:Name="GaugeChart" Grid.Column="0" Margin="0,0,2,0"/>
+                        <vis:GaugePanelView x:Name="GaugeChart" Grid.Column="0" Margin="0,0,2,0"/>
                         <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
                         <!-- The 2.8 multi-target overlay chart, now a
                              first-class panel of the chart grid. -->
-                        <vis:ChartView x:Name="MultiTargetChart" NonNegativeY="True" Grid.Column="2" Margin="2,0,0,0"/>
+                        <vis:ChartPanelView x:Name="MultiTargetChart" Grid.Column="2" Margin="2,0,0,0" TimeAxis="True" StateKey="Monitoring.MultiTarget" YAxisLabel="ms"/>
                     </Grid>
                 </Grid>
                 </ScrollViewer>

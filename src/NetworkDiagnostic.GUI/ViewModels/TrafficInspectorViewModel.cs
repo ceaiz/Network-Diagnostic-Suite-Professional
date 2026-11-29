@@ -162,6 +162,16 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
     // values. A tick that finds the previous one still running is skipped:
     // the next tick reads a fresh aggregator snapshot anyway.
     private bool _chartTickInFlight;
+
+    // v3.0.0 (§3.5, owner ruling 2026-11-29 — bounded exception to
+    // the protected-code rule, this item only): warn-once latch for
+    // the enrichment-timeout message. While the timeout condition
+    // persists, the warning is emitted on the FIRST timed-out tick
+    // only; the latch resets when an enrichment completes within
+    // the guard, so a later, distinct episode warns again.
+    // Enrichment timing, abandonment and results are unchanged —
+    // only the repeated log emission is collected into one entry.
+    private bool _enrichmentTimeoutWarned;
     private DateTime _chartTickStartedUtc = DateTime.MinValue;
     private readonly SnapshotSequenceGate _chartSequence = new();
     // v2.9.0 (Part 0, items 1+2): the capture watchdog (Core state
@@ -1702,11 +1712,25 @@ public sealed partial class TrafficInspectorViewModel : ObservableObject, IDispo
             try
             {
                 await RefreshEnrichmentAsync(tops, sequence).WaitAsync(TimeSpan.FromSeconds(10));
+                // The enrichment completed within the guard: any
+                // earlier timeout episode is over, so a future one
+                // may warn again (v3.0.0 §3.5 warn-once latch).
+                _enrichmentTimeoutWarned = false;
             }
             catch (TimeoutException)
             {
-                _diagnostics.Add(DiagnosticsCategories.Traffic,
-                    "Destination enrichment exceeded 10 s and was abandoned for this tick; the next tick retries.");
+                // v3.0.0 (§3.5, owner ruling 2026-11-29): warn ONCE
+                // per timeout episode instead of once per tick —
+                // under a stalled resolver (e.g. DNS through a VPN
+                // tunnel) the old text repeated every tick and
+                // flooded the Diagnostics Log without adding
+                // information. The abandonment itself is unchanged.
+                if (!_enrichmentTimeoutWarned)
+                {
+                    _enrichmentTimeoutWarned = true;
+                    _diagnostics.Add(DiagnosticsCategories.Traffic,
+                        "Destination enrichment exceeded 10 s and was abandoned for this tick; the next tick retries. (Further occurrences are suppressed until an enrichment completes within the limit.)");
+                }
             }
         }
         catch (Exception ex)

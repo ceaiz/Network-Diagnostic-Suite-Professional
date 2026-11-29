@@ -32,7 +32,7 @@ public static class ChartPalette
     public const string TextLightHex = "#17293C";
     public const string GridDarkHex = "#223046";
     public const string GridLightHex = "#E0E7EF";
-    public const string MutedDarkHex = "#93A5BC";
+    public const string MutedDarkHex = "#A9BCD2";
     public const string MutedLightHex = "#5C6C82";
 
     // Web dashboard surfaces per theme (the SPA's --window/--card/… tokens).

@@ -3,9 +3,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Threading;
+using NetworkDiagnostic.Core.Presentation;
 using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.GUI.ViewModels;
-using NetworkDiagnostic.Visualization.Controls;
 
 namespace NetworkDiagnostic.GUI.Controls;
 
@@ -18,7 +18,6 @@ public partial class DashboardPage : UserControl
     public DashboardPage()
     {
         InitializeComponent();
-        LatencyChart.StateKey = "Dashboard.Latency"; // v2.9.0: survives navigation
         _viewModel = App.GetService<DashboardViewModel>();
         DataContext = _viewModel;
         Loaded += OnLoaded;
@@ -59,24 +58,38 @@ public partial class DashboardPage : UserControl
 
     private void RenderChart()
     {
+        // v3.0.0: ChartPanel adapter. The dashboard latency chart keeps
+        // the min/avg/max band (150 ms warning threshold — the
+        // AppSettings default; Monitoring reads the live setting), now
+        // as a Band spec in the shared model.
         var snapshot = _viewModel.LatencySeries.Snapshot();
-        var points = new List<TimePoint>(snapshot.Times.Length);
+        var points = new List<NetworkDiagnostic.Core.Statistics.ChartPoint>(snapshot.Times.Length);
         for (var i = 0; i < snapshot.Times.Length; i++)
-            points.Add(new TimePoint(snapshot.Times[i], snapshot.Values[i]));
-        // v2.8.0 (item 15): the dashboard's latency chart uses the same
-        // min/avg/max band as the Monitoring page (150 ms default warning
-        // threshold line — the AppSettings default; the Monitoring page
-        // reads the live setting).
+            points.Add(new NetworkDiagnostic.Core.Statistics.ChartPoint(snapshot.Times[i], snapshot.Values[i]));
+
+        LatencyChart.Title = "Internet latency (ms)";
         if (points.Count >= 2)
         {
-            var band = ChartSeriesMath.BucketBand(
-                [.. points.Select(p => new ChartPoint(p.Time, p.Value))], 60);
-            LatencyChart.SetBand("Internet latency (ms)", "ms", band, threshold: 150);
+            var band = ChartSeriesMath.BucketBand(points, 60);
+            LatencyChart.Specs =
+            [
+                new ChartSeriesSpec("latency", "Latency", ChartPalette.SeriesHexAt(0), ChartSeriesKind.Band,
+                    band.Select(b => new NetworkDiagnostic.Core.Presentation.ChartPoint(b.Time.ToUnixTimeSeconds(), b.Avg)).ToList(),
+                    band.Select(b => new NetworkDiagnostic.Core.Presentation.ChartPoint(b.Time.ToUnixTimeSeconds(), b.Min)).ToList(),
+                    band.Select(b => new NetworkDiagnostic.Core.Presentation.ChartPoint(b.Time.ToUnixTimeSeconds(), b.Max)).ToList()),
+            ];
         }
         else
         {
-            LatencyChart.SetTimeSeries("Internet latency (ms)", "ms", [new TimeSeries("Latency", points)]);
+            LatencyChart.Specs =
+            [
+                new ChartSeriesSpec("latency", "Latency", ChartPalette.SeriesHexAt(0), ChartSeriesKind.Line,
+                    points.Select(p => new NetworkDiagnostic.Core.Presentation.ChartPoint(
+                        p.Time.ToUnixTimeSeconds(), p.Value)).ToList()),
+            ];
         }
+        LatencyChart.Options = new ChartPanelOptions(
+            NonNegativeY: true, Threshold: 150, ThresholdTitle: "Threshold 150");
     }
 }
 

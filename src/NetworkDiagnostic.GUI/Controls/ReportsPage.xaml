@@ -18,7 +18,7 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="220"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{DynamicResource Str.Reports.Session}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <DataGrid Grid.Column="1" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}" MinHeight="120" MaxHeight="150" IsReadOnly="True">
@@ -40,14 +40,26 @@
                                    Foreground="{DynamicResource Brush.TextSecondary}" FontSize="13"
                                    Visibility="{Binding IsSessionsEmpty, Converter={StaticResource BoolToVis}}"/>
                     </Grid>
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <WrapPanel Margin="0,10,0,0">
                         <TextBlock Text="{DynamicResource Str.Reports.ComparisonSessions}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding CompareFirst}" DisplayMemberPath="Name" Width="220" AutomationProperties.Name="First comparison session"/>
+                        <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding CompareFirst}" Width="220" AutomationProperties.Name="First comparison session">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                         <TextBlock Text="{DynamicResource Str.Common.Vs}" VerticalAlignment="Center" Margin="8,0,8,0"/>
-                        <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding CompareSecond}" DisplayMemberPath="Name" Width="220" AutomationProperties.Name="Second comparison session"/>
+                        <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding CompareSecond}" Width="220" AutomationProperties.Name="Second comparison session">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                         <TextBlock Text="{DynamicResource Str.Reports.ComparisonHint}" VerticalAlignment="Center" Margin="10,0,0,0"
                                    Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11"/>
-                    </StackPanel>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
         </StackPanel>

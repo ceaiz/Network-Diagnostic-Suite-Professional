@@ -46,7 +46,7 @@
             </Border>
         </StackPanel>
         <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
-            <vis:ChartView x:Name="SpeedChart" MinHeight="200"/>
+            <vis:ChartPanelView x:Name="SpeedChart" MinHeight="200" TimeAxis="True" StateKey="History.Speed" YAxisLabel="Mbps"/>
         </Border>
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>

@@ -1,7 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
+using NetworkDiagnostic.Core.Presentation;
+using NetworkDiagnostic.Core.Statistics;
 using NetworkDiagnostic.GUI.ViewModels;
-using NetworkDiagnostic.Visualization.Controls;
 
 namespace NetworkDiagnostic.GUI.Controls;
 
@@ -13,7 +14,6 @@ public partial class HistoryPage : UserControl
     public HistoryPage()
     {
         InitializeComponent();
-        SpeedChart.StateKey = "History.Speed"; // v2.9.0: survives navigation
         _viewModel = App.GetService<HistoryViewModel>();
         DataContext = _viewModel;
         Loaded += OnLoaded;
@@ -45,14 +45,24 @@ public partial class HistoryPage : UserControl
     {
         var chart = _viewModel.SpeedChart;
         if (chart is null) return;
-        SpeedChart.SetTimeSeries(
-            Services.LocalizationService.Get("Str.History.SpeedChartTitle", "Speed test history (Mbps)"),
-            "Mbps",
-            [
-                new TimeSeries("Download", [.. chart.Download.Select(p => new TimePoint(p.Time, p.Value))]),
-                new TimeSeries("Upload", [.. chart.Upload.Select(p => new TimePoint(p.Time, p.Value))]),
-                new TimeSeries("Download (7-day avg)", [.. chart.WeeklyAverageDownload.Select(p => new TimePoint(p.Time, p.Value))]),
-                new TimeSeries("Upload (7-day avg)", [.. chart.WeeklyAverageUpload.Select(p => new TimePoint(p.Time, p.Value))])
-            ]);
+        // v3.0.0: the ChartPanel adapter — VM points become model specs
+        // (stable ids, palette colours, Unix-second X); the view builds
+        // the shared model and renders it.
+        SpeedChart.Title = Services.LocalizationService.Get("Str.History.SpeedChartTitle", "Speed test history (Mbps)");
+        SpeedChart.Specs =
+        [
+            Spec("download", "Download", 0, chart.Download),
+            Spec("upload", "Upload", 1, chart.Upload),
+            Spec("download-avg", "Download (7-day avg)", 2, chart.WeeklyAverageDownload),
+            Spec("upload-avg", "Upload (7-day avg)", 3, chart.WeeklyAverageUpload),
+        ];
+        SpeedChart.Options = new ChartPanelOptions(NonNegativeY: true);
+        return;
+
+        static ChartSeriesSpec Spec(string id, string title, int colorIndex,
+            IEnumerable<(DateTimeOffset Time, double Value)> points) =>
+            new(id, title, ChartPalette.SeriesHexAt(colorIndex), ChartSeriesKind.Line,
+                points.Select(p => new NetworkDiagnostic.Core.Presentation.ChartPoint(
+                    p.Time.ToUnixTimeSeconds(), p.Value)).ToList());
     }
 }
